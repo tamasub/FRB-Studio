@@ -57,7 +57,7 @@ class GenericEditor {
     const read=source=>this.inputs.has(source)
       ? this.inputs.get(source).getValue() : atPath(this.original,source);
     const visible=field=>matchesVisibility(field.visibleWhen??field.visible_when,read);
-    for (const adapter of this.inputs.values()) {const was=adapter.wrap.hidden;adapter.wrap.hidden=!visible(adapter.field);if(was&&!adapter.wrap.hidden)adapter.refresh?.();}
+    for (const adapter of this.inputs.values()) {const was=adapter.wrap.hidden;adapter.wrap.hidden=!visible(adapter.field);if(was&&!adapter.wrap.hidden)adapter.refresh?.();if(adapter.wrap.hidden)adapter.closePicker?.();}
     for (const help of this.helpFields) {
       const allowed=visible(help.field) && !help.anchor?.hidden;
       help.wrap.hidden=!allowed || !help.open;
@@ -121,7 +121,7 @@ class GenericEditor {
     input.id='field_'+field.field.replace(/\W/g,'_');label.htmlFor=input.id;
     input.addEventListener('input',changed);
     input.addEventListener('change',()=>this.refreshConditionalVisibility());
-    this.inputs.set(field.field,{input,field,wrap,setReadOnly,getValue:()=>input.value,checkValidity:()=>input.checkValidity()});wrap.append(label,input);if(field.type==='file-select')this.mountFilePicker(field,wrap,input,changed);el('fields').appendChild(wrap);
+    this.inputs.set(field.field,{input,field,wrap,setReadOnly,getValue:()=>input.value,checkValidity:()=>input.checkValidity()});wrap.append(label,input);if(field.type==='file-select')Object.assign(this.inputs.get(field.field),this.mountFilePicker(field,wrap,input,changed));el('fields').appendChild(wrap);
   }
   configureActions(def){
     const footer=el('save').parentElement;
@@ -146,14 +146,21 @@ class GenericEditor {
   finishAction(result){this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');this.status(result.message||'処理終了',!result.success);}
   mountFilePicker(field,wrap,input,changed){
     const button=root.createElement('button');button.type='button';button.textContent='Keyboarder Ex — ファイル選択';wrap.append(button);
-    const panel=root.createElement('div');panel.className='forge-file-picker';panel.hidden=true;wrap.append(panel);
-    button.onclick=async()=>{if(input.readOnly)return;if(!panel.hidden){panel.hidden=true;return;}panel.hidden=false;panel.textContent='読み込み中…';try{
-      if(field.initial_directory!=='%Downloads%')throw Error('現在の選択起点は %Downloads% のみです');
-      const suffix=String(field.filter||'').replace(/^\*/, '');const files=await api('/api/files/downloads?'+new URLSearchParams({suffix}));
-      panel.replaceChildren();const search=root.createElement('input');search.placeholder='ファイル名検索';const list=root.createElement('div');list.className='forge-file-list';panel.append(search,list);
-      const render=()=>{list.replaceChildren();for(const file of files.filter(f=>f.name.toLowerCase().includes(search.value.toLowerCase()))){const b=root.createElement('button');b.type='button';b.dataset.kexItem='';b.textContent=file.name;b.title=file.path;b.onclick=()=>{if(input.readOnly)return;input.value=file.path;changed();panel.hidden=true;button.focus();};list.append(b);}if(!list.children.length)list.textContent='対象ファイルなし';};
-      window.FRBKeyboarderExWeb.bindList(list,{next:b=>b.click(),back:()=>{panel.hidden=true;button.focus();}});search.oninput=render;search.onkeydown=e=>{if(!e.isComposing&&e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus();}};panel.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){panel.hidden=true;button.focus();}};render();search.focus();
-    }catch(e){panel.textContent=e.message;}};
+    const popup=window.FRBKeyboarderExWeb.createPopup(button),panel=popup.panel;
+    let requestId=0;
+    const closePicker=()=>{requestId++;popup.close(false);};
+    button.onclick=async()=>{if(input.readOnly||input.disabled)return;if(popup.isOpen){closePicker();return;}
+      const id=++requestId;panel.textContent='読み込み中…';if(!popup.show())return;
+      try{
+        if(field.initial_directory!=='%Downloads%')throw Error('現在の選択起点は %Downloads% のみです');
+        const suffix=String(field.filter||'').replace(/^\*/, '');const files=await api('/api/files/downloads?'+new URLSearchParams({suffix}));
+        if(id!==requestId||!popup.isOpen)return;
+        panel.replaceChildren();const hint=root.createElement('div');hint.className='frb-kex-hint';hint.textContent='↑↓ 移動 / Enter 選択 / Esc 閉じる';
+        const search=root.createElement('input');search.className='frb-kex-search';search.placeholder='ファイル名検索';search.setAttribute('aria-label','ファイル名検索');const list=root.createElement('div');list.className='frb-kex-list';panel.append(hint,search,list);
+        const render=()=>{list.replaceChildren();for(const file of files.filter(f=>f.name.toLowerCase().includes(search.value.toLowerCase()))){const b=root.createElement('button');b.type='button';b.dataset.kexItem='';b.textContent=file.name;b.title=file.path;b.onclick=()=>{if(input.readOnly||input.disabled)return;input.value=file.path;popup.close();changed();};list.append(b);}if(!list.children.length)list.textContent='対象ファイルなし';popup.position();};
+        window.FRBKeyboarderExWeb.bindList(list,{next:b=>b.click(),back:()=>popup.close()});search.oninput=render;search.onkeydown=e=>{if(!e.isComposing&&e.key==='ArrowDown'){e.preventDefault();popup.focus(list.querySelector('button'));}};render();popup.focus(search);
+      }catch(e){if(id===requestId&&popup.isOpen){panel.textContent=e.message;popup.position();}}};
+    return {closePicker,destroy:()=>{requestId++;popup.destroy();}};
   }
   gather() {
     const edited={};

@@ -57,4 +57,4 @@ footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
 .ge-markdown-host .frb-task,.ge-markdown-host input[type=checkbox]{width:auto;min-height:0;padding:0;}
 .ge-markdown-host .frb-grid-input{min-height:0;}
 
-footer{flex-wrap:wrap}.forge-file-picker{border:1px solid var(--line);padding:6px;border-radius:5px}.forge-file-picker[hidden],button[hidden]{display:none}.forge-file-list{display:flex;flex-direction:column;max-height:260px;overflow:auto;gap:3px}.forge-file-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.forge-file-picker input{width:100%;margin-bottom:5px}
+footer{flex-wrap:wrap}button[hidden]{display:none}

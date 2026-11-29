@@ -1,0 +1,11 @@
+/* Keyboarder Ex owns popup geometry and candidate presentation. Theme tokens
+   are inherited from the host; this surface does not change its layout. */
+.frb-kex-popup{position:fixed;z-index:12000;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;overflow:hidden;padding:8px;border:1px solid var(--line,#b9d1c2);border-radius:9px;background:var(--help,#f2f8f3);color:var(--text,#263e35);box-shadow:0 8px 24px #193b292d;font:inherit;}
+.frb-kex-popup[hidden]{display:none!important}
+.frb-kex-popup .frb-kex-search{flex:none;box-sizing:border-box;width:100%;min-width:0;padding:6px 9px;border:1px solid var(--line,#bfd4c6);border-radius:5px;background:var(--panel,#fff);color:inherit;font:inherit;}
+.frb-kex-popup .frb-kex-search:focus{outline:1px solid var(--accent,#2a7952);outline-offset:0;}
+.frb-kex-popup .frb-kex-list{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:1px;max-height:280px;}
+.frb-kex-popup .frb-kex-list button{flex:none;width:100%;min-width:0;text-align:left;border:0;border-radius:5px;padding:7px 8px;background:transparent;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;line-height:1.4;cursor:pointer;}
+.frb-kex-popup .frb-kex-list button:hover,.frb-kex-popup .frb-kex-list button:focus{background:var(--hover,#e2f0e7);outline:1px solid transparent;}
+.frb-kex-popup .frb-kex-list button:focus-visible{outline:1px solid var(--accent,#2a7952);outline-offset:-1px;}
+.frb-kex-popup .frb-kex-hint{flex:none;color:var(--muted,#637a6f);font-size:11px;padding:0 2px 3px;border-bottom:1px solid var(--line,#bfd4c6);}

@@ -14,7 +14,8 @@ export const markdownStyles = [
   "/components/layout_core/layout_core.css",
   "/components/document_properties/document_properties.css",
   "/components/slash_menu/slash_menu.css",
-  "/components/data_explorer/data_explorer.css"
+  "/components/data_explorer/data_explorer.css",
+  "/components/keyboarder_ex_web/keyboarder_ex_web.css"
 ];
 export const markdownScripts = [
   "/components/markdown_editor/vendor/codemirror/codemirror.js",
