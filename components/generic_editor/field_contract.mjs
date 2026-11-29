@@ -39,3 +39,27 @@ export function matchesVisibility(condition, read) {
   if (condition.value!=null) return String(actual??'')===String(condition.value);
   return false;
 }
+
+// Legacy readonly help fields remain presentation-only; editable textarea is Markdown.
+export function isInformationField(field) {
+  return field.type==='textarea' && field.readonly===true && field.edit?.readonly===true && typeof field.defaultValue==='string';
+}
+export function isMarkdownField(field) {
+  return ['textarea','markdown-editor'].includes(field.type) && !isInformationField(field);
+}
+
+// Document UI locks are reversible editing state, not authorization.
+export function fieldReadonly(field) { return field.readOnly===true || field.readonly===true || field.edit?.readonly===true; }
+export function isLockable(field) { return field.lockable===true && field.edit?.readonly!==true && !isInformationField(field); }
+export function documentActions(def) {
+  const actions=def.actions??[];
+  if(!Array.isArray(actions)) throw Error('actions は配列で指定してください');
+  const ids=new Set();
+  return actions.map(a=>{
+    if(!a || typeof a.id!=='string'||!a.id||ids.has(a.id)||typeof a.caption!=='string') throw Error('Action定義が不正です');
+    ids.add(a.id);
+    for(const k of ['enabled','show_progress','show_completion']) if(a[k]!==undefined&&typeof a[k]!=='boolean')throw Error(k+' は真偽値です');
+    if(a.script!==undefined && typeof a.script!=='string')throw Error('script は文字列です');
+    return {...a,enabled:a.enabled!==false&&!!a.script?.trim(),show_progress:a.show_progress!==false,show_completion:a.show_completion!==false};
+  });
+}

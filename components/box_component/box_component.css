@@ -1,0 +1,1 @@
+.frb-layout-box{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;border:1px solid var(--frb-layout-border,#d4d8e1);border-radius:8px;background:var(--frb-layout-surface,#fff);box-sizing:border-box;overflow-wrap:anywhere;}

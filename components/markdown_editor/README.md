@@ -58,3 +58,38 @@ editor.destroy();
 - 保存形式は暫定。`getValue()` は書式込みの正本文字列。リッチ表を `setValue()` に渡せば再現できる。未知・不正な構造は原文のコードブロックとして残し、任意HTML/JavaScriptは実行しない。表示時には文字列と許可済み書式属性だけを使う。
 - `exportStandardMarkdown()` は正本を変更せず、リッチ表だけを通常のGFM風パイプ表へ変換する。色、背景、セル固有の揃えなど標準表で表現できない情報は出力時に省略。列全体で揃えが一致するときは反映し、太字等は簡易Markdown装飾へ変換。他のQiita拡張やHTMLは今回変換対象外。実験HTMLの「標準Markdownをコピー」で取得できる（権限に依存）。
 - 共通契約、既存Studio/Launch連携、正式なFRB Markdown規格は未確定。
+
+## v0.5 — Table Editor メニュー Draft
+Table Editor v0.3と共通ポップアップ3部品を実験HTMLから読み込む。Markdown解析・正本形式は変更していない。リンク挿入やセル内Markdownは次の開発対象。
+
+## v0.6 — セル内複数行Markdown Draft
+- `markdown_core` に共通のインライン構文トークン化・フェンス判定を移設。既存のLive Previewと、独立したセル向け静的表示を共有する。実験HTMLは新しいCSS・JSを先に読み込む。
+- Table Editor v0.4に描画関数を注入。セルの値は原文文字列。改行や前後の空白が必要なセルを含む通常のパイプ表は、確定時にその表だけを既存の `frb-table` version 1 JSON に変換する。表示・選択だけでは変換しない。書式と複数行を同一の正本で保持する。
+- 標準Markdownへのエクスポートは改行を `<br>` に簡易変換（リストや見出しのブロック構造は完全には再現されない）。正本を変更しない。
+- `setValue` 時、古い表の未確定編集を取消し、ウィジェットのフォーカス・DOM選択を解除してから文書を置換する。これによりCodeMirrorが古いDOM選択を復元しようとして例外になる問題を回避。
+- セル内の編集中Live Previewは後続。今回はセル内原文編集→確定後整形表示。Windows/IME、Qt/WebView2、実Excelは未検証。
+
+## v0.7 — セル内行単位Live Preview
+- `FRBMarkdownEditor.mountCell(host, options)` は既存エディターをcompactモード（高さ自動、余白最小、入れ子表のウィジェット生成なし）でマウントする。Table Editorにファクトリとして注入。
+- カーソルの行はMarkdown記号を表示し、それ以外は整形。ブロック構文は既存エディターの表示仕様に従う。非編集セルは既存Markdown Coreの表示。保存形式（frb-table v1）は変更なし。
+- 実験HTMLの「セル内Markdown実験」で確認。F2/ダブルクリックで編集、上下で行移動、Shift+Enterで改行、Enter/Tabで確定、Escで取消。編集中は原文ペインに反映せず、確定時に1変更として反映。
+- セル内の表の再帰編集、文字選択専用書式メニュー、正式なコンポーネント契約は今回対象外。
+
+### v0.8 — 入れ子テーブル実験
+
+- 親セルのMarkdown文字列内に標準pipe table / frb-table v1を保持。保存形式は変更しない。
+- 親セルを開くと、同じTable Editorを再帰的に生成する。非編集中の子表はプレビューのみ。
+- セル編集中の「＋ 表」でセル末尾に空の2列・1データ行の表を挿入。子表のEnterで子セルを確定、子表からEscで親Markdownへ戻り、Enterで親セルを確定する。親セルのEscは子表を含むドラフトを破棄。
+- 表の最大深さは実験上3階層（外側を含む）。それ以上の原文は削除しないが、表ウィジェットとして展開しない。
+- 標準Markdownコピーでは入れ子表を行ごとのテキスト（区切り `/`）へ平坦化する。正本は変更しない。
+- テスト: `table_editor/tests/nested_smoke.py`。Windows IME、Studio連携、巨大な入れ子は未検証。
+
+## v0.9 部品組み合わせ実験
+
+Box / Row / Column / Diagramを追加。詳細は `../layout_core/README.md`。`experiment.html` の「部品組み合わせ実験」を開く。
+
+## v0.10 — Mermaid連携実験
+
+- 既存Studioの `wwwroot/js/lib/mermaid/mermaid.min.js` を再利用。差分ZIPにライブラリを含めない。標準コードフェンス・`<diagram>`・Box内・表セル内の図を共通のDiagram Componentで描画する。
+- 実験HTMLの「Mermaid実験」でフローチャート、シーケンス図、状態遷移図、クラス図を確認できる。描画後も原文は不変。設定・外部資源の制限、構文エラー時の原文表示を行う。
+- `tests/mermaid_smoke.py` は4検証グループ。Windows実機・WebView2・IME、全Mermaid図種・セキュリティの網羅検証は未実施。実ファイルのナビゲーションは検証環境でERR_BLOCKED_BY_ADMINISTRATORとなったため同一資産をインラインで検証した。

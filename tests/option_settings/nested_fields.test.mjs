@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {composeOptions,saveOptions} from '../../tools/option_settings/options_core.mjs';
-import {fieldsFromViewDef,matchesVisibility} from '../../tools/option_settings/web/field_contract.mjs';
+import {fieldsFromViewDef,matchesVisibility} from '../../components/generic_editor/field_contract.mjs';
 import {createLaunchFixture} from './option_fixture.mjs';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const number=field=>({field,type:'number',edit:{min:0,max:3600,step:1}});

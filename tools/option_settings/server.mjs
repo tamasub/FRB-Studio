@@ -1,10 +1,15 @@
 // A small loopback-only host for the ONE generic ViewDef editor. No external network binding.
 import http from 'node:http';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, stat, realpath }  from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { markdownStyles,markdownScripts } from '../../components/generic_editor/markdown_assets.mjs';
 import { optionsCatalog,composeOptions,saveOptions } from './options_core.mjs';
+import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
+import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const editorRoot = path.resolve(here, '../../components/generic_editor');
@@ -12,16 +17,18 @@ const editorRoot = path.resolve(here, '../../components/generic_editor');
 const staticFiles = new Map([
   ['/', path.join(here, 'web', 'index.html')],
   ['/index.html', path.join(here, 'web', 'index.html')],
-  ...['editor.js','editor.css','field_contract.mjs'].map(name => ['/'+name, path.join(editorRoot, name)]),
+  ...['editor.js','editor.css','field_contract.mjs','markdown_assets.mjs','markdown_field.mjs'].map(name => ['/'+name, path.join(editorRoot, name)]),
 ]);
 const opts = {};
 for (let i=2;i<process.argv.length;i+=2) {
   const key=process.argv[i],value=process.argv[i+1];
-  if (!['--studio-root','--system-root','--user-root'].includes(key) || !value) throw new Error('Bad argument: '+key);
-  opts[key.slice(2).replace(/-/g,'')] = path.resolve(value);
+  if (!['--studio-root','--system-root','--user-root','--data-source-db','--document','--downloads','--git-repositories'].includes(key) || !value) throw new Error('Bad argument: '+key);
+  opts[key.slice(2).replace(/-/g,'')] = key==='--git-repositories'?JSON.parse(value):path.resolve(value);
 }
 const coreArgs={studioRoot:opts.studioroot,systemRoot:opts.systemroot,userRoot:opts.userroot};
 if (!Object.values(coreArgs).every(Boolean)) throw new Error('Usage: server.mjs --studio-root <dir> --system-root <dir> --user-root <dir>');
+for(const asset of [...markdownStyles,...markdownScripts])staticFiles.set(asset,path.join(coreArgs.studioRoot,asset.slice(1)));
+const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories}}:null;
 const token=randomBytes(24).toString('hex');
 const json=(res,status,body)=>{
   const bytes=Buffer.from(JSON.stringify(body));
@@ -33,7 +40,7 @@ const server=http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'");
   try {
     const u=new URL(req.url,'http://localhost');
     // Host checks protect against DNS rebinding; a per-session token protects
@@ -49,19 +56,43 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
-    if (req.method==='GET' && u.pathname==='/api/options') return json(res,200,await optionsCatalog(coreArgs));
+    if (req.method==='GET' && u.pathname.startsWith('/api/data/')) {
+      if(!opts.datasourcedb)return json(res,400,{error:'データ探索は実験ホストで登録したDBのみ利用できます。'});
+      if(u.pathname==='/api/data/sources')return json(res,200,[{id:'launch_index',name:'Launch Index',type:'sqlite',path:opts.datasourcedb}]);
+      if(u.searchParams.get('source')!=='launch_index')return json(res,400,{error:'未登録のデータソース'});
+      if(u.pathname==='/api/data/tables')return json(res,200,[{id:'files',label:'files'}]);
+      if(u.pathname==='/api/data/rows'&&u.searchParams.get('table')==='files'){
+        const {stdout}=await promisify(execFile)(process.env.FRB_DATA_PYTHON||'python',[path.join(coreArgs.studioRoot,'components/data_source/read_snapshot.py'),opts.datasourcedb],{encoding:'utf8',maxBuffer:40*1024*1024,timeout:15000,windowsHide:true});
+        return json(res,200,JSON.parse(stdout));
+      }
+      return json(res,400,{error:'未登録のテーブルまたは操作'});
+    }
+    if (req.method==='GET' && u.pathname==='/api/files/downloads' && documentArgs && opts.downloads) {
+      const folder=await realpath(opts.downloads);
+      const suffix=u.searchParams.get('suffix')||'';
+      if(suffix&&!/^\.[a-zA-Z0-9]+$/.test(suffix))throw Error('拡張子が不正です');
+      const entries=await readdir(folder,{withFileTypes:true});
+      const files=await Promise.all(entries.filter(e=>e.isFile()&&(!suffix||e.name.toLowerCase().endsWith(suffix.toLowerCase()))).map(async e=>{
+        const file=path.join(folder,e.name);try{return {name:e.name,path:portableFilePath(file),mtime:(await stat(file)).mtimeMs};}catch{return null;}
+      }));
+      return json(res,200,files.filter(Boolean).sort((a,b)=>b.mtime-a.mtime||a.name.localeCompare(b.name)).slice(0,2000));
+    }
+    if (req.method==='GET' && u.pathname==='/api/options') return json(res,200,documentArgs?[{id:'document',caption:path.basename(opts.document)}]:await optionsCatalog(coreArgs));
     if (req.method==='GET' && u.pathname==='/api/compose') {
+      if(documentArgs)return json(res,200,await composeDocument(documentArgs));
       const {id,caption,viewDef,edited,revision}=await composeOptions({...coreArgs,id:u.searchParams.get('id')});
       return json(res,200,{id,caption,viewDef,edited,revision});
     }
-    if (req.method==='POST' && u.pathname==='/api/save') {
+    if (req.method==='POST' && (u.pathname==='/api/save'||u.pathname==='/api/action')) {
       if (!String(req.headers['content-type']||'').startsWith('application/json')) return json(res,415,{error:'CONTENT_TYPE'});
-      let raw='';
+      const chunks=[];let total=0;
       for await (const chunk of req) {
-        raw+=chunk.toString('utf8');
-        if (Buffer.byteLength(raw)>256*1024) return json(res,413,{error:'TOO_LARGE'});
+        chunks.push(chunk);total+=chunk.length;
+        if (total>(documentArgs?8*1024*1024:256*1024)) return json(res,413,{error:'TOO_LARGE'});
       }
-      const body=JSON.parse(raw);
+      const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if(u.pathname==='/api/action'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await prepareDocumentAction(documentArgs,body));}
+      if(documentArgs)return json(res,200,await saveDocument(documentArgs,body));
       const {id,caption,viewDef,edited,revision}=await saveOptions({...coreArgs,id:u.searchParams.get('id')},body);
       return json(res,200,{id,caption,viewDef,edited,revision});
     }

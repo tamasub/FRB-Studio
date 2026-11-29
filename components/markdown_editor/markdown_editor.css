@@ -41,3 +41,19 @@
 .frb-markdown-editor .frb-html-preview{display:inline-block;max-width:100%;min-width:180px;vertical-align:top;white-space:normal;border:1px solid var(--frb-muted);border-radius:5px;padding:7px 10px;}
 .frb-markdown-editor .frb-html-preview details{padding-right:36px;}.frb-markdown-editor .frb-html-preview summary{cursor:pointer;font-weight:600;}.frb-markdown-editor .frb-block-edit{float:right;font:11px/1.5 system-ui,sans-serif;padding:2px 5px;border:1px solid var(--frb-muted);background:var(--frb-bg);color:var(--frb-muted);border-radius:3px;cursor:pointer;}
 .frb-markdown-editor .frb-html-preview dl{margin:0 36px 0 0;}.frb-markdown-editor .frb-html-preview dt{font-weight:650;}.frb-markdown-editor .frb-html-preview dd{margin-left:1.4em;}.frb-markdown-editor .frb-html-preview pre.frb-detail-code{background:var(--frb-code);padding:4px 7px;font-family:Consolas,monospace;white-space:pre-wrap;}
+
+/* The same Markdown Editor in a cell: content-sized, no document padding. */
+.frb-markdown-editor.frb-markdown-compact{height:auto;min-height:24px;color:inherit;background:transparent;user-select:text;text-align:left;}
+.frb-markdown-editor.frb-markdown-compact .CodeMirror{height:auto;min-height:24px;font:inherit;line-height:1.55;background:transparent;color:inherit;}
+.frb-markdown-editor.frb-markdown-compact .CodeMirror-scroll{min-height:24px;}
+.frb-markdown-editor.frb-markdown-compact .CodeMirror-lines{padding:0;}
+.frb-markdown-editor.frb-markdown-compact .CodeMirror pre.CodeMirror-line,.frb-markdown-editor.frb-markdown-compact .CodeMirror pre.CodeMirror-line-like{padding:0;}
+.frb-markdown-compact .CodeMirror-line{user-select:text;}
+
+/* Nested grid: passive preview until its containing cell is opened. */
+.frb-nested-preview{display:block;max-width:100%;overflow:auto;margin:4px 0;white-space:normal;}
+.frb-grid-preview{padding:0;pointer-events:none;}
+.frb-grid-preview .frb-grid-table td,.frb-grid-preview .frb-grid-table th{min-width:44px;padding:3px 6px;font-size:.93em;}
+.frb-markdown-compact .frb-cell-insert-table{display:block;font:11px/1.4 system-ui;color:var(--frb-accent);background:var(--frb-bg);border:1px solid var(--frb-muted);border-radius:4px;padding:2px 6px;margin:4px 0 0;cursor:pointer;}
+.frb-markdown-compact .frb-table-wrap{display:block;max-width:100%;}
+.frb-markdown-compact .frb-component-picker{display:inline-block;font:11px/1.4 system-ui;color:var(--frb-accent);background:var(--frb-bg);border:1px solid var(--frb-muted);border-radius:4px;padding:2px 4px;margin:4px 0 0;cursor:pointer;}

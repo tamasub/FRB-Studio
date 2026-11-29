@@ -1,0 +1,8 @@
+.frb-layout-widget{--frb-layout-border:#d4d8e1;--frb-layout-surface:#fff;--frb-layout-connector:#8c91a0;display:inline-block;position:relative;vertical-align:top;width:100%;max-width:100%;white-space:normal;box-sizing:border-box;}
+.frb-markdown-editor[data-theme=dark] .frb-layout-widget{--frb-layout-border:#4c505d;--frb-layout-surface:#252830;--frb-layout-connector:#a6aabc;}
+.frb-layout-widget .frb-md-preview{display:block;min-width:0;overflow-wrap:anywhere;white-space:normal;}
+.frb-layout-widget .frb-md-line{white-space:pre-wrap;}
+.frb-layout-widget .frb-layout-edit{position:absolute;z-index:1;top:4px;right:4px;opacity:0;transition:opacity .12s;cursor:pointer;font:11px system-ui,sans-serif;background:var(--frb-layout-surface);color:inherit;border:1px solid var(--frb-layout-border);border-radius:4px;padding:3px 7px;}
+.frb-layout-widget:hover>.frb-layout-edit,.frb-layout-widget:focus-within>.frb-layout-edit{opacity:1;}
+.frb-layout-widget .frb-layout-edit:focus-visible{outline:2px solid var(--frb-accent,#7954b3);}
+.frb-layout-widget .frb-md-heading{margin:0;}

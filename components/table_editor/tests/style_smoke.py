@@ -15,12 +15,16 @@ with sync_playwright() as p:
     def cell(r,c):return page.locator(f'.frb-grid-table [data-row="{r}"][data-col="{c}"]')
     def style(r,c,key):return cell(r,c).evaluate('(e,key)=>e.style[key]',key)
     def panel(scope,group,label):
+        if scope=='表全体':page.keyboard.press('Control+a')
+        elif scope=='選択行':page.keyboard.press('Shift+Space')
         page.locator('.frb-grid-toolbar button',has_text=re.compile('^書式$')).click()
-        page.get_by_role('button',name=scope,exact=True).click()
-        assert page.locator('.frb-grid-styles').evaluate('(e)=>e.parentElement===document.body')
-        assert page.locator('.frb-grid-styles').evaluate('(e)=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}')
-        g=page.locator('.frb-grid-style-group').filter(has=page.locator('.frb-grid-style-label',has_text=re.compile('^'+group+'$')))
-        g.get_by_role('button',name=label,exact=True).click()
+        assert page.locator('.frb-popup-layer').evaluate('(e)=>e.parentElement===document.body')
+        assert page.locator('.frb-popup-toolbar').evaluate('(e)=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}')
+        if group in ['背景色','文字色']:
+            page.get_by_role('button',name=group,exact=True).click()
+            page.get_by_role('button',name=label,exact=True).click()
+        else:
+            page.get_by_role('button',name={'左':'左揃え','ON':'太字'}[label],exact=True).click()
     def state():return page.evaluate('grid.getValue()')
     load(base/'experiment.html');cell(1,1).click();panel('表全体','背景色','背景色 #ffe39a');assert style(0,0,'backgroundColor')=='rgb(255, 227, 154)' and style(2,2,'backgroundColor')=='rgb(255, 227, 154)'
     cell(1,0).click();panel('選択行','背景色','背景色 #326ac1');assert style(1,2,'backgroundColor')=='rgb(50, 106, 193)' and style(2,2,'backgroundColor')=='rgb(255, 227, 154)'
@@ -32,8 +36,8 @@ with sync_playwright() as p:
     table=page.locator('.frb-grid-table').bounding_box();row_edge=page.get_by_role('button',name='末尾に行を追加').bounding_box();col_edge=page.get_by_role('button',name='末尾に列を追加').bounding_box();assert row_edge['y']>=table['y']+table['height']-2 and col_edge['x']>=table['x']+table['width']-2
     old=state();page.get_by_role('button',name='末尾に行を追加').click();assert len(state()['rows'])==4 and state()['styles']['rows'][-1]=={};assert style(3,1,'backgroundColor')=='rgb(255, 227, 154)'
     page.get_by_role('button',name='末尾に列を追加').click();assert len(state()['align'])==4 and style(1,3,'backgroundColor')=='rgb(50, 106, 193)';page.keyboard.press('Control+z');page.keyboard.press('Control+z');assert state()==old
-    cell(1,1).click(button='right');page.get_by_role('menuitem',name='行を下へ').click();assert state()['styles']['rows'][2]['background']=='#326ac1' and state()['styles']['cells'][2][1]['align']=='left'
-    cell(2,1).click(button='right');page.get_by_role('menuitem',name='列を右へ').click();assert state()['styles']['cells'][2][2]['align']=='left';print('PASS: edge append, inherited styles, undo, style follows moved rows/columns')
+    cell(1,1).click(button='right');page.get_by_role('menuitem',name='行',exact=True).click();page.get_by_role('menuitem',name='行を下へ',exact=True).click();assert state()['styles']['rows'][2]['background']=='#326ac1' and state()['styles']['cells'][2][1]['align']=='left'
+    cell(2,1).click(button='right');page.get_by_role('menuitem',name='列',exact=True).click();page.get_by_role('menuitem',name='列を右へ',exact=True).click();assert state()['styles']['cells'][2][2]['align']=='left';print('PASS: edge append, inherited styles, undo, style follows moved rows/columns')
     page=browser.new_page(viewport={'width':1400,'height':1000});page.on('pageerror',lambda e:errors.append(str(e)));load(base.parent/'markdown_editor'/'experiment.html');page.locator('#table').click();original=page.evaluate('editor.getValue()');
     cell(1,1).click();panel('選択セル','文字揃え','左');raw=page.evaluate('editor.getValue()');assert '```frb-table' in raw and raw.startswith(original.split('| 項目')[0]) and raw.endswith(original.split('表の外の文章')[1]);assert style(1,1,'textAlign')=='left' and style(2,1,'textAlign')=='right';assert page.evaluate('changes')==1
     page.keyboard.press('Control+z');assert page.evaluate('editor.getValue()')==original;page.keyboard.press('Control+y');assert page.evaluate('editor.getValue()')==raw

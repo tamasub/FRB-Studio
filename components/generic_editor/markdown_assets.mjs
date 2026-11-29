@@ -1,0 +1,41 @@
+// Shared explicit browser asset list. Load only when a Markdown field is used.
+export const markdownStyles = [
+  "/components/markdown_editor/vendor/codemirror/codemirror.css",
+  "/components/markdown_editor/markdown_editor.css",
+  "/components/table_editor/table_editor.css",
+  "/components/context_menu/context_menu.css",
+  "/components/format_toolbar/format_toolbar.css",
+  "/components/color_palette/color_palette.css",
+  "/components/markdown_core/markdown_core.css",
+  "/components/box_component/box_component.css",
+  "/components/row_component/row_component.css",
+  "/components/column_component/column_component.css",
+  "/components/diagram_component/diagram_component.css",
+  "/components/layout_core/layout_core.css",
+  "/components/document_properties/document_properties.css",
+  "/components/slash_menu/slash_menu.css",
+  "/components/data_explorer/data_explorer.css"
+];
+export const markdownScripts = [
+  "/components/markdown_editor/vendor/codemirror/codemirror.js",
+  "/components/context_menu/context_menu.js",
+  "/components/format_toolbar/format_toolbar.js",
+  "/components/color_palette/color_palette.js",
+  "/components/markdown_core/markdown_core.js",
+  "/components/table_editor/table_editor.js",
+  "/components/box_component/box_component.js",
+  "/components/row_component/row_component.js",
+  "/components/column_component/column_component.js",
+  "/wwwroot/js/lib/mermaid/mermaid.min.js",
+  "/components/diagram_component/diagram_component.js",
+  "/components/layout_core/layout_core.js",
+  "/components/document_properties/document_properties.js",
+  "/components/keyboarder_ex_web/keyboarder_ex_web.js",
+  "/components/slash_menu/slash_menu.js",
+  "/components/data_source/data_source.js",
+  "/wwwroot/js/responsibilities/smart_search_engine.js",
+  "/wwwroot/js/ui/studio_smart_search_editor.js",
+  "/components/data_explorer/data_explorer.js",
+  "/components/markdown_editor/markdown_editor.js",
+  "/components/markdown_editor/document_commands.js"
+];

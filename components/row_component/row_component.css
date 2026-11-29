@@ -1,0 +1,2 @@
+.frb-layout-row{display:flex;gap:10px;align-items:stretch;min-width:0;flex-wrap:wrap;}
+.frb-layout-row>*{flex:1 1 140px;min-width:0;}

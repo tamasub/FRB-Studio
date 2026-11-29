@@ -4,7 +4,7 @@
 import { readFile, mkdir, rename, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { pathParts as contractPathParts, fieldsFromViewDef } from '../../components/generic_editor/field_contract.mjs';
+import { pathParts as contractPathParts, fieldsFromViewDef, isInformationField, isMarkdownField } from '../../components/generic_editor/field_contract.mjs';
 
 // Launch owns its ViewDefs and registry. Studio supplies only the shared engine.
 const launchRootFrom = systemRoot => path.resolve(systemRoot, '..');
@@ -19,7 +19,7 @@ export class OptionSettingsError extends Error {
   constructor(message, code='INVALID_OPTION_SETTINGS') { super(message); this.code = code; }
 }
 
-async function jsonFile(file, { absent=null }={}) {
+export async function jsonFile(file, { absent=null }={}) {
   let bytes;
   try { bytes = await readFile(file); }
   catch (err) {
@@ -34,11 +34,11 @@ async function jsonFile(file, { absent=null }={}) {
   }
 }
 
-function pathParts(field) {
+export function pathParts(field) {
   try { return contractPathParts(field); }
   catch (err) { throw new OptionSettingsError(err.message,'BAD_VIEWDEF'); }
 }
-function getPath(obj, parts) {
+export function getPath(obj, parts) {
   let at = obj;
   for (const part of parts) {
     if (!isObject(at) || !own(at, part)) return { found:false };
@@ -46,7 +46,7 @@ function getPath(obj, parts) {
   }
   return { found:true, value:at };
 }
-function setPath(obj, parts, value) {
+export function setPath(obj, parts, value) {
   let at = obj;
   for (const p of parts.slice(0,-1)) {
     if (!own(at,p)) at[p] = {};
@@ -55,14 +55,11 @@ function setPath(obj, parts, value) {
   }
   at[parts.at(-1)] = clone(value);
 }
-function leaves(obj, prefix='') {
+export function leaves(obj, prefix='') {
   if (!isObject(obj)) return [prefix];
   return Object.entries(obj).flatMap(([k,v]) => leaves(v, prefix ? prefix+'.'+k : k));
 }
-function isInformationField(field) {
-  return field.type === 'textarea' && field.readonly === true && field.edit?.readonly === true && typeof field.defaultValue === 'string';
-}
-function viewDefFields(viewDef) {
+export function viewDefFields(viewDef) {
   let fields;
   try { fields=fieldsFromViewDef(viewDef); }
   catch (err) { throw new OptionSettingsError(err.message,'BAD_VIEWDEF'); }
@@ -71,7 +68,7 @@ function viewDefFields(viewDef) {
     pathParts(field.field);
     if (names.has(field.field)) throw new OptionSettingsError(`重複Field: ${field.field}`, 'BAD_VIEWDEF');
     names.add(field.field);
-    if (!['boolean','text','select','number','stringArray'].includes(field.type) && !isInformationField(field)) {
+    if (!['boolean','text','select','number','stringArray','file-select'].includes(field.type) && !isInformationField(field) && !isMarkdownField(field)) {
       throw new OptionSettingsError(`未対応のField Type: ${field.field}/${field.type}`, 'UNSUPPORTED_VIEWDEF_FIELD');
     }
   }
@@ -83,10 +80,10 @@ function viewDefFields(viewDef) {
   }
   return fields.filter(f => !isInformationField(f));
 }
-function checkValue(field, value, systemValue) {
+export function checkValue(field, value, systemValue) {
   const fail = reason => { throw new OptionSettingsError(`${field.field}: ${reason}`, 'VALIDATION_FAILED'); };
   if (field.type === 'boolean' && typeof value !== 'boolean') fail('真偽値を指定してください');
-  if (field.type === 'text' && typeof value !== 'string') fail('文字列を指定してください');
+  if ((['text','file-select'].includes(field.type) || isMarkdownField(field)) && typeof value !== 'string') fail('文字列を指定してください');
   if (field.type === 'select') {
     if (typeof value !== 'string') fail('選択値を指定してください');
     const options=(field.options??[]).map(o=>typeof o==='string'?o:String(o.value??''));
@@ -176,6 +173,7 @@ export async function saveOptions(args, { edited, revision }) {
     const parts=pathParts(field.field), value=getPath(edited,parts).value;
     const base=getPath(composed.effective,parts).value;
     checkValue(field,value,base);
+    if(isMarkdownField(field)&&(field.readonly===true||field.edit?.readonly===true)&&value!==base)throw new OptionSettingsError(`${field.field}: 読取専用です`,'VALIDATION_FAILED');
     if (field.field==='new_tab_url') {
       try {
         const url=new URL(value);
@@ -186,7 +184,11 @@ export async function saveOptions(args, { edited, revision }) {
     if (field.field==='extensions' && (!value.length || value.some(v=>!/^\.[\w]+$/.test(v)))) throw new OptionSettingsError('extensions: .json などの拡張子を指定してください','VALIDATION_FAILED');
     setPath(result,parts,value);
   }
-  const userFile = composed.userFile;
+  await atomicSaveJson(composed.userFile, result, revision);
+  return composeOptions(args);
+}
+
+export async function atomicSaveJson(userFile, result, revision, {verify=async()=>{}, noOp=false}={}) {
   // Lock before reading revision: concurrent editors cannot overwrite each other.
   await mkdir(path.dirname(userFile),{recursive:true});
   const lockFile=userFile+'.lock';
@@ -200,11 +202,15 @@ export async function saveOptions(args, { edited, revision }) {
   try {
     const current=await jsonFile(userFile,{absent:{}});
     if (revision !== current.revision) throw new OptionSettingsError('User設定が外部で更新されました。再読み込みしてください','STALE_REVISION');
+    await verify();
+    if (noOp) return;
     const content=JSON.stringify(result,null,2)+'\n';
     tmpFile=userFile+'.tmp-'+randomUUID();
     const tmp=await open(tmpFile,'wx');
     try { await tmp.writeFile(content,'utf8'); await tmp.sync(); }
     finally { await tmp.close(); }
+    if ((await jsonFile(userFile,{absent:{}})).revision !== revision) throw new OptionSettingsError('保存中に外部変更されました。','STALE_REVISION');
+    await verify();
     await rename(tmpFile,userFile);
     tmpFile=null;
   } finally {
@@ -212,5 +218,4 @@ export async function saveOptions(args, { edited, revision }) {
     await handle.close();
     await rm(lockFile,{force:true});
   }
-  return composeOptions(args);
 }

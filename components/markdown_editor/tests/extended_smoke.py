@@ -39,7 +39,7 @@ with sync_playwright() as p:
     page.locator('#readonly').uncheck()
     print('PASS: task checkbox click, one change, undo, read-only')
     cell=page.locator('.frb-table td',has_text='80 Hz')
-    cell.dblclick();field=page.locator('.frb-grid-input');field.fill('X80 Hz');field.press('Enter')
+    cell.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('X80 Hz');page.keyboard.press('Enter')
     page.wait_for_function('editor.getValue().includes("X80 Hz")')
     page.keyboard.press('Control+z');page.wait_for_function('editor.getValue()===qiitaSample')
     page.locator('.frb-grid-toolbar button',has_text='原文').click()
@@ -63,12 +63,15 @@ with sync_playwright() as p:
     assert page.locator('.frb-html-preview details').first.evaluate('(e)=>e.open')==True
     print('PASS: safe details and definition list preview, toggle, source access, original unchanged')
     # Literal HTML, escaped markers and fenced syntax remain inert.
-    page.evaluate('''editor.setValue('<img src=x onerror="window.injected=1">\\n3\\\\. リスト\\n\\\\*literal*\\n```mermaid\\nA[**literal**] --> B\\n```');editor.blur()''')
+    page.evaluate('''editor.setValue('<img src=x onerror="window.__frbTestInjected=1">\\n3\\\\. リスト\\n\\\\*literal*\\n```mermaid\\nA[**literal**] --> B\\n```');editor.blur()''')
     assert page.locator('.frb-markdown-editor img').count()==0
-    assert page.evaluate('window.injected===undefined')
+    assert page.evaluate('window.__frbTestInjected===undefined')
     assert page.locator('.frb-strong').count()==0
     assert page.locator('.frb-em').count()==0
-    assert page.locator('.frb-fenced').count()==3
+    assert page.locator('.frb-layout-diagram').count()==1
+    assert 'A[**literal**] --> B' in page.evaluate('editor.getValue()')
+    page.evaluate('editor.setMode("source")')
+    assert page.locator('.frb-layout-diagram').count()==0
     print('PASS: HTML inert, escaped syntax, Mermaid source retained')
     assert not errors,errors
     browser.close()

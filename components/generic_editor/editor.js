@@ -1,9 +1,11 @@
-import { fieldsFromViewDef, matchesVisibility } from './field_contract.mjs';
+import { fieldsFromViewDef, matchesVisibility, isInformationField, isMarkdownField, fieldReadonly, isLockable, documentActions } from './field_contract.mjs';
+import { prepareMarkdownFields,mountMarkdownField } from './markdown_field.mjs';
 // ONE Generic Editor. Every option tab sends a different Studio ViewDef + JSON.
 const root = document;
 const qs = new URLSearchParams(location.search);
 const token = qs.get('token');
 root.documentElement.dataset.theme = qs.get('theme') === 'dark' ? 'dark' : 'light';
+root.documentElement.classList.toggle('dark',root.documentElement.dataset.theme==='dark');
 const el = id => root.getElementById(id);
 const own = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key);
 const isPlain = v => v!==null && typeof v==='object' && !Array.isArray(v);
@@ -22,32 +24,40 @@ async function api(url,options={}) {
   return result;
 }
 class GenericEditor {
-  constructor(){this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];}
+  constructor(){this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;}
   status(text,bad=false) { el('status').textContent=text; el('status').classList.toggle('error',bad); }
   async open(id) {
+    if(this.loading||this.saving||this.running)return;
     if(this.dirty && !confirm('未保存の編集内容を破棄して設定を切り替えますか？'))return;
+    this.loading=true;
     try{
       this.status('読み込み中…');
       const doc=await api(`/api/compose?id=${encodeURIComponent(id)}`);
-      this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
-      this.inputs.clear();this.helpFields=[];el('fields').replaceChildren();el('form-title').textContent=doc.caption+'の設定';
+      this.documentMode=doc.mode==='document';
+      if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';root.querySelector('.explain').textContent='ViewDefで公開された項目を元のJSONへ保存します。';el('file-notice').textContent='元のJSONファイルに保存';el('option-buttons').hidden=true;el('save').textContent='保存';}
       const fields=fieldsFromViewDef(doc.viewDef);
+      if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={})=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params)));
+      for(const adapter of this.inputs.values())adapter.destroy?.();
+      this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
+      this.inputs.clear();this.helpFields=[];el('fields').replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
       for(const field of fields)this.buildField(field,atPath(doc.edited,field.field));
+      this.configureActions(doc.viewDef);
       this.refreshConditionalVisibility();
       el('option-buttons').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.id===id));
       const hasUser=Object.keys(doc.edited).some(()=>true) && doc.revision!=='missing';
-      el('ownership').textContent=hasUser?'User設定あり／保存で再確定':'System標準値を表示中（まだUser保存なし）';
-      this.status('設定を読み込みました');
+      el('ownership').textContent=this.documentMode?'DataJSON':hasUser?'User設定あり／保存で再確定':'System標準値を表示中（まだUser保存なし）';
+      this.status(this.documentMode?'文書を読み込みました':'設定を読み込みました');
     }catch(error){this.status(error.message,true);}
+    finally{this.loading=false;}
   }
   // Shared Studio ViewDef contract: visibleWhen is presentation only.
   // The field's value stays in the edit model while temporarily hidden,
   // so switching index_mode does not discard previously entered folders.
   refreshConditionalVisibility() {
     const read=source=>this.inputs.has(source)
-      ? this.inputs.get(source).input.value : atPath(this.original,source);
+      ? this.inputs.get(source).getValue() : atPath(this.original,source);
     const visible=field=>matchesVisibility(field.visibleWhen??field.visible_when,read);
-    for (const {field,wrap} of this.inputs.values()) wrap.hidden=!visible(field);
+    for (const adapter of this.inputs.values()) {const was=adapter.wrap.hidden;adapter.wrap.hidden=!visible(adapter.field);if(was&&!adapter.wrap.hidden)adapter.refresh?.();}
     for (const help of this.helpFields) {
       const allowed=visible(help.field) && !help.anchor?.hidden;
       help.wrap.hidden=!allowed || !help.open;
@@ -58,7 +68,7 @@ class GenericEditor {
     const wrap=root.createElement('div');wrap.className='field';
     // Existing Studio ViewDef: a readonly textarea with defaultValue is informational.
     // It is NEVER part of editable data, dirty tracking, or the User JSON.
-    if(field.type==='textarea' && field.readonly===true && field.edit?.readonly===true && typeof field.defaultValue==='string') {
+    if(isInformationField(field)) {
       wrap.classList.add('field-help');
       const helpLabel=root.createElement('label');helpLabel.textContent=field.caption||'ヘルプ';
       const text=root.createElement('textarea');text.readOnly=true;text.value=field.defaultValue;
@@ -84,6 +94,11 @@ class GenericEditor {
       return;
     }
     const label=root.createElement('label');label.textContent=field.caption||field.field;
+    const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
+    if(isMarkdownField(field)){
+      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed});
+      this.inputs.set(field.field,{...adapter,field,wrap});return;
+    }
     let input;
     if(field.type==='boolean') {
       input=root.createElement('select');
@@ -102,16 +117,50 @@ class GenericEditor {
       if(field.type==='number')for(const k of ['min','max','step']) if(field.edit?.[k]!=null)input[k]=String(field.edit[k]);
       input.value=String(value??'');
     }
+    const setReadOnly=v=>{if(input.tagName==='SELECT')input.disabled=v;else input.readOnly=v;};setReadOnly(fieldReadonly(field));
     input.id='field_'+field.field.replace(/\W/g,'_');label.htmlFor=input.id;
-    input.addEventListener('input',()=>{this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();});
+    input.addEventListener('input',changed);
     input.addEventListener('change',()=>this.refreshConditionalVisibility());
-    this.inputs.set(field.field,{input,field,wrap});wrap.append(label,input);el('fields').appendChild(wrap);
+    this.inputs.set(field.field,{input,field,wrap,setReadOnly,getValue:()=>input.value,checkValidity:()=>input.checkValidity()});wrap.append(label,input);if(field.type==='file-select')this.mountFilePicker(field,wrap,input,changed);el('fields').appendChild(wrap);
+  }
+  configureActions(def){
+    const footer=el('save').parentElement;
+    footer.querySelectorAll('.forge-action,.forge-lock').forEach(b=>b.remove());
+    this.canSave=!this.documentMode||!(def.standard_actions?.save?.visible===false||def.standard_actions?.save?.enabled===false);
+    el('save').hidden=this.documentMode&&def.standard_actions?.save?.visible===false;el('save').disabled=!this.canSave;
+    if(!this.documentMode)return;
+    const fields=[...this.inputs.values()].filter(a=>isLockable(a.field));
+    this.locked=fields.some(a=>fieldReadonly(a.field));
+    if(fields.length){const b=root.createElement('button');b.type='button';b.className='forge-lock';const update=(apply=true)=>{b.textContent=this.locked?'🔒 ロック解除':'🔓 ロック';if(apply)for(const a of fields)a.setReadOnly?.(this.locked);};b.onclick=()=>{try{if(!this.locked)for(const a of fields)a.commit?.();this.locked=!this.locked;update();}catch(e){this.status(e.message,true);}};footer.insertBefore(b,el('reset'));update(false);}
+    for(const a of documentActions(def)){const b=root.createElement('button');b.type='button';b.className='forge-action';b.textContent=a.caption;b.disabled=!a.enabled;b.dataset.enabled=String(a.enabled);if(!a.enabled)b.title='準備中';b.onclick=()=>this.runAction(a.id);footer.append(b);}
+  }
+  async runAction(id){
+    if(this.running||this.loading||this.saving)return;
+    this.running=true;this.actionStage='button.clicked';this.actionSequence++;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=true);
+    try{const edited=this.gather();this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision})});
+      this.actionRequest=request;this.actionStage='api.accepted';this.status('実行確認待ち…');
+      // Browser experiment cannot execute native programs. Host claims one request.
+      if(!qs.has('native')){this.actionRequest=null;this.finishAction({success:false,message:'Launchから開いて実行してください'});}
+    }catch(e){this.finishAction({success:false,message:e.message});this.actionStage='api.failed';}
+  }
+  finishAction(result){this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');this.status(result.message||'処理終了',!result.success);}
+  mountFilePicker(field,wrap,input,changed){
+    const button=root.createElement('button');button.type='button';button.textContent='Keyboarder Ex — ファイル選択';wrap.append(button);
+    const panel=root.createElement('div');panel.className='forge-file-picker';panel.hidden=true;wrap.append(panel);
+    button.onclick=async()=>{if(input.readOnly)return;if(!panel.hidden){panel.hidden=true;return;}panel.hidden=false;panel.textContent='読み込み中…';try{
+      if(field.initial_directory!=='%Downloads%')throw Error('現在の選択起点は %Downloads% のみです');
+      const suffix=String(field.filter||'').replace(/^\*/, '');const files=await api('/api/files/downloads?'+new URLSearchParams({suffix}));
+      panel.replaceChildren();const search=root.createElement('input');search.placeholder='ファイル名検索';const list=root.createElement('div');list.className='forge-file-list';panel.append(search,list);
+      const render=()=>{list.replaceChildren();for(const file of files.filter(f=>f.name.toLowerCase().includes(search.value.toLowerCase()))){const b=root.createElement('button');b.type='button';b.dataset.kexItem='';b.textContent=file.name;b.title=file.path;b.onclick=()=>{if(input.readOnly)return;input.value=file.path;changed();panel.hidden=true;button.focus();};list.append(b);}if(!list.children.length)list.textContent='対象ファイルなし';};
+      window.FRBKeyboarderExWeb.bindList(list,{next:b=>b.click(),back:()=>{panel.hidden=true;button.focus();}});search.oninput=render;search.onkeydown=e=>{if(!e.isComposing&&e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus();}};panel.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){panel.hidden=true;button.focus();}};render();search.focus();
+    }catch(e){panel.textContent=e.message;}};
   }
   gather() {
     const edited={};
-    for(const [fieldName,{input,field}] of this.inputs){
-      if(!input.checkValidity())throw new Error(`${field.caption||field.field}: 入力値を確認してください`);
-      let value=input.value;
+    for(const adapter of this.inputs.values())adapter.commit?.();
+    for(const [fieldName,{getValue,checkValidity,field}] of this.inputs){
+      if(!checkValidity())throw new Error(`${field.caption||field.field}: 入力値を確認してください`);
+      let value=getValue();
       if(field.type==='boolean')value=value==='true';
       else if(field.type==='number') {if(!value.trim())throw new Error(`${field.caption||field.field}: 数値が必要です`);value=Number(value);}
       else if(field.type==='stringArray')value=value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
@@ -120,18 +169,30 @@ class GenericEditor {
     return edited;
   }
   async save() {
-    if(!this.id)return;
+    if(!this.id||this.loading||this.saving||!this.canSave)return;
+    this.saving=true;el('save').disabled=true;
     try {
-      const edited=this.gather();
+      const edited=this.gather();const version=this.changeVersion;
       const doc=await api(`/api/save?id=${encodeURIComponent(this.id)}`,{
         method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({edited,revision:this.revision})});
-      this.revision=doc.revision;this.original=doc.edited;this.dirty=false;
-      el('ownership').textContent='User設定として保存済み';this.status('保存しました。設定値はUser責任で保持されます。');
+      this.revision=doc.revision;this.original=doc.edited;this.dirty=this.changeVersion!==version;
+      if(this.documentMode&&!this.dirty)for(const {field,input} of this.inputs.values())if(field.type==='file-select')input.value=atPath(doc.edited,field.field);
+      el('ownership').textContent=this.documentMode?'DataJSON 保存済み':'User設定として保存済み';this.status(this.dirty?'保存後に未保存の変更があります':this.documentMode?'保存しました。':'保存しました。設定値はUser責任で保持されます。');
     }catch(err){this.status(err.message,true);}
+    finally{this.saving=false;el('save').disabled=!this.canSave;}
   }
 }
 const editor=new GenericEditor();
-el('save').addEventListener('click',()=>editor.save());
+// Native WebEngine bridge: transfer only a JSON string, not a JS object.
+// Keep the request until the native host returns a result; an empty/failed
+// QVariant conversion must not silently consume the request.
+window.frbTakeAction=()=>JSON.stringify({stage:editor.actionStage,sequence:editor.actionSequence,request:editor.actionRequest});
+window.frbFinishAction=result=>editor.finishAction(result);
+window.frbEditorCloseState=()=>{try{if(editor.id&&!editor.loading&&!editor.saving){const current=editor.gather();if(JSON.stringify(current)!==JSON.stringify(editor.original))editor.dirty=true;}}catch{editor.dirty=true;}return {dirty:editor.dirty,saving:editor.saving||editor.running};};
+// Single save entry point for toolbar, browser and Qt host.
+window.frbEditorSave=()=>{void editor.save();};
+root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!event.repeat)window.frbEditorSave();}},true);
+el('save').addEventListener('click',window.frbEditorSave);
 el('reset').addEventListener('click',()=>editor.id&&editor.open(editor.id));
 window.addEventListener('beforeunload',event=>{if(editor.dirty){event.preventDefault();event.returnValue='';}});
 (async()=>{

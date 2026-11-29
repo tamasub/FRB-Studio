@@ -1,0 +1,12 @@
+/* Shared floating surfaces, independent of grid/Markdown. */
+.frb-popup-layer{position:fixed;inset:0;z-index:10000;pointer-events:none;font:13px/1.4 system-ui,"Yu Gothic UI",Meiryo,sans-serif;color:var(--grid-fg,#28313e);--popup-line:color-mix(in srgb,var(--grid-fg,#28313e) 16%,transparent);--popup-hover:color-mix(in srgb,var(--grid-accent,#7954b3) 12%,var(--grid-bg,#fff));--popup-muted:color-mix(in srgb,var(--grid-fg,#28313e) 65%,var(--grid-bg,#fff));}
+.frb-popup-surface{position:fixed;pointer-events:auto;box-sizing:border-box;background:var(--grid-bg,#fff);color:inherit;border:1px solid var(--popup-line);border-radius:9px;box-shadow:0 8px 28px #0002,0 2px 5px #0001;padding:5px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;}
+.frb-popup-menu{width:244px;display:flex;flex-direction:column;gap:1px;}
+.frb-popup-layer button{box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:5px;cursor:pointer;margin:0;padding:0;box-shadow:none;}
+.frb-popup-layer button:hover:not(:disabled),.frb-popup-layer button:focus-visible,.frb-popup-layer button[aria-expanded=true],.frb-popup-layer button[aria-pressed=true]{background:var(--popup-hover);outline:none;}
+.frb-popup-layer button:focus-visible{border-color:var(--grid-accent,#7954b3)}.frb-popup-layer button:disabled{opacity:.38;cursor:default;}
+.frb-popup-layer .frb-popup-item{min-height:32px;width:100%;display:flex;align-items:center;gap:10px;padding:5px 8px;text-align:left;white-space:nowrap;flex-shrink:0;}
+.frb-popup-icon{width:17px;height:17px;flex:0 0 17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;color:var(--popup-muted);}
+.frb-popup-label{flex:1;overflow:hidden;text-overflow:ellipsis;}.frb-popup-shortcut{font-size:11px;color:var(--popup-muted);}.frb-popup-divider{height:1px;background:var(--popup-line);margin:4px 5px;flex-shrink:0;}.frb-popup-item.is-danger,.frb-popup-item.is-danger .frb-popup-icon{color:#cf5050;}.frb-popup-extra{padding:8px;}
+
+@media(max-width:520px){.frb-popup-menu{width:calc((100vw - 25px)/2)}.frb-popup-layer .frb-popup-item{gap:5px;padding-inline:5px}.frb-popup-shortcut{font-size:10px}}

@@ -1,0 +1,41 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Document",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "文書",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "title",
+                "caption": "タイトル",
+                "type": "text"
+              },
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor"
+              },
+              {
+                "field": "note",
+                "caption": "備考",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "title": "FRB維新 — 内部ViewDef",
+  "body": "# FRB維新\n\n<box>\n**同じ承認を二度させるな。**\n</box>\n\nbbb\neee\n\n\n| 項目 | 状態 |\n| --- | --- |\n| 内部ViewDef | 実験 |\n",
+  "note": "- [ ] 保存して再読み込み\naa\ndd\ndd"
+}

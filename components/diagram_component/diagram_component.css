@@ -1,0 +1,5 @@
+/* Neutral Mermaid theme stays readable on light and dark host themes. */
+.frb-layout-diagram{display:block;max-width:100%;overflow:auto;text-align:center;}
+.frb-layout-diagram svg{display:block;max-width:100%;height:auto;margin:auto;min-width:100px;background:#fff;border-radius:4px;}
+.frb-diagram-fallback{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;margin:4px 0;}
+.frb-diagram-status{display:block;font-size:.85em;color:var(--frb-layout-connector,#777);text-align:left;}

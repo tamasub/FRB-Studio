@@ -35,10 +35,10 @@ main{background:var(--panel);border:1px solid var(--line);border-radius:7px;padd
 .explain{color:var(--muted);font-size:10px;margin:6px 0 13px;line-height:1.5}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;width:100%;max-width:none}
 .field[hidden]{display:none}
-.field label{font-size:12px;font-weight:600}
-.field input,.field select,.field textarea{width:100%;border:1px solid var(--line);border-radius:5px;padding:5px 8px;background:var(--control);color:var(--text);font:12px 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;line-height:1.35;min-height:29px}
-.field textarea{min-height:65px;resize:vertical;line-height:1.45}
-.field input:focus,.field select:focus,.field textarea:focus{outline:1px solid var(--accent);outline-offset:0}
+.field>label{font-size:12px;font-weight:600}
+.field>input,.field>select,.field>textarea,.field-control-row>select{width:100%;border:1px solid var(--line);border-radius:5px;padding:5px 8px;background:var(--control);color:var(--text);font:12px 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;line-height:1.35;min-height:29px}
+.field>textarea{min-height:65px;resize:vertical;line-height:1.45}
+.field>input:focus,.field>select:focus,.field>textarea:focus,.field-control-row>select:focus{outline:1px solid var(--accent);outline-offset:0}
 footer{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
 #status.error{background:var(--help);color:#d97f63;border-color:#b46b55}
@@ -48,3 +48,13 @@ footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
 .field-help[hidden]{display:none}
 .field-help textarea[readonly]{background:var(--help);color:var(--text);border:1px solid var(--line);resize:none;cursor:default;min-height:72px;white-space:pre-wrap}
 @media(max-width:570px){.container{padding:8px}main{padding:10px}footer{flex-wrap:wrap}footer p{width:100%;flex:auto}.status{max-width:130px}}
+
+/* Scoped Markdown host: keep native option controls unchanged. */
+.ge-markdown-host{height:clamp(260px,48vh,600px);min-width:0;resize:vertical;overflow:hidden;border:1px solid var(--line);border-radius:7px;}
+.ge-markdown-bar{display:flex;gap:5px;align-items:center;}
+.ge-markdown-bar button[aria-pressed=true]{background:var(--hover);color:var(--accent);border-color:var(--accent);}
+/* Native field CSS must not override CodeMirror's hidden input or grid controls. */
+.ge-markdown-host .frb-task,.ge-markdown-host input[type=checkbox]{width:auto;min-height:0;padding:0;}
+.ge-markdown-host .frb-grid-input{min-height:0;}
+
+footer{flex-wrap:wrap}.forge-file-picker{border:1px solid var(--line);padding:6px;border-radius:5px}.forge-file-picker[hidden],button[hidden]{display:none}.forge-file-list{display:flex;flex-direction:column;max-height:260px;overflow:auto;gap:3px}.forge-file-list button{text-align:left;white-space:normal;overflow-wrap:anywhere}.forge-file-picker input{width:100%;margin-bottom:5px}

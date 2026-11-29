@@ -1,0 +1,36 @@
+{
+  "editor": "generic_editor",
+  "app": {
+    "name": "FRB Document",
+    "version": "0.1"
+  },
+  "views": [
+    {
+      "id": "document",
+      "caption": "文書",
+      "sections": [
+        {
+          "type": "form",
+          "dataPath": "$",
+          "fields": [
+            {
+              "field": "title",
+              "caption": "タイトル",
+              "type": "text"
+            },
+            {
+              "field": "body",
+              "caption": "本文",
+              "type": "markdown-editor"
+            },
+            {
+              "field": "note",
+              "caption": "備考",
+              "type": "markdown-editor"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

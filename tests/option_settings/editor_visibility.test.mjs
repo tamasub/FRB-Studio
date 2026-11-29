@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {fieldsFromViewDef,matchesVisibility} from '../../tools/option_settings/web/field_contract.mjs';
+import {fieldsFromViewDef,matchesVisibility,isInformationField,isMarkdownField,fieldReadonly,isLockable,documentActions} from '../../components/generic_editor/field_contract.mjs';
 class Element {
  constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};this.hidden=false;this.value='';this.events={};this.classList={toggle(){},add(){}};}
  append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}}
@@ -19,10 +19,10 @@ class Element {
 }
 test('GenericEditor builds nested fields, toggles help and preserves hidden values in gather',async()=>{
  const nodes=new Map();const document={documentElement:new Element('html'),getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);},createElement(tag){return new Element(tag);}};
- const src=await readFile(new URL('../../tools/option_settings/web/editor.js',import.meta.url),'utf8');
+ const src=await readFile(new URL('../../components/generic_editor/editor.js',import.meta.url),'utf8');
  // Execute the actual editor class with the shared contract and minimal DOM.
  const code=src.slice(src.indexOf('const root = document;'),src.indexOf('const editor=new GenericEditor();'))+'\nglobalThis.instance=new GenericEditor();';
- const ctx={document,URLSearchParams,location:{search:''},fieldsFromViewDef,matchesVisibility};vm.createContext(ctx);vm.runInContext(code,ctx);
+ const ctx={document,URLSearchParams,location:{search:''},fieldsFromViewDef,matchesVisibility,isInformationField,isMarkdownField,fieldReadonly,isLockable,documentActions};vm.createContext(ctx);vm.runInContext(code,ctx);
  const e=ctx.instance;const enabled={field:'enabled',equals:true};const auto={field:'update_mode',equals:'auto'};
  const view={views:[{sections:[{type:'form',dataPath:'$',fields:[{field:'enabled',type:'boolean'},{field:'update_mode',type:'select',options:['auto','manual'],visibleWhen:enabled},{field:'help',type:'textarea',readonly:true,edit:{readonly:true},defaultValue:'help',visibleWhen:enabled}]},{type:'form',dataPath:'$.auto_update',fields:[{field:'startup_delay_seconds',type:'number',visibleWhen:{all:[enabled,auto]}},{field:'check_interval_minutes',type:'number',visibleWhen:{all:[enabled,auto]}}]}]}]};
  e.original={enabled:true,update_mode:'auto',auto_update:{startup_delay_seconds:300,check_interval_minutes:30}};

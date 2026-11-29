@@ -27,6 +27,7 @@ $targetDirs = @(
     "tools",
     "wwwroot",
     "studio_overlays",
+    "components",
     "SeleniumTaste"
 )
 

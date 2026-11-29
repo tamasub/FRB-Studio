@@ -1,43 +1,9 @@
-/* FRB Markdown Editor experimental v0.4. Browser-only; no app or persistence dependency. */
+/* FRB Markdown Editor experimental v0.11. Browser-only; no app or persistence dependency. */
 (function (global) {
   'use strict';
   const pos = (line, ch) => ({line, ch});
   const normalized = s => s.replace(/\r\n|\r/g, '\n');
-  function fenceInfo(lines) {
-    const map = new Map(); let open = null;
-    for (let i = 0; i < lines.length; i++) {
-      const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-      if (!open && m && !(m[1][0] === '`' && m[2].includes('`'))) {
-        open = {start:i, end:lines.length-1, closed:false, char:m[1][0], length:m[1].length};
-        map.set(i, {block:open, fence:true});
-      } else if (open) {
-        const close = m && m[1][0] === open.char && m[1].length >= open.length && !m[2].trim();
-        map.set(i, {block:open, fence:Boolean(close)});
-        if (close) {open.end = i; open.closed = true; open = null;}
-      }
-    }
-    return map;
-  }
-  const escaped = (s,i) => {let n=0; while(i>0 && s[--i]==='\\') n++; return n%2===1;};
-  // Limited, source-position based syntax. Never render user HTML as HTML.
-  function inlineTokens(s, start) {
-    const out=[];
-    const re= /(?<code>`+)(?<codeBody>[^`\n]+?)\k<code>(?!`)|(?<link>\[(?<label>[^\]\n]+)\]\((?<url>[^\s()]+)(?:[ \t]+"(?<title>[^"\n]*)")?\))|(?<strong>\*\*|__)(?!\s)(?<strongBody>.+?)(?<!\s)\k<strong>|(?<strike>~~)(?!\s)(?<strikeBody>[^~\n]+?)(?<!\s)~~|(?<em>\*|_)(?!\s)(?<emBody>[^*_\n]+?)(?<!\s)\k<em>/g;
-    re.lastIndex=start;
-    for(let m;(m=re.exec(s));){
-      const g=m.groups, from=m.index,to=from+m[0].length;
-      if(escaped(s,from))continue;
-      if(g.link){out.push({from,to,bodyFrom:from+1,bodyTo:from+1+g.label.length,cls:'link',url:g.url,title:g.title});continue;}
-      const delim=g.code||g.strong||g.strike||g.em;
-      if(escaped(s,to-delim.length))continue;
-      if(delim[0]==='_'&&/[\p{L}\p{N}]/u.test(s[from-1]||''))continue;
-      const body=g.codeBody||g.strongBody||g.strikeBody||g.emBody;
-      if(!g.code&&(!body||/^\s|\s$/.test(body)))continue;
-      out.push({from,to,bodyFrom:from+delim.length,bodyTo:to-delim.length,cls:g.code?'code':g.strong?'strong':g.strike?'strike':'em',color:g.code&&/^(?:#[\da-f]{3,8}|(?:rgba?|hsla?)\([^\n]+\))$/i.test(body)&&CSS.supports('color',body)?body:null});
-    }
-    return out;
-  }
-  const horizontalRule=s=>/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(s);
+  const {fenceInfo,escaped,inlineTokens,horizontalRule}=global.FRBMarkdownCore;
   function matchingTicks(s,start,n){
     for(let i=start;i<s.length;i++){if(s[i]!=='`'||escaped(s,i))continue;let k=1;while(s[i+k]==='`')k++;if(k===n)return true;i+=k-1;}return false;
   }
@@ -80,10 +46,13 @@
     return obj(st)&&Object.keys(st).every(k=>['table','rows','cells'].includes(k))&&style(st.table)&&Array.isArray(st.rows)&&st.rows.length===m.rows.length&&st.rows.every(style)&&Array.isArray(st.cells)&&st.cells.length===m.rows.length&&st.cells.every(r=>Array.isArray(r)&&r.length===m.align.length&&r.every(style));
   }
   function richSource(model){return '```frb-table\n'+JSON.stringify({version:1,...model},null,2)+'\n```';}
+  const MAX_TABLE_DEPTH=3; // outer table plus two nested levels; source is never truncated.
+  function blockModel(block){if(block.rich){const {version,...model}=block.model;return model;}return {rows:block.rows.map(row=>row.map(c=>c.raw.trim())),align:block.align.slice()};}
+  function flattenNested(raw,depth=0){if(depth>=MAX_TABLE_DEPTH+4)return raw;let lines=normalized(raw).split("\n");if(global.FRBLayoutCore)lines=global.FRBLayoutCore.standard(lines,global.FRBLayoutCore.info(lines,fenceInfo(lines))).split("\n");const tables=tableInfo(lines,fenceInfo(lines));const out=[];for(let i=0;i<lines.length;i++){const t=tables.get(i);if(t&&t.start===i){out.push(...blockModel(t).rows.map(row=>row.map(v=>flattenNested(v,depth+1)).join(" / ")));i=t.end;}else out.push(lines[i]);}return out.join("\n");}
   function standardTable(model){
-    const escapeCell=v=>{const text=String(v).replace(/\r\n?|\n/g,' ');let out='';for(let i=0;i<text.length;i++)out+=(text[i]==='|'&&!escaped(text,i)?'\\':'')+text[i];return out;};
+    const escapeCell=v=>{const text=String(v).replace(/\r\n?|\n/g,'<br>');let out='';for(let i=0;i<text.length;i++)out+=(text[i]==='|'&&!escaped(text,i)?'\\':'')+text[i];return out;};
     const fmt=(r,c)=>({align:model.align[c],...model.styles?.table,...model.styles?.rows?.[r],...model.styles?.cells?.[r]?.[c]});
-    const row=(values,r)=>'| '+values.map((v,c)=>{let text=escapeCell(v);const f=fmt(r,c);if(text.trim()){if(f.strike)text='~~'+text+'~~';if(f.italic)text='*'+text+'*';if(f.bold)text='**'+text+'**';}return text;}).join(' | ')+' |';
+    const row=(values,r)=>'| '+values.map((v,c)=>{let text=escapeCell(flattenNested(v));const f=fmt(r,c);if(text.trim()){if(f.strike)text='~~'+text+'~~';if(f.italic)text='*'+text+'*';if(f.bold)text='**'+text+'**';}return text;}).join(' | ')+' |';
     // Preserve a column alignment if all cells agree; otherwise use the imported base alignment.
     const align=model.align.map((a,c)=>{const first=fmt(0,c).align;return model.rows.every((_,r)=>fmt(r,c).align===first)?first:a;});
     return [row(model.rows[0],0),'| '+align.map(a=>a==='center'?':---:':a==='right'?'---:':':---').join(' | ')+' |',...model.rows.slice(1).map((r,i)=>row(r,i+1))].join('\n');
@@ -122,7 +91,7 @@
   }
   class MarkdownEditor {
     constructor(options={}) {
-      this.options={...options}; this._raw=''; this._mode='live-preview'; this._events=new Map();
+      this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
       this._marks=[]; this._classes=[]; this._grids=[]; this._readonly=Boolean(options.readOnly); this._enabled=true;
       this._detailsState=new Map();this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
@@ -131,9 +100,9 @@
       if (this.cm) throw new Error('Already mounted');
       if (!container || container.nodeType!==1) throw new TypeError('HTMLElement required');
       if (!global.CodeMirror) throw new Error('CodeMirror is not loaded');
-      this.root=document.createElement('div'); this.root.className='frb-markdown-editor'; container.append(this.root);
+      this.root=document.createElement('div'); this.root.className='frb-markdown-editor';if(this.options.compact)this.root.classList.add('frb-markdown-compact'); container.append(this.root);
       this.cm=global.CodeMirror(this.root,{value:normalized(this._raw),mode:null,lineWrapping:true,
-        inputStyle:'textarea',indentUnit:2,tabSize:4,smartIndent:false,dragDrop:false,
+        viewportMargin:this.options.compact?Infinity:10,inputStyle:'textarea',indentUnit:2,tabSize:4,smartIndent:false,dragDrop:false,
         extraKeys:{Tab:cm=>{if(cm.getOption('readOnly'))return global.CodeMirror.Pass;cm.replaceSelection('    ','end','+input');}},readOnly:this._readonly||!this._enabled});
       this.cm.getInputField().setAttribute('aria-label',this.options.label||'Markdown 編集');
       this.cm.on('changes',()=>{this._dirtyPaint=true;this._paint();if(!this._silent)this._emit('change',this.getValue());});
@@ -147,6 +116,31 @@
       this.root.addEventListener('compositionend',this._compositionEnd,true);
       this.setTheme(this._theme);this.setEnabled(this._enabled);this._paint();return this;
     }
+    static mountCell(host,{value,initial,point,label,theme='light',depth=1}){
+      const editor=new MarkdownEditor({value,label,theme,compact:true,depth,allowTables:depth<MAX_TABLE_DEPTH});
+      editor.mount(host);
+      const cm=editor.cm;cm.refresh();
+      if(initial!==undefined)cm.setCursor(cm.lineCount()-1,cm.getLine(cm.lineCount()-1).length);
+      else if(point)cm.setCursor(cm.coordsChar({left:point.x,top:point.y},'window'));
+      else cm.setCursor(0,0);
+      if(depth<MAX_TABLE_DEPTH){const b=document.createElement('button');b.type='button';b.className='frb-cell-insert-table';b.textContent='＋ 表';b.title='セル末尾に空の表を追加';b.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});b.addEventListener('click',e=>{e.stopPropagation();editor.insertTable();});editor.root.append(b);}
+      if(global.FRBLayoutCore){const picker=editor._componentPicker();editor.root.append(picker);}
+      return editor;
+    }
+    _componentPicker(){const select=document.createElement('select');select.className='frb-component-picker';select.setAttribute('aria-label','コンポーネントを追加');for(const [value,label] of [['','＋ 部品'],['box','Box'],['row','Row'],['column','Column'],['diagram','Diagram']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;select.append(opt);}select.disabled=this._readonly||!this._enabled;select.addEventListener('change',()=>{const kind=select.value;select.value='';if(kind)this.insertComponent(kind);});return select;}
+    insertComponent(kind){const template=global.FRBLayoutCore?.templates[kind];if(!template||!this.cm||this._readonly||!this._enabled)return false;this.commitPendingEdits();const cm=this.cm,end=cm.lastLine(),ch=cm.getLine(end).length;cm.operation(()=>{cm.replaceRange((cm.getValue()?'\n\n':'')+template+'\n',pos(end,ch),pos(end,ch),'+input');cm.setCursor(cm.lastLine(),0);});cm.focus();return true;}
+    insertTable(){if(!this.cm||this._readonly||!this._enabled||this.options.allowTables===false||this.depth>=MAX_TABLE_DEPTH)return;this.commitPendingEdits();const cm=this.cm,end=cm.lastLine(),ch=cm.getLine(end).length;cm.operation(()=>{cm.replaceRange((cm.getValue()?'\n\n':'')+'|  |  |\n| --- | --- |\n|  |  |\n',pos(end,ch),pos(end,ch),'+input');cm.setCursor(cm.lastLine(),0);});cm.focus();}
+    ownsFocus(node){return !!node&&(this.root?.contains(node)||this._grids.some(g=>g.menu?.contains(node)||g.editing?.component?.ownsFocus?.(node)));}
+    commitPendingEdits(){for(const grid of [...this._grids])if(grid.editing)grid.finish(true,null,false);}
+    static renderCell(value,options={},depth=1){
+      const lines=normalized(value).split('\n'),fences=fenceInfo(lines),tables=depth>=MAX_TABLE_DEPTH?new Map():tableInfo(lines,fences),layouts=new Map([...(global.FRBDiagramComponent?.fenceBlocks(lines,fences)||[]),...(global.FRBLayoutCore?.info(lines,fences)||[])]);
+      const blocks=new Map([...tables,...layouts]);
+      return global.FRBMarkdownCore.render(value,{...options,tableBlocks:blocks,renderTable:block=>{if(block.kind)return MarkdownEditor.renderLayout(block,lines,depth);const wrap=document.createElement('span');wrap.className='frb-nested-preview';const grid=new global.FRBTableEditor({model:blockModel(block),previewOnly:true,readOnly:true,disabled:true,renderValue:(v,o)=>MarkdownEditor.renderCell(v,o,depth+1)});grid.mount(wrap);return wrap;}});
+    }
+    static renderLayout(block,lines,depth){const wrap=document.createElement('span');wrap.className='frb-layout-widget';wrap.append(global.FRBLayoutCore.render(block,lines,v=>MarkdownEditor.renderCell(v,{},depth)));return wrap;}
+    _layoutPreview(block,lines){const wrap=MarkdownEditor.renderLayout(block,lines,this.depth);const edit=document.createElement('button');edit.type='button';edit.className='frb-layout-edit';edit.textContent='原文';edit.title='部品の原文を編集';edit.disabled=!this._enabled;wrap.append(edit);const enter=e=>{e.preventDefault();e.stopPropagation();if(!this._enabled)return;this.cm.operation(()=>{this.cm.setCursor(pos(block.start,0));this.cm.focus();this._dirtyPaint=true;});this._paint();};edit.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});edit.addEventListener('click',enter);wrap.addEventListener('dblclick',enter);this._markWidget(block,lines,wrap);}
+    _markWidget(block,lines,wrap){const mark=this.cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:true});this._marks.push(mark);wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});}
+
     getValue() {
       if (!this.cm) return this._raw;
       const s=this.cm.getValue('\n');
@@ -157,30 +151,35 @@
     }
     exportStandardMarkdown(){
       const raw=this.getValue(),lines=normalized(raw).split('\n'),tables=tableInfo(lines,fenceInfo(lines));let result=[];
-      if(![...tables.values()].some(t=>t.rich))return raw;
+      if(![...tables.values()].some(t=>t.rich)&&!global.FRBLayoutCore?.info(lines,fenceInfo(lines)).size)return raw;
       for(let i=0;i<lines.length;i++){const t=tables.get(i);if(t?.rich&&t.start===i){result.push(standardTable(t.model));i=t.end;}else result.push(lines[i]);}
-      const eol=raw.match(/\r\n|\r|\n/g)||[];const out=result.join('\n');return eol.length&&eol.every(x=>x===eol[0])&&eol[0]!=='\n'?out.replace(/\n/g,eol[0]):out;
+      const eol=raw.match(/\r\n|\r|\n/g)||[];let out=result.join('\n');if(global.FRBLayoutCore){const ls=out.split('\n');out=global.FRBLayoutCore.standard(ls,global.FRBLayoutCore.info(ls,fenceInfo(ls)));}return eol.length&&eol.every(x=>x===eol[0])&&eol[0]!=='\n'?out.replace(/\n/g,eol[0]):out;
     }
     setValue(value) {
       if(typeof value!=='string') throw new TypeError('Markdown value must be string');
       this._raw=value;this._detailsState.clear(); if(!this.cm)return;
+      // Replacing the document invalidates widget DOM selections. Release them before CM snapshots old nodes.
+      for(const grid of this._grids)grid.cancelEdit();
+      const active=document.activeElement;
+      if(active&&this.root.contains(active)&&active!==this.cm.getInputField())active.blur();
+      const selection=global.getSelection?.();if(selection?.anchorNode&&this.root.contains(selection.anchorNode)&&!this.cm.hasFocus())selection.removeAllRanges();
       this._silent=true;
       try {this.cm.setValue(normalized(value));this.cm.clearHistory();this._dirtyPaint=true;this._paint();}
       finally {this._silent=false;}
     }
     setReadOnly(value){this._readonly=Boolean(value);this._applyState();}
     setEnabled(value){this._enabled=Boolean(value);this._applyState();}
-    _applyState(){if(!this.cm)return;this.cm.setOption('readOnly',!this._enabled?'nocursor':this._readonly);this.root.classList.toggle('frb-disabled',!this._enabled);this._dirtyPaint=true;this._paint();}
+    _applyState(){if(!this.cm)return;this.cm.setOption('readOnly',!this._enabled?'nocursor':this._readonly);this.root.classList.toggle('frb-disabled',!this._enabled);for(const p of this.root.querySelectorAll('.frb-component-picker'))p.disabled=this._readonly||!this._enabled;this._dirtyPaint=true;this._paint();}
     focus(){if(this._enabled)this.cm?.focus();}
     blur(){this.cm?.getInputField().blur();}
     resize(){this.cm?.refresh();}
-    setTheme(theme){this._theme=theme;if(this.root)this.root.dataset.theme=theme;}
+    setTheme(theme){this._theme=theme;if(this.root)this.root.dataset.theme=theme;for(const grid of this._grids)grid.editing?.component?.setTheme?.(theme);}
     setMode(mode){if(!['source','live-preview'].includes(mode))throw new Error('Unknown mode');this._mode=mode;this._dirtyPaint=true;this._paint();}
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
     destroy(){if(this.cm){this._raw=this.getValue();this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
-    _clearPaint(){for(const grid of this._grids)grid.closeMenu();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];}
+    _clearPaint(){for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];}
     _line(i,cls){const name='frb-'+cls;const h=this.cm.addLineClass(i,'text',name);this._classes.push([h,name]);}
     _mark(i,a,b,options){if(a>=b)return;this._marks.push(this.cm.markText(pos(i,a),pos(i,b),options));}
     _syntax(i,a,b,active,replacement){
@@ -192,7 +191,7 @@
     _task(i,ch,checked,active){
       if(active){this._mark(i,ch,ch+3,{className:'frb-syntax'});return;}
       const input=document.createElement('input');input.type='checkbox';input.checked=checked;input.className='frb-task';input.disabled=this._readonly||!this._enabled;input.setAttribute('aria-label','タスクの完了状態');
-      input.addEventListener('mousedown',e=>e.stopPropagation());
+      input.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
       input.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(this._readonly||!this._enabled)return;const raw=this.cm.getLine(i).slice(ch,ch+3);if(!/^\[[ xX]\]$/.test(raw))return;this.cm.replaceRange(raw[1]===' '?'[x]':'[ ]',pos(i,ch),pos(i,ch+3),'+input');});
       this._mark(i,ch,ch+3,{replacedWith:input,clearOnEnter:true});
     }
@@ -218,9 +217,9 @@
       this._marks.push(this.cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:true}));
     }
     // Adapter only: raw cell Markdown is the value; the grid never parses Markdown.
-    _tableModel(block){if(block.rich){const {version,...model}=block.model;return model;}return {rows:block.rows.map(row=>row.map(c=>c.raw.trim())),align:block.align.slice()};}
+    _tableModel(block){return blockModel(block);}
     _tableSerialize(block,lines,next){
-      if(block.rich||next.styles)return richSource(next);
+      if(block.rich||next.styles||next.rows.some(row=>row.some(v=>/[\r\n]/.test(v)||v!==v.trim())))return richSource(next);
       const old=this._tableModel(block), width=next.align.length;
       const safe=v=>{const s=String(v).replace(/\r\n?|\n/g,' ');let out='',ticks=0;for(let i=0;i<s.length;i++){if(s[i]==='`'&&!escaped(s,i)){let n=1;while(s[i+n]==='`')n++;if(!ticks&&matchingTicks(s,i+n,n))ticks=n;else if(ticks===n)ticks=0;out+=s.slice(i,i+n);i+=n-1;continue;}out+=(s[i]==='|'&&!ticks&&!escaped(s,i)?'\\':'')+s[i];}return out;};
       const rowText=row=>'| '+row.map(safe).join(' | ')+' |';
@@ -242,28 +241,34 @@
       const pending=this._pendingTable?.start===block.start?this._pendingTable:null;
       const current=()=>cm.getRange(pos(block.start,0),pos(block.end,lines[block.end].length))===original;
       const source=p=>{if(!this._enabled||!current())return;const r=p[0],c=p[1],cell=block.rows?.[r]?.[c];this._gridFocusIntent=false;cm.operation(()=>{cm.setCursor(pos(block.rich?block.start+1:block.start+(r?r+1:0),cell?.contentStart||0));cm.focus();this._dirtyPaint=true;});this._paint();};
-      const grid=new global.FRBTableEditor({model:this._tableModel(block),selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),readOnly:this._readonly,disabled:!this._enabled,
+      const grid=new global.FRBTableEditor({model:this._tableModel(block),selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>MarkdownEditor.renderCell(v,options,this.depth+1),createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1}),readOnly:this._readonly,disabled:!this._enabled,
         onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;const text=this._tableSerialize(block,lines,model);if(text===original)return;this._pendingTable={start:block.start,selection,restore};cm.replaceRange(text,pos(block.start,0),pos(block.end,lines[block.end].length),'frb-table');},
         onSource:source,onUndo:(redo,selection)=>{if(this._readonly||!this._enabled)return;this._pendingTable={start:block.start,selection,restore:true};redo?cm.redo():cm.undo();this._pendingTable=null;},onExit:()=>{cm.focus();},onFocus:()=>{this._gridFocusIntent=true;queueMicrotask(()=>{this._gridFocusIntent=false;});}});
       grid.mount(wrap);this._grids.push(grid);
-      this._marks.push(cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:true}));
+      this._markWidget(block,lines,wrap);
       if(pending){this._pendingTable=null;if(pending.restore){queueMicrotask(()=>{if(grid.root.isConnected)grid.focus();});}}
     }
     _paint(){
       if(!this.cm||this._painting||this._composing)return;
-      const cm=this.cm;if(!this._dirtyPaint&&this.root.querySelector('.frb-grid:focus-within'))return;const active=new Set();
+      const cm=this.cm;if(!this._dirtyPaint&&(this._grids.some(g=>g.editing)||this.root.querySelector('.frb-grid:focus-within')))return;const active=new Set();
       if(cm.hasFocus())for(const sel of cm.listSelections())for(let i=Math.min(sel.anchor.line,sel.head.line);i<=Math.max(sel.anchor.line,sel.head.line);i++)active.add(i);
       const key=this._mode+':'+[...active].join(',');
       if(!this._dirtyPaint&&key===this._lastKey)return;
       this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
         this._clearPaint();if(this._mode==='source')return;
-        const lines=cm.getValue('\n').split('\n'),fences=fenceInfo(lines),tables=tableInfo(lines,fences),notes=noteInfo(lines,fences),html=htmlBlocks(lines,fences),blocks=new Set();
+        const lines=cm.getValue('\n').split('\n'),fences=fenceInfo(lines),tables=this.options.allowTables===false||this.depth>=MAX_TABLE_DEPTH?new Map():tableInfo(lines,fences),notes=noteInfo(lines,fences),html=htmlBlocks(lines,fences),layouts=new Map([...(global.FRBDiagramComponent?.fenceBlocks(lines,fences)||[]),...(global.FRBLayoutCore?.info(lines,fences)||[])]),blocks=new Set();
+        const properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
+        const activeProperties=properties&&[...active].some(i=>i<=properties.end);
+        const activeLayouts=new Set([...active].map(i=>layouts.get(i)).filter(Boolean));
         const activeHtml=new Set([...active].map(i=>html.get(i)).filter(Boolean));
         const activeTables=new Set([...active].map(i=>tables.get(i)).filter(Boolean));
         for(const i of active){const f=fences.get(i);if(f)blocks.add(f.block);}
         for(let i=0;i<lines.length;i++){
           const s=lines[i],a=active.has(i),f=fences.get(i);
+          if(properties&&i<=properties.end&&!activeProperties){if(i===0){const wrap=global.FRBDocumentProperties.render(properties,()=>{if(!this._enabled)return;cm.setCursor(pos(1,0));cm.focus();this._dirtyPaint=true;this._paint();});this._markWidget(properties,lines,wrap);}continue;}
+          if(properties&&i<=properties.end&&activeProperties){this._line(i,'table-source');continue;}
+          const layout=layouts.get(i);if(layout){if(!activeLayouts.has(layout)){if(i===layout.start)this._layoutPreview(layout,lines);}else this._line(i,'table-source');continue;}
           const h=html.get(i);if(h&&!activeHtml.has(h)){if(i===h.start)this._htmlPreview(h,lines);continue;}
           const table=tables.get(i);
           if(table?.rich){if(!activeTables.has(table)){if(i===table.start)this._tablePreview(table,lines);}else this._line(i,'table-source');continue;}
