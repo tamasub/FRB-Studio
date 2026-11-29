@@ -2,7 +2,7 @@ import json, tempfile, subprocess, pathlib, os, urllib.request, urllib.error, re
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[3];sample=root.parent/'FRB_Launch/examples/forge/Git Commit.json'
 with tempfile.TemporaryDirectory() as d:
- d=pathlib.Path(d); doc=d/'sample.json';data=json.loads(sample.read_text(encoding="utf8"));data['view_def']['actions'].append({'id':'draft','caption':'準備中'});doc.write_text(json.dumps(data));downloads=d/'Downloads';downloads.mkdir();(downloads/'日本語.zip').touch();(downloads/'other.txt').touch();[(downloads/f'candidate-{i:02}.zip').touch() for i in range(24)];original=doc.read_bytes()
+ d=pathlib.Path(d); doc=d/'sample.json';data=json.loads(sample.read_text(encoding="utf8"));data.update(repository_id='',zip_path='',commit_message='');data['view_def']['actions'].append({'id':'draft','caption':'準備中'});doc.write_text(json.dumps(data));downloads=d/'Downloads';downloads.mkdir();(downloads/'日本語.zip').touch();(downloads/'other.txt').touch();[(downloads/f'candidate-{i:02}.zip').touch() for i in range(24)];original=doc.read_bytes()
  child=subprocess.Popen(['node',str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(d),'--user-root',str(d),'--document',str(doc),'--downloads',str(downloads),'--git-repositories',json.dumps([{'value':'','label':'選択してください'},{'value':'launch','label':'Launch Test'}])],stdout=subprocess.PIPE,text=True)
  try:
   info=json.loads(child.stdout.readline());url=f'http://127.0.0.1:{info["port"]}/?token={info["token"]}&native=1'
@@ -20,6 +20,13 @@ with tempfile.TemporaryDirectory() as d:
    manifest=http('/markdown_assets.mjs')['body'];styles=json.loads(re.search(r'markdownStyles = (\[.*?\]);',manifest,re.S).group(1));scripts=json.loads(re.search(r'markdownScripts = (\[.*?\]);',manifest,re.S).group(1));assets={u:http(u)['body'] for u in styles+scripts if not u.endswith('/mermaid.min.js')}
    page.evaluate("""assets=>{const append=document.head.append.bind(document.head);document.head.append=(node)=>{const url=node.getAttribute('src')||node.getAttribute('href');if(url?.startsWith('/')){if(!(url in assets)){node.onerror();return;}const isScript=node.tagName==='SCRIPT';const copy=document.createElement(isScript?'script':'style');copy.textContent=assets[url];append(copy);node.onload();}else append(node);};}""",assets)
    combined='\n'.join(http(x)['body'] for x in ['/field_contract.mjs','/markdown_assets.mjs','/markdown_field.mjs','/editor.js']);combined=re.sub(r'^import .*?;\s*$', '',combined,flags=re.M).replace('export ','').replace("const qs = new URLSearchParams(location.search);","const qs = new URLSearchParams('native=1');").replace("const token = qs.get('token');",'const token = '+json.dumps(info['token'])+';');page.add_script_tag(content='(()=>{'+combined+'\n})();');page.wait_for_function("document.querySelector('#status').textContent==='文書を読み込みました'",timeout=15000)
+   assert page.locator('header h1').inner_text()=='FRB Forger'
+   body=page.locator('#field_body > .ge-markdown-content > .frb-markdown-editor > .CodeMirror');assert body.evaluate('e=>getComputedStyle(e).fontSize')=='13px'
+   page.get_by_role('button',name='原文',exact=True).click();assert body.evaluate('e=>getComputedStyle(e).fontSize')=='13px'
+   page.get_by_role('button',name='Live Preview',exact=True).click();assert body.evaluate('e=>getComputedStyle(e).fontSize')=='13px'
+   page.evaluate("document.documentElement.dataset.editorMode='options'");assert body.evaluate('e=>getComputedStyle(e).fontSize')=='16px'
+   page.evaluate("document.documentElement.dataset.editorMode='document'");assert body.evaluate('e=>getComputedStyle(e).fontSize')=='13px'
+   print('PASS browser: Forger-only compact Markdown font in both modes, unchanged shared default')
    assert page.locator('#field_title').evaluate('e=>e.readOnly');assert page.locator('#field_body .CodeMirror').evaluate("e=>e.CodeMirror.getOption('readOnly')")
    page.get_by_role('button',name='ロック解除').click();page.locator('#field_title').fill('変更したタイトル');page.get_by_role('button',name='🔓 ロック',exact=True).click();assert page.locator('#field_title').evaluate('e=>e.readOnly')
    # The picker is an overlay, not an expanding field. Compare actual DOM

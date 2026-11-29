@@ -92,7 +92,7 @@
   class MarkdownEditor {
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
-      this._marks=[]; this._classes=[]; this._grids=[]; this._readonly=Boolean(options.readOnly); this._enabled=true;
+      this._marks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
       this._detailsState=new Map();this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
     }
@@ -130,15 +130,56 @@
     _componentPicker(){const select=document.createElement('select');select.className='frb-component-picker';select.setAttribute('aria-label','コンポーネントを追加');for(const [value,label] of [['','＋ 部品'],['box','Box'],['row','Row'],['column','Column'],['diagram','Diagram']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;select.append(opt);}select.disabled=this._readonly||!this._enabled;select.addEventListener('change',()=>{const kind=select.value;select.value='';if(kind)this.insertComponent(kind);});return select;}
     insertComponent(kind){const template=global.FRBLayoutCore?.templates[kind];if(!template||!this.cm||this._readonly||!this._enabled)return false;this.commitPendingEdits();const cm=this.cm,end=cm.lastLine(),ch=cm.getLine(end).length;cm.operation(()=>{cm.replaceRange((cm.getValue()?'\n\n':'')+template+'\n',pos(end,ch),pos(end,ch),'+input');cm.setCursor(cm.lastLine(),0);});cm.focus();return true;}
     insertTable(){if(!this.cm||this._readonly||!this._enabled||this.options.allowTables===false||this.depth>=MAX_TABLE_DEPTH)return;this.commitPendingEdits();const cm=this.cm,end=cm.lastLine(),ch=cm.getLine(end).length;cm.operation(()=>{cm.replaceRange((cm.getValue()?'\n\n':'')+'|  |  |\n| --- | --- |\n|  |  |\n',pos(end,ch),pos(end,ch),'+input');cm.setCursor(cm.lastLine(),0);});cm.focus();}
-    ownsFocus(node){return !!node&&(this.root?.contains(node)||this._grids.some(g=>g.menu?.contains(node)||g.editing?.component?.ownsFocus?.(node)));}
-    commitPendingEdits(){for(const grid of [...this._grids])if(grid.editing)grid.finish(true,null,false);}
+    ownsFocus(node){return !!node&&(this._inlineEdit?.editor?.ownsFocus(node)||this.root?.contains(node)||this._grids.some(g=>g.menu?.contains(node)||g.editing?.component?.ownsFocus?.(node)));}
+    commitPendingEdits(){if(this._inlineEdit)this._inlineEdit.finish(true);for(const grid of [...this._grids])if(grid.editing)grid.finish(true,null,false);}
     static renderCell(value,options={},depth=1){
       const lines=normalized(value).split('\n'),fences=fenceInfo(lines),tables=depth>=MAX_TABLE_DEPTH?new Map():tableInfo(lines,fences),layouts=new Map([...(global.FRBDiagramComponent?.fenceBlocks(lines,fences)||[]),...(global.FRBLayoutCore?.info(lines,fences)||[])]);
       const blocks=new Map([...tables,...layouts]);
       return global.FRBMarkdownCore.render(value,{...options,tableBlocks:blocks,renderTable:block=>{if(block.kind)return MarkdownEditor.renderLayout(block,lines,depth);const wrap=document.createElement('span');wrap.className='frb-nested-preview';const grid=new global.FRBTableEditor({model:blockModel(block),previewOnly:true,readOnly:true,disabled:true,renderValue:(v,o)=>MarkdownEditor.renderCell(v,o,depth+1)});grid.mount(wrap);return wrap;}});
     }
     static renderLayout(block,lines,depth){const wrap=document.createElement('span');wrap.className='frb-layout-widget';wrap.append(global.FRBLayoutCore.render(block,lines,v=>MarkdownEditor.renderCell(v,{},depth)));return wrap;}
-    _layoutPreview(block,lines){const wrap=MarkdownEditor.renderLayout(block,lines,this.depth);const edit=document.createElement('button');edit.type='button';edit.className='frb-layout-edit';edit.textContent='原文';edit.title='部品の原文を編集';edit.disabled=!this._enabled;wrap.append(edit);const enter=e=>{e.preventDefault();e.stopPropagation();if(!this._enabled)return;this.cm.operation(()=>{this.cm.setCursor(pos(block.start,0));this.cm.focus();this._dirtyPaint=true;});this._paint();};edit.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});edit.addEventListener('click',enter);wrap.addEventListener('dblclick',enter);this._markWidget(block,lines,wrap);}
+    // One local editing session, shared by layout text and rich table source. The parent
+    // remains the only owner of the canonical Markdown and its undo history.
+    _startInline(host,editor,commit,restore,focus){
+      if(this._inlineEdit)this._inlineEdit.finish(true);
+      const session={host,editor};this._inlineEdit=session;
+      const check=()=>queueMicrotask(()=>{if(this._inlineEdit===session&&!host.contains(document.activeElement)&&!editor?.ownsFocus?.(document.activeElement)){try{session.finish(true);}catch{/* invalid JSON remains visible for correction */}}});
+      const cleanup=()=>{document.removeEventListener('focusin',check);host.removeEventListener('focusout',check);host.removeEventListener('keydown',key);for(const n of events)host.removeEventListener(n,stop);};
+      const key=e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.preventDefault();e.stopPropagation();try{session.finish(e.key!=='Escape');}catch{} }};
+      const events=['mousedown','mouseup','dblclick','click','keydown','keyup','keypress','contextmenu','copy','cut','paste'];const stop=e=>e.stopPropagation();
+      session.finish=save=>{if(this._inlineEdit!==session)return;let apply;if(save){editor?.commitPendingEdits();apply=commit();}this._inlineEdit=null;cleanup();editor?.destroy();restore();if(apply)apply();};
+      session.dispose=()=>{this._inlineEdit=null;cleanup();editor?.destroy();};
+      document.addEventListener('focusin',check);host.addEventListener('focusout',check);host.addEventListener('keydown',key);for(const n of events)host.addEventListener(n,stop);
+      focus();return session;
+    }
+    _layoutPreview(block,lines){
+      const wrap=document.createElement('span');wrap.className='frb-layout-widget';const cm=this.cm;
+      const original=lines.slice(block.start,block.end+1).join('\n');const from=pos(block.start,0),to=pos(block.end,lines[block.end].length);
+      const canEdit=()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original;
+      wrap.append(global.FRBLayoutCore.render(block,lines,(value,range)=>{
+        const node=document.createElement('span');node.className='frb-layout-text';const preview=()=>{node.replaceChildren(MarkdownEditor.renderCell(value,{},this.depth));};preview();
+        if(this.depth>=MAX_TABLE_DEPTH||!canEdit())return node;
+        node.tabIndex=0;node.title='ダブルクリック / Enter で編集';
+        const enter=e=>{if(e.type==='keydown'&&(e.key!=='Enter'||e.target!==node))return;if(!canEdit()||this._inlineEdit)return;e.preventDefault();e.stopPropagation();
+          this._gridFocusIntent=true;node.replaceChildren();const editor=new MarkdownEditor({value,theme:this._theme,compact:true,depth:this.depth+1,label:'レイアウト内の文章'});editor.mount(node);
+          const originalRaw=range.raw;const leading=originalRaw.match(/^\n*/)[0],trailing=originalRaw.slice(leading.length).match(/\n*$/)[0];
+          this._startInline(node,editor,()=>{const next=editor.getValue();if(!canEdit()||next===value)return;const raw=leading+next+trailing;const all=lines.slice(block.start,block.end+1);all.splice(range.start-block.start,range.end-range.start,...raw.split('\n'));return ()=>cm.replaceRange(all.join('\n'),from,to,'frb-layout');},()=>{preview();wrap.dispatchEvent(new Event('frb-diagram-resize'));},()=>{editor.resize();editor.focus();if(e.type==='dblclick')editor.cm.setCursor(editor.cm.coordsChar({left:e.clientX,top:e.clientY},'window'));});
+          this._gridFocusIntent=false;wrap.dispatchEvent(new Event('frb-diagram-resize'));
+        };node.addEventListener('dblclick',enter);node.addEventListener('keydown',enter);node.addEventListener('mousedown',e=>{if(!this._inlineEdit){e.preventDefault();e.stopPropagation();}});return node;
+      }));
+      const edit=document.createElement('button');edit.type='button';edit.className='frb-layout-edit';edit.textContent='原文';edit.title='部品の原文を編集';edit.disabled=!this._enabled||this._readonly;wrap.append(edit);
+      const enter=e=>{e.preventDefault();e.stopPropagation();if(!canEdit())return;this.commitPendingEdits();if(!canEdit())return;cm.operation(()=>{cm.setCursor(pos(block.start,0));cm.focus();this._dirtyPaint=true;});this._paint();};edit.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});edit.addEventListener('click',enter);this._markWidget(block,lines,wrap);
+    }
+    _richTableSource(block,lines,wrap,grid){
+      if(!this._enabled||this._inlineEdit)return;
+      const cm=this.cm,from=pos(block.start,0),to=pos(block.end,lines[block.end].length),original=lines.slice(block.start,block.end+1).join('\n');
+      const rect=wrap.getBoundingClientRect();const panel=document.createElement('span');panel.className='frb-grid-source-panel';panel.style.width=Math.max(100,rect.width)+'px';panel.style.height=Math.max(52,rect.height)+'px';
+      const input=document.createElement('textarea');input.className='frb-grid-source-input';input.setAttribute('aria-label','テーブルのJSON原文');input.spellcheck=false;input.readOnly=this._readonly;input.wrap='off';input.value=lines.slice(block.start+1,block.end).join('\n');const initial=input.value;
+      const bar=document.createElement('span');bar.className='frb-grid-source-bar';const accept=document.createElement('button'),cancel=document.createElement('button');accept.type=cancel.type='button';accept.textContent='✓';accept.title='表に戻る（Ctrl+Enter）';cancel.textContent='×';cancel.title='取り消し（Esc）';bar.append(accept,cancel);panel.append(bar,input);grid.root.hidden=true;wrap.append(panel);
+      const restore=()=>{panel.remove();grid.root.hidden=false;wrap.dispatchEvent(new Event('frb-diagram-resize'));};
+      const session=this._startInline(panel,null,()=>{if(input.value===initial)return;let model;try{model=JSON.parse(input.value);if(!validRichTable(model))throw Error('表の定義が不正です');}catch{input.setAttribute('aria-invalid','true');input.title='JSONまたは表の定義が不正です';throw Error(input.title);}if(this._readonly||!this._enabled||cm.getRange(from,to)!==original)throw Error('表が変更されました');const text='```frb-table\n'+input.value+'\n```';return ()=>cm.replaceRange(text,from,to,'frb-table');},restore,()=>input.focus({preventScroll:true}));
+      accept.onclick=()=>{try{session.finish(true);}catch{input.focus({preventScroll:true});}};cancel.onclick=()=>session.finish(false);input.oninput=()=>{input.removeAttribute('aria-invalid');input.title='';};wrap.dispatchEvent(new Event('frb-diagram-resize'));
+    }
     _markWidget(block,lines,wrap){const mark=this.cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:true});this._marks.push(mark);wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});}
 
     getValue() {
@@ -157,7 +198,7 @@
     }
     setValue(value) {
       if(typeof value!=='string') throw new TypeError('Markdown value must be string');
-      this._raw=value;this._detailsState.clear(); if(!this.cm)return;
+      this._raw=value;this._detailsState.clear(); if(!this.cm)return;this._inlineEdit?.dispose();
       // Replacing the document invalidates widget DOM selections. Release them before CM snapshots old nodes.
       for(const grid of this._grids)grid.cancelEdit();
       const active=document.activeElement;
@@ -167,19 +208,19 @@
       try {this.cm.setValue(normalized(value));this.cm.clearHistory();this._dirtyPaint=true;this._paint();}
       finally {this._silent=false;}
     }
-    setReadOnly(value){this._readonly=Boolean(value);this._applyState();}
+    setReadOnly(value){if(value)this.commitPendingEdits();this._readonly=Boolean(value);this._applyState();}
     setEnabled(value){this._enabled=Boolean(value);this._applyState();}
     _applyState(){if(!this.cm)return;this.cm.setOption('readOnly',!this._enabled?'nocursor':this._readonly);this.root.classList.toggle('frb-disabled',!this._enabled);for(const p of this.root.querySelectorAll('.frb-component-picker'))p.disabled=this._readonly||!this._enabled;this._dirtyPaint=true;this._paint();}
     focus(){if(this._enabled)this.cm?.focus();}
     blur(){this.cm?.getInputField().blur();}
     resize(){this.cm?.refresh();}
     setTheme(theme){this._theme=theme;if(this.root)this.root.dataset.theme=theme;for(const grid of this._grids)grid.editing?.component?.setTheme?.(theme);}
-    setMode(mode){if(!['source','live-preview'].includes(mode))throw new Error('Unknown mode');this._mode=mode;this._dirtyPaint=true;this._paint();}
+    setMode(mode){this.commitPendingEdits();if(!['source','live-preview'].includes(mode))throw new Error('Unknown mode');this._mode=mode;this._dirtyPaint=true;this._paint();}
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
     destroy(){if(this.cm){this._raw=this.getValue();this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
-    _clearPaint(){for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];}
+    _clearPaint(){this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];}
     _line(i,cls){const name='frb-'+cls;const h=this.cm.addLineClass(i,'text',name);this._classes.push([h,name]);}
     _mark(i,a,b,options){if(a>=b)return;this._marks.push(this.cm.markText(pos(i,a),pos(i,b),options));}
     _syntax(i,a,b,active,replacement){
@@ -240,7 +281,7 @@
       const cm=this.cm, original=lines.slice(block.start,block.end+1).join('\n');
       const pending=this._pendingTable?.start===block.start?this._pendingTable:null;
       const current=()=>cm.getRange(pos(block.start,0),pos(block.end,lines[block.end].length))===original;
-      const source=p=>{if(!this._enabled||!current())return;const r=p[0],c=p[1],cell=block.rows?.[r]?.[c];this._gridFocusIntent=false;cm.operation(()=>{cm.setCursor(pos(block.rich?block.start+1:block.start+(r?r+1:0),cell?.contentStart||0));cm.focus();this._dirtyPaint=true;});this._paint();};
+      const source=p=>{if(!this._enabled||!current())return;if(block.rich){this._richTableSource(block,lines,wrap,grid);return;}const r=p[0],c=p[1],cell=block.rows?.[r]?.[c];this._gridFocusIntent=false;cm.operation(()=>{cm.setCursor(pos(block.rich?block.start+1:block.start+(r?r+1:0),cell?.contentStart||0));cm.focus();this._dirtyPaint=true;});this._paint();};
       const grid=new global.FRBTableEditor({model:this._tableModel(block),selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>MarkdownEditor.renderCell(v,options,this.depth+1),createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1}),readOnly:this._readonly,disabled:!this._enabled,
         onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;const text=this._tableSerialize(block,lines,model);if(text===original)return;this._pendingTable={start:block.start,selection,restore};cm.replaceRange(text,pos(block.start,0),pos(block.end,lines[block.end].length),'frb-table');},
         onSource:source,onUndo:(redo,selection)=>{if(this._readonly||!this._enabled)return;this._pendingTable={start:block.start,selection,restore:true};redo?cm.redo():cm.undo();this._pendingTable=null;},onExit:()=>{cm.focus();},onFocus:()=>{this._gridFocusIntent=true;queueMicrotask(()=>{this._gridFocusIntent=false;});}});
@@ -249,7 +290,7 @@
       if(pending){this._pendingTable=null;if(pending.restore){queueMicrotask(()=>{if(grid.root.isConnected)grid.focus();});}}
     }
     _paint(){
-      if(!this.cm||this._painting||this._composing)return;
+      if(!this.cm||this._painting||this._composing||this._inlineEdit)return;
       const cm=this.cm;if(!this._dirtyPaint&&(this._grids.some(g=>g.editing)||this.root.querySelector('.frb-grid:focus-within')))return;const active=new Set();
       if(cm.hasFocus())for(const sel of cm.listSelections())for(let i=Math.min(sel.anchor.line,sel.head.line);i<=Math.max(sel.anchor.line,sel.head.line);i++)active.add(i);
       const key=this._mode+':'+[...active].join(',');

@@ -42,7 +42,7 @@ with sync_playwright() as p:
     cell.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('X80 Hz');page.keyboard.press('Enter')
     page.wait_for_function('editor.getValue().includes("X80 Hz")')
     page.keyboard.press('Control+z');page.wait_for_function('editor.getValue()===qiitaSample')
-    page.locator('.frb-grid-toolbar button',has_text='原文').click()
+    cell.click(button='right');page.get_by_role('menuitem',name='Markdown原文').click()
     assert page.locator('.frb-table-source').count()==5
     assert page.evaluate('editor.getValue()===qiitaSample')
     page.evaluate('editor.blur()')

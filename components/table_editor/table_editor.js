@@ -32,21 +32,38 @@ class TableEditor {
   mount(host){
     const root=this.root=document.createElement('span');root.className='frb-grid'+(this.previewOnly?' frb-grid-preview':'');root.tabIndex=this.disabled?-1:0;root.setAttribute('role','group');root.setAttribute('aria-label','表エディター');host.append(root);
     if(this.previewOnly){root.removeAttribute('tabindex');this.status=document.createElement('span');this.table=document.createElement('table');this.table.className='frb-table frb-grid-table';root.append(this.table);this.render();return this;}
-    const toolbar=document.createElement('span');toolbar.className='frb-grid-toolbar';root.append(toolbar);
-    const btn=(label,title,fn,mut=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.disabled=this.disabled||(mut&&this.readOnly);b.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});b.addEventListener('click',e=>{e.stopPropagation();fn();});toolbar.append(b);return b;};
-    btn('+ 行','選択行の後に追加',()=>this.action('row-after'),true);btn('+ 列','選択列の後に追加',()=>this.action('col-after'),true);btn('書式','表・行・セルの書式',()=>this.openStyles(this.active),true);btn('⋯','表の操作メニュー',()=>this.openMenu(this.active),false);btn('原文','Markdown原文を編集',()=>this.showSource(this.active.slice()));
-    this.status=document.createElement('span');this.status.className='frb-grid-status';toolbar.append(this.status);
+    this.status=document.createElement('span');this.status.className='frb-grid-status';this.status.setAttribute('role','status');root.append(this.status);
     const scroll=document.createElement('span');scroll.className='frb-grid-scroll';root.append(scroll);
     const layout=document.createElement('span');layout.className='frb-grid-layout';scroll.append(layout);
     const table=this.table=document.createElement('table');table.className='frb-table frb-grid-table';table.setAttribute('role','grid');layout.append(table);
-    const edge=(cls,title,action)=>{const b=document.createElement('button');b.type='button';b.className='frb-grid-edge '+cls;b.textContent='＋';b.title=title;b.setAttribute('aria-label',title);b.disabled=this.disabled||this.readOnly;b.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});b.addEventListener('click',e=>{e.stopPropagation();this.action(action);});layout.append(b);};
-    edge('frb-grid-edge-col','末尾に列を追加','col-end');edge('frb-grid-edge-row','末尾に行を追加','row-end');this.render();
+    if(!this.readOnly&&!this.disabled)this.mountInsertGuide(layout);
+    this.render();
     root.addEventListener('mousedown',e=>e.stopPropagation());root.addEventListener('keydown',e=>this.key(e));
     root.addEventListener('copy',e=>this.clip(e,false));root.addEventListener('cut',e=>this.clip(e,true));root.addEventListener('paste',e=>{if(this.editing||this.readOnly||this.disabled)return;e.preventDefault();e.stopPropagation();this.paste(e.clipboardData.getData('text/plain'));});
     root.addEventListener('focusout',()=>{queueMicrotask(()=>{if(!root.contains(document.activeElement)&&!this.menu?.contains(document.activeElement))this.closeMenu();});});return this;
   }
-  render(){this.table.replaceChildren();const head=document.createElement('thead'),body=document.createElement('tbody');this.table.append(head,body);this.cells=[];const styles=styleMatrix(this.model);
-    this.model.rows.forEach((row,r)=>{const tr=document.createElement('tr');(r?body:head).append(tr);this.cells[r]=[];row.forEach((v,c)=>{const td=document.createElement(r?'td':'th');td.setAttribute('role',r?'gridcell':'columnheader');td.dataset.row=r;td.dataset.col=c;const fmt={align:this.model.align[c],...styles.table,...styles.rows[r],...styles.cells[r][c]};td.style.textAlign=fmt.align;if(fmt.bold!==undefined)td.style.fontWeight=fmt.bold?'700':'400';if(fmt.italic!==undefined)td.style.fontStyle=fmt.italic?'italic':'normal';if(fmt.strike!==undefined)td.style.textDecoration=fmt.strike?'line-through':'none';if(fmt.color)td.style.color=fmt.color;if(fmt.background)td.style.backgroundColor=fmt.background;if(this.renderValue){td.append(this.renderValue(v,{readOnly:this.previewOnly||this.readOnly||this.disabled,onChange:value=>{if(this.editing||this.readOnly||this.disabled)return;const next=this.getValue();next.rows[r][c]=value;this.commit(next,{anchor:[r,c],active:[r,c],styleScope:'cell'});}}));}else td.textContent=this.displayValue(v);td.title=v;tr.append(td);this.cells[r][c]=td;
+  mountInsertGuide(layout){
+    const guide=this.insertGuide=document.createElement('span');guide.className='frb-grid-insert-guide';guide.hidden=true;
+    const button=document.createElement('button');button.type='button';button.textContent='+';guide.append(button);layout.append(guide);
+    const hide=()=>{guide.hidden=true;this.insertTarget=null;};this.hideInsertGuide=hide;
+    layout.addEventListener('pointermove',e=>{
+      if(this.editing||e.buttons||e.target.closest('.frb-grid-insert-guide'))return;
+      if(e.target.closest('.frb-grid')!==this.root){hide();return;}
+      const t=this.table.getBoundingClientRect(),l=layout.getBoundingClientRect(),x=e.clientX,y=e.clientY;
+      const rows=Array.from(this.table.rows),cols=Array.from(rows[0]?.cells||[]);let target=null,best=9;
+      // Only activate near the outer left/top rails, not while navigating ordinary cells.
+      if(x>=t.left-12&&x<=t.left+12){rows.forEach((row,i)=>{const edge=row.getBoundingClientRect().bottom,d=Math.abs(y-edge);if(d<best){best=d;target={axis:'row',index:i,edge};}});}
+      if(y>=t.top-12&&y<=t.top+12){cols.forEach((cell,i)=>{const rect=cell.getBoundingClientRect();for(const [edge,index] of [[rect.left,i],[rect.right,i+1]]){const d=Math.abs(x-edge);if(d<best){best=d;target={axis:'col',index,edge};}}});}
+      if(!target){hide();return;}this.insertTarget=target;guide.hidden=false;guide.dataset.axis=target.axis;
+      button.title=target.axis==='row'?'この位置に行を追加':'この位置に列を追加';button.setAttribute('aria-label',button.title);
+      Object.assign(guide.style,target.axis==='row'?{left:`${t.left-l.left}px`,top:`${target.edge-l.top}px`,width:`${t.width}px`,height:'0px'}:{left:`${target.edge-l.left}px`,top:`${t.top-l.top}px`,width:'0px',height:`${t.height}px`});
+    });
+    layout.addEventListener('pointerleave',hide);this.root.addEventListener('focusout',hide);
+    button.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
+    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const t=this.insertTarget;if(!t)return;hide();if(t.axis==='row'){this.select([t.index,0]);this.action('row-after');}else{this.select([0,Math.min(t.index,this.model.align.length-1)]);this.action(t.index===this.model.align.length?'col-end':'col-before');}});
+  }
+  render(){this.hideInsertGuide?.();this.table.replaceChildren();const head=document.createElement('thead'),body=document.createElement('tbody');this.table.append(head,body);this.cells=[];const styles=styleMatrix(this.model);
+    this.model.rows.forEach((row,r)=>{const tr=document.createElement('tr');(r?body:head).append(tr);this.cells[r]=[];row.forEach((v,c)=>{const td=document.createElement(r?'td':'th');td.setAttribute('role',r?'gridcell':'columnheader');td.dataset.row=r;td.dataset.col=c;if(!v.trim())td.classList.add('frb-grid-empty');const fmt={align:this.model.align[c],...styles.table,...styles.rows[r],...styles.cells[r][c]};td.style.textAlign=fmt.align;if(fmt.bold!==undefined)td.style.fontWeight=fmt.bold?'700':'400';if(fmt.italic!==undefined)td.style.fontStyle=fmt.italic?'italic':'normal';if(fmt.strike!==undefined)td.style.textDecoration=fmt.strike?'line-through':'none';if(fmt.color)td.style.color=fmt.color;if(fmt.background)td.style.backgroundColor=fmt.background;if(this.renderValue){td.append(this.renderValue(v,{readOnly:this.previewOnly||this.readOnly||this.disabled,onChange:value=>{if(this.editing||this.readOnly||this.disabled)return;const next=this.getValue();next.rows[r][c]=value;this.commit(next,{anchor:[r,c],active:[r,c],styleScope:'cell'});}}));}else td.textContent=this.displayValue(v);td.title=v;tr.append(td);this.cells[r][c]=td;
       if(this.previewOnly)return;
       td.addEventListener('mousedown',e=>{if(this.disabled||e.button!==0||(e.target.closest('input,textarea')||this.root.contains(e.target.closest('.frb-grid-edit-host'))))return;e.preventDefault();e.stopPropagation();if(this.editing){this.finish(true,[r,c]);return;}this.closeMenu();this.select([r,c],e.shiftKey);this.focus();this.drag=true;});
       td.addEventListener('mouseover',e=>{if(this.drag&&(e.buttons&1)&&!this.editing)this.select([r,c],true);else if(!(e.buttons&1))this.drag=false;});
@@ -112,7 +129,7 @@ class TableEditor {
       case 'row-delete':{const i=Math.max(1,r);if(i<=R){next.rows.splice(i,R-i+1);st.rows.splice(i,R-i+1);st.cells.splice(i,R-i+1);}p=[i,c];break;}
       case 'col-before':case 'col-after':case 'col-end':{const i=action==='col-end'?w:action==='col-before'?c:C+1;next.align.splice(i,0,'left');next.rows.forEach(row=>row.splice(i,0,''));st.cells.forEach(row=>row.splice(i,0,{}));p=[r,i];break;}
       case 'col-duplicate':{const n=C-c+1;next.align.splice(C+1,0,...next.align.slice(c,C+1));next.rows.forEach(row=>row.splice(C+1,0,...row.slice(c,C+1)));st.cells.forEach(row=>row.splice(C+1,0,...row.slice(c,C+1).map(styleObject)));p=[r,C+1];break;}
-      case 'col-delete':{if(C-c+1>=w){this.status.textContent='最低1列必要';return;}next.align.splice(c,C-c+1);next.rows.forEach(row=>row.splice(c,C-c+1));st.cells.forEach(row=>row.splice(c,C-c+1));p=[r,c];break;}
+      case 'col-delete':{if(C-c+1>=w){this.status.textContent='最低1列必要';this.root.title=this.status.textContent;return;}next.align.splice(c,C-c+1);next.rows.forEach(row=>row.splice(c,C-c+1));st.cells.forEach(row=>row.splice(c,C-c+1));p=[r,c];break;}
       case 'row-up':case 'row-down':{const i=this.active[0],j=i+(action==='row-up'?-1:1);if(i<1||j<1||j>=next.rows.length)return;[next.rows[i],next.rows[j]]=[next.rows[j],next.rows[i]];[st.rows[i],st.rows[j]]=[st.rows[j],st.rows[i]];[st.cells[i],st.cells[j]]=[st.cells[j],st.cells[i]];p=[j,c];break;}
       case 'col-left':case 'col-right':{const i=this.active[1],j=i+(action==='col-left'?-1:1);if(j<0||j>=w)return;[next.align[i],next.align[j]]=[next.align[j],next.align[i]];next.rows.forEach(row=>{[row[i],row[j]]=[row[j],row[i]];});st.cells.forEach(row=>{[row[i],row[j]]=[row[j],row[i]];});p=[r,j];break;}
       case 'sort-asc':case 'sort-desc':{const col=this.active[1],collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});const order=next.rows.slice(1).map((row,i)=>({i:i+1,key:this.displayValue(row[col])}));order.sort((a,b)=>{if(!a.key.trim()||!b.key.trim())return Number(!a.key.trim())-Number(!b.key.trim());return (action==='sort-asc'?1:-1)*collator.compare(a.key,b.key)||a.i-b.i;});next.rows=[next.rows[0],...order.map(x=>next.rows[x.i])];st.rows=[st.rows[0],...order.map(x=>st.rows[x.i])];st.cells=[st.cells[0],...order.map(x=>st.cells[x.i])];p=[Math.max(1,Math.min(r,next.rows.length-1)),col];break;}

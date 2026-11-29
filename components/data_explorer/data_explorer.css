@@ -47,3 +47,6 @@
 }
 #searchSection .studio-smart-search-candidate-summary[hidden] {display:none!important;}
 #searchSection .studio-smart-search-option-list { overflow-y:auto; min-height:0; max-height:250px; }
+
+.frb-json-actions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.frb-json-choices{max-height:42vh;overflow:auto}.frb-json-choices button{gap:12px;min-width:0}.frb-json-key,.frb-json-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frb-json-summary{color:#758198;max-width:65%}.frb-json-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto}.frb-json-result-header,.frb-data-list .frb-json-result-row{display:grid;gap:8px;align-items:center;padding:7px 10px}.frb-json-result-header{position:sticky;top:0;background:var(--panel,#fff);border-bottom:1px solid #dce1eb;font-weight:600;z-index:1}.frb-json-result-header span,.frb-json-result-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frb-json-drill{text-align:center;border:1px solid #d6dbe5;border-radius:4px;padding:2px;cursor:pointer}.frb-json-drill:hover{background:#cfc1ed;color:#251b3d}

@@ -10,6 +10,7 @@ with tempfile.TemporaryDirectory() as tmp:
  original={'title':'FRB','body':body,'note':'**備考**\r\n- [ ] 保存'};dump(system/'markdown_demo.json',original)
  with sqlite3.connect(db) as c:
   c.execute('create table files(path text,name text,name_fold text,directory text,extension text,root_key text)');c.execute('insert into files values (?,?,?,?,?,?)',('C:/テスト.md','テスト.md','テスト.md','C:/','.md','C:'))
+ source_json=base/'incident.json';dump(source_json,{'work_items':[{'id':'001','title':'日本語JSON','status':'完了'},{'id':'002','title':'他の項目','status':'検討中'}]});json_before=source_json.read_bytes()
  before=hashlib.sha256(db.read_bytes()).hexdigest();env=dict(os.environ,FRB_DATA_PYTHON=sys.executable)
  child=subprocess.Popen(['node',str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(system),'--user-root',str(user),'--data-source-db',str(db)],stdout=subprocess.PIPE,env=env,text=True)
  try:
@@ -28,8 +29,13 @@ with tempfile.TemporaryDirectory() as tmp:
    page.set_content(source)
    page.evaluate("()=>{window.fetch=async(url,opts={})=>{const r=await window.hostRequest(url,opts.method||'GET',opts.body||null);return {ok:r.status<400,status:r.status,json:async()=>JSON.parse(r.body)}}}")
    manifest=http('/markdown_assets.mjs')['body']; styles=json.loads(re.search(r'markdownStyles = (\[.*?\]);',manifest,re.S).group(1));scripts=json.loads(re.search(r'markdownScripts = (\[.*?\]);',manifest,re.S).group(1))
-   assets={url:http(url)['body'] for url in styles+scripts}
-   page.evaluate("""assets=>{const append=document.head.append.bind(document.head);document.head.append=(node)=>{if(node.tagName==='SCRIPT'&&node.getAttribute('src')?.startsWith('/')){const code=assets[node.getAttribute('src')];const script=document.createElement('script');script.textContent=code;append(script);node.onload();}else if(node.tagName==='LINK'&&node.getAttribute('href')?.startsWith('/')){const style=document.createElement('style');style.textContent=assets[node.getAttribute('href')];append(style);node.onload();}else append(node);};}""",assets)
+   assets={}
+   for url in styles+scripts:
+    response=http(url)
+    if response['status']>=400 and url.endswith('/mermaid.min.js'):continue
+    assert response['status']==200,(url,response['status'])
+    assets[url]=response['body']
+   page.evaluate("""assets=>{const append=document.head.append.bind(document.head);document.head.append=(node)=>{if(node.tagName==='SCRIPT'&&node.getAttribute('src')?.startsWith('/')){const code=assets[node.getAttribute('src')];if(code===undefined){node.onerror();return;}const script=document.createElement('script');script.textContent=code;append(script);node.onload();}else if(node.tagName==='LINK'&&node.getAttribute('href')?.startsWith('/')){const style=document.createElement('style');style.textContent=assets[node.getAttribute('href')];append(style);node.onload();}else append(node);};}""",assets)
    combined='\n'.join(http(x)['body'] for x in ['/field_contract.mjs','/markdown_assets.mjs','/markdown_field.mjs','/editor.js']);combined=re.sub(r'^import .*?;\s*$', '',combined,flags=re.M).replace('export ','').replace("const token = qs.get('token');",'const token = '+json.dumps(info['token'])+';')
    page.add_script_tag(content='(()=>{'+combined+'\n})();');page.locator('.ge-markdown-host .CodeMirror').nth(1).wait_for(timeout=30000)
    assert not (user/'markdown_demo.json').exists();print('PASS: actual Generic Editor mounts two Markdown fields, no write on open',flush=True)
@@ -38,6 +44,10 @@ with tempfile.TemporaryDirectory() as tmp:
    page.locator('#field_body .frb-grid td').first.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('変更済み');page.keyboard.press('Control+s');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");saved=json.loads((user/'markdown_demo.json').read_text());assert saved['note']==original['note'];assert 'テスト.md' in saved['body'] and '変更済み' in saved['body'];assert saved['title']=='FRB';assert 'help' not in saved;assert '<box>' in saved['body'];print('PASS: pending cell commit, JSON persistence, CRLF and UTF-8 exact',flush=True)
    page.locator('#reset').click();page.wait_for_function("document.querySelector('#status').textContent==='設定を読み込みました'");assert page.evaluate("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue()") == saved['body'];assert page.locator('.ge-markdown-host .CodeMirror').count()==2;assert page.locator('.frb-data-explorer').count()==1;assert not errors,errors;print('PASS: reload same source, no duplicate command surface',flush=True)
    page.locator('#field_title').fill('Qt host save');page.evaluate('window.frbEditorSave()');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");assert json.loads((user/'markdown_demo.json').read_text())['title']=='Qt host save';print('PASS: shared native-host save entry point',flush=True)
+   # JSON source: same Generic Editor command surface, explicit local file permission, save only destination JSON.
+   json_body='---\ndatasource: '+json.dumps(str(source_json),ensure_ascii=False)+'\n---\n\n# JSON取り込み\n\n'
+   page.evaluate("text=>{const cm=document.querySelector('#field_body .CodeMirror').CodeMirror;cm.setValue(text);cm.setCursor(cm.lastLine(),0);cm.focus()}",json_body)
+   page.keyboard.press('/');page.locator('.frb-slash-item').filter(has_text='データソースを探索').click();page.locator('.frb-data-nav input[type=file]').set_input_files(str(source_json));page.locator('.frb-json-key').get_by_text('work_items',exact=True).click();page.get_by_role('button',name='超わがままサーチ・表取り込み').click();page.get_by_role('textbox',name='超わがまま検索').fill('status=完了');page.wait_for_function("document.querySelector('.frb-data-controls span').textContent.includes('1 / 2')");page.get_by_role('button',name='全件選択',exact=True).click();page.get_by_role('button',name='表として挿入').click();page.wait_for_function("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue().includes('日本語JSON')");page.evaluate('window.frbEditorSave()');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");saved_json=json.loads((user/'markdown_demo.json').read_text());assert '日本語JSON' in saved_json['body'] and '他の項目' not in saved_json['body'];assert source_json.read_bytes()==json_before;assert not errors,errors;print('PASS: actual Generic Editor JSON exploration, filtered table, save and original JSON unchanged',flush=True)
    if os.environ.get('FRB_SCREENSHOT'):page.screenshot(path=os.environ['FRB_SCREENSHOT'],full_page=True)
    b.close()
   assert hashlib.sha256(db.read_bytes()).hexdigest()==before;assert json.loads((system/'markdown_demo.json').read_text())==original;print('PASS: source DB and System JSON unchanged',flush=True)

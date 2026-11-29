@@ -51,6 +51,8 @@ footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
 
 /* Scoped Markdown host: keep native option controls unchanged. */
 .ge-markdown-host{height:clamp(260px,48vh,600px);min-width:0;resize:vertical;overflow:hidden;border:1px solid var(--line);border-radius:7px;}
+/* Forger document body only: match the compact form, without changing shared Markdown defaults or nested cell editors. */
+:root[data-editor-mode="document"] .ge-markdown-host > .ge-markdown-content > .frb-markdown-editor > .CodeMirror{font-size:13px;}
 .ge-markdown-bar{display:flex;gap:5px;align-items:center;}
 .ge-markdown-bar button[aria-pressed=true]{background:var(--hover);color:var(--accent);border-color:var(--accent);}
 /* Native field CSS must not override CodeMirror's hidden input or grid controls. */
@@ -58,3 +60,8 @@ footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
 .ge-markdown-host .frb-grid-input{min-height:0;}
 
 footer{flex-wrap:wrap}button[hidden]{display:none}
+
+.ge-markdown-host{display:flex;flex-direction:column;background:var(--panel,#fff);}
+.ge-markdown-bar{flex:none;justify-content:flex-end;padding:3px 7px;gap:3px;background:inherit;}
+.ge-markdown-bar button{display:grid;place-items:center;width:28px;height:25px;min-height:0;padding:2px;border-color:transparent;background:transparent;}
+.ge-markdown-content{flex:1;min-height:0;min-width:0;overflow:hidden;}

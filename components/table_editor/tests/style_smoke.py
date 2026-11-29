@@ -17,7 +17,7 @@ with sync_playwright() as p:
     def panel(scope,group,label):
         if scope=='表全体':page.keyboard.press('Control+a')
         elif scope=='選択行':page.keyboard.press('Shift+Space')
-        page.locator('.frb-grid-toolbar button',has_text=re.compile('^書式$')).click()
+        page.keyboard.press('Shift+F10')
         assert page.locator('.frb-popup-layer').evaluate('(e)=>e.parentElement===document.body')
         assert page.locator('.frb-popup-toolbar').evaluate('(e)=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}')
         if group in ['背景色','文字色']:
@@ -33,9 +33,13 @@ with sync_playwright() as p:
     cell(1,0).click();page.keyboard.press('Shift+ArrowRight');panel('選択セル','太字','ON');assert style(1,0,'fontWeight')=='700' and style(1,1,'fontWeight')=='700' and style(1,2,'fontWeight')==''
     cell(1,1).click();panel('選択セル','文字揃え','左');assert style(1,1,'textAlign')=='left' and style(2,1,'textAlign')=='right'
     print('PASS: table/row/cell precedence, inheritance, multi-cell selection, unaffected cells')
-    table=page.locator('.frb-grid-table').bounding_box();row_edge=page.get_by_role('button',name='末尾に行を追加').bounding_box();col_edge=page.get_by_role('button',name='末尾に列を追加').bounding_box();assert row_edge['y']>=table['y']+table['height']-2 and col_edge['x']>=table['x']+table['width']-2
-    old=state();page.get_by_role('button',name='末尾に行を追加').click();assert len(state()['rows'])==4 and state()['styles']['rows'][-1]=={};assert style(3,1,'backgroundColor')=='rgb(255, 227, 154)'
-    page.get_by_role('button',name='末尾に列を追加').click();assert len(state()['align'])==4 and style(1,3,'backgroundColor')=='rgb(50, 106, 193)';page.keyboard.press('Control+z');page.keyboard.press('Control+z');assert state()==old
+    def append(axis):
+        table=page.locator('.frb-grid-table').bounding_box()
+        if axis=='row':page.mouse.move(table['x']+2,table['y']+table['height']-1)
+        else:page.mouse.move(table['x']+table['width']-1,table['y']+2)
+        guide=page.locator('.frb-grid-insert-guide:not([hidden])');guide.wait_for();assert guide.get_attribute('data-axis')==axis;guide.locator('button').click()
+    old=state();append('row');assert len(state()['rows'])==4 and state()['styles']['rows'][-1]=={};assert style(3,1,'backgroundColor')=='rgb(255, 227, 154)'
+    append('col');assert len(state()['align'])==4 and style(1,3,'backgroundColor')=='rgb(50, 106, 193)';page.keyboard.press('Control+z');page.keyboard.press('Control+z');assert state()==old
     cell(1,1).click(button='right');page.get_by_role('menuitem',name='行',exact=True).click();page.get_by_role('menuitem',name='行を下へ',exact=True).click();assert state()['styles']['rows'][2]['background']=='#326ac1' and state()['styles']['cells'][2][1]['align']=='left'
     cell(2,1).click(button='right');page.get_by_role('menuitem',name='列',exact=True).click();page.get_by_role('menuitem',name='列を右へ',exact=True).click();assert state()['styles']['cells'][2][2]['align']=='left';print('PASS: edge append, inherited styles, undo, style follows moved rows/columns')
     page=browser.new_page(viewport={'width':1400,'height':1000});page.on('pageerror',lambda e:errors.append(str(e)));load(base.parent/'markdown_editor'/'experiment.html');page.locator('#table').click();original=page.evaluate('editor.getValue()');
@@ -44,10 +48,10 @@ with sync_playwright() as p:
     page.evaluate('v=>{editor.setValue(v);editor.blur()}',raw);assert style(1,1,'textAlign')=='left';assert page.evaluate('editor.getValue()')==raw
     exported=page.evaluate('editor.exportStandardMarkdown()');assert exported==original and page.evaluate('editor.getValue()')==raw
     cell(1,1).click();panel('選択セル','文字色','文字色 #d64545');assert style(1,1,'color')=='rgb(214, 69, 69)'
-    before=page.evaluate('editor.getValue()');page.get_by_role('button',name='末尾に行を追加').click();page.get_by_role('button',name='末尾に列を追加').click();assert page.locator('.frb-grid-table tr').count()==5 and page.locator('.frb-grid-table th').count()==4
+    before=page.evaluate('editor.getValue()');append('row');append('col');assert page.locator('.frb-grid-table tr').count()==5 and page.locator('.frb-grid-table th').count()==4
     page.keyboard.press('Control+z');page.keyboard.press('Control+z');assert page.evaluate('editor.getValue()')==before
     print('PASS: rich block save/reload, exact undo/redo, unaffected surrounding source, Markdown export, edge UI in host')
-    page.locator('#readonly').check();assert page.get_by_role('button',name='末尾に行を追加').is_disabled();assert page.locator('.frb-grid-toolbar button',has_text=re.compile('^書式$')).is_disabled();assert page.evaluate('editor.getValue()')==before
+    page.locator('#readonly').check();assert page.locator('.frb-grid-insert-guide').count()==0;cell(1,1).click(button='right');assert page.locator('.frb-popup-toolbar').count()==0;page.keyboard.press('Escape');assert page.evaluate('editor.getValue()')==before
     page.locator('#readonly').uncheck();page.evaluate('editor.setValue(\'```frb-table\\n{"version":1,"rows":[["<img src=x onerror=alert(1)>"]],"align":["left"]}\\n```\');editor.blur()');assert page.locator('.frb-grid-table img').count()==0 and cell(0,0).inner_text().startswith('<img')
     page.evaluate('editor.setValue(\'```frb-table\\n{"version":1,"rows":[["x"]],"align":["bad"]}\\n```\');editor.blur()');assert page.locator('.frb-grid-table').count()==0 and '"bad"' in page.evaluate('editor.getValue()');assert not errors,errors
     print('PASS: read-only, inert cell text, invalid rich blocks stay source');browser.close()

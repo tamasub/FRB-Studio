@@ -78,7 +78,7 @@ document.getElementById('readonly').onchange=e=>{editor.setReadOnly(e.target.che
 document.getElementById('theme').onclick=e=>{const dark=document.body.classList.toggle('dark');editor.setTheme(dark?'dark':'light');e.currentTarget.setAttribute('aria-pressed',String(dark));};
 window.addEventListener('resize',()=>editor.resize()); sync();
 const launchPath=String.raw`C:\Users\tsub-\AppData\Local\FRBLaunch\file_index.db`;
-const dataRegistry=new FRBDataSource.Registry().register('sqlite',new FRBDataSource.SQLiteAdapter());
+const dataRegistry=new FRBDataSource.Registry().register('sqlite',new FRBDataSource.SQLiteAdapter()).register('json',new FRBDataSource.JSONAdapter());
 const commands=new FRBDocumentCommands(dataRegistry);
 const explorer=commands.explorer;const slash=commands.slash;commands.bind(editor);
 const dataSample=path=>`---\ntitle: FRB Launch 関連ファイル\ndatasource: ${JSON.stringify(path)}\n---\n\n# FRB Launch 関連ファイル\n\n以下に関連ファイルを整理する。空行で / を入力 → data → Launch Index → files。\n\n`;

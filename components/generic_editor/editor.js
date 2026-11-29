@@ -34,6 +34,7 @@ class GenericEditor {
       this.status('読み込み中…');
       const doc=await api(`/api/compose?id=${encodeURIComponent(id)}`);
       this.documentMode=doc.mode==='document';
+      root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
       if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';root.querySelector('.explain').textContent='ViewDefで公開された項目を元のJSONへ保存します。';el('file-notice').textContent='元のJSONファイルに保存';el('option-buttons').hidden=true;el('save').textContent='保存';}
       const fields=fieldsFromViewDef(doc.viewDef);
       if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={})=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params)));

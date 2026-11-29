@@ -44,8 +44,8 @@ with sync_playwright() as p:
     print('PASS: inactive-line checkbox changes draft only; Tab commits and navigates')
     cell(1,1).dblclick();replace('外部クリック確定\n**強調**');cell(2,2).click();assert model()['rows'][1][1]=='外部クリック確定\n**強調**'
     cell(1,1).dblclick();replace('取消対象');key('Escape');assert model()['rows'][1][1]=='外部クリック確定\n**強調**'
-    cell(1,1).dblclick();replace('原文ボタン確定');page.locator('.frb-grid-toolbar button',has_text='原文').click();assert model()['rows'][1][1]=='原文ボタン確定'
-    print('PASS: click other cell commits, Escape discards, toolbar cannot lose pending draft')
+    cell(1,1).dblclick();replace('原文ボタン確定');page.locator('#raw').click();assert model()['rows'][1][1]=='原文ボタン確定';cell(1,1).click(button='right');page.get_by_role('menuitem',name='Markdown原文').click();assert page.locator('.frb-grid-source-input').count()==1;page.keyboard.press('Escape')
+    print('PASS: click other cell commits, Escape discards, source menu preserves committed draft')
     cell(1,1).dblclick();replace('composition');page.evaluate('''()=>{const t=document.activeElement;t.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));}''');assert page.locator('.frb-markdown-compact').count()==1;page.evaluate("document.activeElement.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))");key('Escape')
     page.locator('#readonly').check();cell(1,1).dblclick();assert page.locator('.frb-markdown-compact').count()==0;page.locator('#readonly').uncheck()
     cell(1,1).dblclick();replace('discard');n=page.evaluate('changes');page.evaluate('editor.setValue(multilineSample);editor.blur()');assert page.evaluate('changes')==n and page.evaluate('editor.getValue()')==original
