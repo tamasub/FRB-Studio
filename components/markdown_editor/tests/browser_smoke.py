@@ -11,7 +11,7 @@ with sync_playwright() as p:
     # Inline local assets for the browser harness; the shipped HTML keeps them separate.
     html=(base/'experiment.html').read_text(encoding='utf-8')
     html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',lambda m:'<style>'+ (base/m[1]).read_text(encoding='utf-8')+'</style>',html)
-    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (base/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
+    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'' if not (base/m[1]).exists() and Path(m[1]).name=='mermaid.min.js' else '<script>'+ (base/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
     page.set_content(html)
     page.wait_for_selector('.frb-heading-1')
     assert page.evaluate('editor.getValue()===sample')

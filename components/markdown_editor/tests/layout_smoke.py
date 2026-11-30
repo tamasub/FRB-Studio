@@ -5,7 +5,7 @@ import os,re,json
 base=Path(__file__).resolve().parents[1]
 html=(base/'experiment.html').read_text(encoding='utf-8')
 html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',lambda m:'<style>'+ (base/m[1]).read_text(encoding='utf-8')+'</style>',html)
-html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (base/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
+html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'' if not (base/m[1]).exists() and Path(m[1]).name=='mermaid.min.js' else '<script>'+ (base/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1400,'height':1050});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
@@ -40,11 +40,8 @@ with sync_playwright() as p:
     print('PASS: add all components, reload, standard export without modifying canonical source')
     page.evaluate('editor.setValue(layoutSample);editor.blur()')
     cell=page.locator('.frb-grid:not(.frb-grid-preview) > .frb-grid-scroll > .frb-grid-layout > table > tbody > tr > [data-row="1"][data-col="1"]')
-    cell.click(position={'x':6,'y':6});page.keyboard.press('F2');assert page.locator('.frb-markdown-compact .frb-component-picker').count()==1
-    page.locator('.frb-markdown-compact .frb-component-picker').select_option('row')
-    assert page.evaluate('editor.getValue()')==original
-    assert '<row>' in page.evaluate('editor._grids[0].editing.component.getValue()')
-    page.keyboard.press('Enter');assert '<row>' in json.loads(page.evaluate('editor.getValue()').split('```frb-table\n')[1].split('\n```')[0])['rows'][1][1]
+    cell.click(button='right');page.get_by_role('menuitem',name='セル',exact=True).click();page.get_by_role('menuitem',name='コンポーネントの追加',exact=True).click();page.get_by_role('menuitem',name='Row',exact=True).click()
+    assert '<row>' in json.loads(page.evaluate('editor.getValue()').split('```frb-table\n')[1].split('\n```')[0])['rows'][1][1]
     page.keyboard.press('Control+z');assert page.evaluate('editor.getValue()')==original
     print('PASS: insert component inside cell, scoped commit and undo')
     page.evaluate('editor.setValue("<box>\\n<script>alert(1)</script>\\n<img src=x onerror=alert(1)>\\n</box>\\n\\n```text\\n<row>\\n</row>\\n```\\n\\n<diagram>\\ninvalid syntax !\\n</diagram>");editor.blur()')

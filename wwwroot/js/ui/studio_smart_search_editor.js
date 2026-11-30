@@ -126,10 +126,12 @@ var StudioSmartSearchEditor = (function () {
   function setup(args={}) {
     const input = args.input, section = args.section;
     if (!input || !section) return null;
+    const document=input.ownerDocument, window=document.defaultView;
+    const lifecycle=new window.AbortController();
     const getFields = typeof args.getFields === 'function' ? args.getFields : () => [];
     const getRows = typeof args.getRows === 'function' ? args.getRows : () => [];
     const popup = document.createElement('div');
-    popup.id = 'studioSmartSearchSuggestions';
+    popup.id = args.popupId || 'studioSmartSearchSuggestions';
     popup.className = 'studio-smart-search-suggestions';
     popup.setAttribute('role','listbox');
     popup.setAttribute('aria-label','Smart Search 補完候補');
@@ -139,6 +141,7 @@ var StudioSmartSearchEditor = (function () {
     input.setAttribute('aria-autocomplete','list');
     let state=null;
     let internalChange=false;
+    let outsidePointer=false;
     const hint=document.createElement('div');
     hint.className='studio-smart-search-hint';
     const filter=document.createElement('input');
@@ -189,6 +192,7 @@ var StudioSmartSearchEditor = (function () {
 
     function close() {
       state=null;
+      outsidePointer=false;
       popup.hidden=true;
       section.classList.remove('studio-smart-search-popup-open');
       list.replaceChildren();
@@ -328,7 +332,7 @@ var StudioSmartSearchEditor = (function () {
       else close();
     });
     input.addEventListener('blur',event=>{
-      if (popup.contains(event.relatedTarget) || popup.contains(document.activeElement)) return;
+      if (outsidePointer || popup.contains(event.relatedTarget) || popup.contains(document.activeElement)) return;
       close();
     });
     // Right-click is the same explicit completion command as '/'. No slash is inserted.
@@ -339,12 +343,17 @@ var StudioSmartSearchEditor = (function () {
       showFieldList();
     });
     input.addEventListener('compositionstart',close);
-    window.addEventListener('resize',()=>{if(state)place();});
+    window.addEventListener('resize',()=>{if(state)place();},{signal:lifecycle.signal});
     document.addEventListener('pointerdown',event=>{
-      if(state && event.target!==input && !popup.contains(event.target)) close();
-    });
+      if(state && event.target!==input && !popup.contains(event.target)){if(args.flowCompletion)outsidePointer=true;else close();}
+    },{signal:lifecycle.signal});
+    if(args.flowCompletion){
+      // In-flow completion must not move the clicked control between pointerdown and click.
+      document.addEventListener('click',()=>{if(outsidePointer)close();},{capture:true,signal:lifecycle.signal});
+      document.addEventListener('pointercancel',()=>{if(outsidePointer)close();},{signal:lifecycle.signal});
+    }
     close();
-    return Object.freeze({close,showFieldList,isOpen:()=>Boolean(state)});
+    return Object.freeze({close,showFieldList,isOpen:()=>Boolean(state),destroy(){close();lifecycle.abort();popup.remove();}});
   }
   return Object.freeze({setup,isSearchTrigger,fieldChoices,valueChoices,dataValueChoices,valueCandidatePage,valueContext,quoteAtom,valueInsertion});
 })();

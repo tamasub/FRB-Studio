@@ -7,6 +7,19 @@ const token = qs.get('token');
 root.documentElement.dataset.theme = qs.get('theme') === 'dark' ? 'dark' : 'light';
 root.documentElement.classList.toggle('dark',root.documentElement.dataset.theme==='dark');
 const el = id => root.getElementById(id);
+const forgerProperties=Object.freeze([
+ {key:"title",type:"text",editor:"text",standard:true},
+ {key:"datasource",type:"text",editor:"file-select"},
+ {key:"description",type:"text",editor:"text"},
+ {key:"tags",type:"list",editor:"tags"},
+ {key:"author",type:"text",editor:"text"},
+ {key:"created_at",type:"date",editor:"date"},
+ {key:"updated_at",type:"date",editor:"date"},
+ {key:"type",type:"text",editor:"select",choices:["tech","idea"],defaultValue:"tech"},
+ {key:"published",type:"boolean",editor:"select"}
+]);
+// Browser navigation menus are not document commands. Keep native input menus.
+root.addEventListener('contextmenu',event=>{if(root.documentElement.dataset.editorMode==='document'&&!event.target.closest('input,textarea,select'))event.preventDefault();});
 const own = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key);
 const isPlain = v => v!==null && typeof v==='object' && !Array.isArray(v);
 function atPath(obj,fullPath) {
@@ -95,9 +108,10 @@ class GenericEditor {
       return;
     }
     const label=root.createElement('label');label.textContent=field.caption||field.field;
+    const isTitle=this.documentMode&&field.field==='title'&&field.type==='text',isBody=this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isTitle||isBody){wrap.classList.add(isTitle?'forge-document-title':'forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed});
+      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?forgerProperties:field.propertyDefinitions});
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     let input;
@@ -146,7 +160,7 @@ class GenericEditor {
   }
   finishAction(result){this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');this.status(result.message||'処理終了',!result.success);}
   mountFilePicker(field,wrap,input,changed){
-    const button=root.createElement('button');button.type='button';button.textContent='Keyboarder Ex — ファイル選択';wrap.append(button);
+    const button=root.createElement('button');button.type='button';button.textContent='📂';button.title='Keyboarder Ex — ファイル選択';button.setAttribute('aria-label',button.title);button.className='ge-file-pick';const row=root.createElement('div');row.className='ge-file-row';input.replaceWith(row);row.append(input,button);
     const popup=window.FRBKeyboarderExWeb.createPopup(button),panel=popup.panel;
     let requestId=0;
     const closePicker=()=>{requestId++;popup.close(false);};

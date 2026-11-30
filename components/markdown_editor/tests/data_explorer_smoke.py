@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as td:
                     # and bridge API requests to the real loopback host via Python HTTP.
                     root=base/'markdown_editor';html=(root/'experiment.html').read_text(encoding='utf-8')
                     html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',lambda m:'<style>'+ (root/m[1]).read_text(encoding='utf-8')+'</style>',html)
-                    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (root/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
+                    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'' if not (root/m[1]).exists() and Path(m[1]).name=='mermaid.min.js' else '<script>'+ (root/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
                     def request(endpoint,params):
                         req=urllib.request.Request(origin+'/api/'+endpoint+'?'+urllib.parse.urlencode(params),headers={'X-FRB-Session':host.token})
                         return json.loads(urllib.request.urlopen(req).read())

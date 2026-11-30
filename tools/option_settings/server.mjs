@@ -8,6 +8,7 @@ import { readFile, readdir, stat, realpath }  from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { markdownStyles,markdownScripts } from '../../components/generic_editor/markdown_assets.mjs';
 import { optionsCatalog,composeOptions,saveOptions } from './options_core.mjs';
+import { createJSONBrowser } from './json_browse.mjs';
 import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
@@ -22,13 +23,23 @@ const staticFiles = new Map([
 const opts = {};
 for (let i=2;i<process.argv.length;i+=2) {
   const key=process.argv[i],value=process.argv[i+1];
-  if (!['--studio-root','--system-root','--user-root','--data-source-db','--document','--downloads','--git-repositories'].includes(key) || !value) throw new Error('Bad argument: '+key);
-  opts[key.slice(2).replace(/-/g,'')] = key==='--git-repositories'?JSON.parse(value):path.resolve(value);
+  if (!['--studio-root','--system-root','--user-root','--data-source-db','--document','--downloads','--git-repositories','--json-root','--exp-roots'].includes(key) || !value) throw new Error('Bad argument: '+key);
+  opts[key.slice(2).replace(/-/g,'')] = ['--git-repositories','--exp-roots'].includes(key)?JSON.parse(value):path.resolve(value);
 }
 const coreArgs={studioRoot:opts.studioroot,systemRoot:opts.systemroot,userRoot:opts.userroot};
 if (!Object.values(coreArgs).every(Boolean)) throw new Error('Usage: server.mjs --studio-root <dir> --system-root <dir> --user-root <dir>');
 for(const asset of [...markdownStyles,...markdownScripts])staticFiles.set(asset,path.join(coreArgs.studioRoot,asset.slice(1)));
 const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories}}:null;
+const expRoots=Array.isArray(opts.exproots)?opts.exproots.filter(r=>r&&typeof r.path==='string'&&typeof r.label==='string'&&path.isAbsolute(r.path)):null;
+const jsonBrowser=createJSONBrowser([
+  ...(expRoots||[]),
+  {label:'文書フォルダー',path:opts.document&&path.dirname(opts.document)},
+  {label:'Downloads',path:opts.downloads},
+  {label:'FRB Studio',path:opts.studioroot},
+  {label:'Launch / System',path:path.dirname(opts.systemroot)},
+  {label:'User設定',path:opts.userroot},
+  {label:'追加許可フォルダー',path:opts.jsonroot}
+],opts.document&&path.dirname(opts.document),expRoots);
 const token=randomBytes(24).toString('hex');
 const json=(res,status,body)=>{
   const bytes=Buffer.from(JSON.stringify(body));
@@ -56,6 +67,21 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(req.method==='GET' && u.pathname==='/api/data/json/browse')return json(res,200,await jsonBrowser.browse(u.searchParams.get('id')));
+    if(req.method==='GET' && u.pathname==='/api/data/json/path')return json(res,200,await jsonBrowser.selectedPath(u.searchParams.get('id')));
+    if(req.method==='GET' && u.pathname==='/api/data/json/resolve')return json(res,200,await jsonBrowser.resolve(u.searchParams.get('path')));
+    if(req.method==='GET' && u.pathname==='/api/data/json/read')return json(res,200,await jsonBrowser.read(u.searchParams.get('id')));
+    if(req.method==='GET' && u.pathname==='/api/data/sqlite/resolve'){
+      const value=u.searchParams.get('path');
+      if(opts.datasourcedb&&path.resolve(value||'')===opts.datasourcedb)return json(res,200,{id:'launch_index_direct',name:path.basename(opts.datasourcedb),path:opts.datasourcedb});
+      const item=await jsonBrowser.resolveSQLite(value);return json(res,200,{id:item.id,name:item.label,path:await jsonBrowser.sqlitePath(item.id)});
+    }
+    if(req.method==='GET' && ['/api/data/sqlite/tables','/api/data/sqlite/rows'].includes(u.pathname)){
+      const id=u.searchParams.get('source'),db=id==='launch_index_direct'&&opts.datasourcedb?opts.datasourcedb:await jsonBrowser.sqlitePath(id);
+      const action=u.pathname.endsWith('/tables')?'tables':'rows';const table=u.searchParams.get('table');if(action==='rows'&&!table)throw Error('テーブルを指定してください。');
+      const args=[path.join(coreArgs.studioRoot,'components/data_source/read_snapshot.py'),db,action,...(action==='rows'?[table]:[])];
+      const {stdout}=await promisify(execFile)(process.env.FRB_DATA_PYTHON||'python',args,{encoding:'utf8',maxBuffer:40*1024*1024,timeout:15000,windowsHide:true});return json(res,200,JSON.parse(stdout));
+    }
     if (req.method==='GET' && u.pathname.startsWith('/api/data/')) {
       if(!opts.datasourcedb)return json(res,400,{error:'データ探索は実験ホストで登録したDBのみ利用できます。'});
       if(u.pathname==='/api/data/sources')return json(res,200,[{id:'launch_index',name:'Launch Index',type:'sqlite',path:opts.datasourcedb}]);

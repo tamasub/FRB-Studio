@@ -65,3 +65,8 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 .ge-markdown-bar{flex:none;justify-content:flex-end;padding:3px 7px;gap:3px;background:inherit;}
 .ge-markdown-bar button{display:grid;place-items:center;width:28px;height:25px;min-height:0;padding:2px;border-color:transparent;background:transparent;}
 .ge-markdown-content{flex:1;min-height:0;min-width:0;overflow:hidden;}
+
+.ge-file-row{display:flex;align-items:stretch;gap:5px}.ge-file-row>input{flex:1;min-width:0;border:1px solid var(--line);border-radius:5px;padding:5px 8px;background:var(--control);color:var(--text);font:inherit;min-height:29px}.ge-file-pick{flex:none;width:29px;padding:0}.forge-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.forge-document-title{margin-bottom:0}.forge-document-title>input{font-size:23px;font-weight:700;line-height:1.4;border:1px solid transparent;background:transparent;padding:0 0 0 18px;outline-offset:-1px}.forge-document-title>input:read-only{outline:none}.forge-document-body .ge-markdown-host{border-color:transparent;border-radius:0}.forge-document-body{margin-top:0}.forge-document-body .ge-markdown-bar{background:transparent}
+
+.forge-document-title>input,.forge-document-title>input:focus{border:0;outline:none;box-shadow:none;background:transparent;padding-top:2px;padding-bottom:3px;min-height:38px}
+.forge-document-body .frb-markdown-editor{--frb-bg:var(--panel);--frb-fg:var(--text);--frb-muted:var(--muted);--frb-code:var(--control);--frb-accent:var(--accent)}

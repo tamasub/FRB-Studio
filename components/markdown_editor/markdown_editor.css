@@ -67,3 +67,12 @@
 .frb-grid-source-panel .frb-grid-source-input{display:block;flex:1;min-height:0!important;width:100%;box-sizing:border-box;resize:none;overflow:auto;border:0;padding:3px;font:12px/1.4 Consolas,monospace;color:var(--frb-fg);background:var(--frb-code);}
 .frb-grid-source-input[aria-invalid=true]{outline:2px solid #c65b5b;outline-offset:-2px;}
 .frb-grid[hidden]{display:none;}
+
+.frb-layout-fixed-editor.frb-markdown-compact,.frb-layout-fixed-editor.frb-markdown-compact>.CodeMirror{height:100%;min-height:0}.frb-layout-fixed-editor .CodeMirror-scroll{min-height:0!important;overflow:auto!important}
+
+.frb-markdown-editor{--grid-bg:var(--frb-bg);--grid-fg:var(--frb-fg);--grid-accent:var(--frb-accent);--grid-code:var(--frb-code);--grid-border:var(--frb-muted)}.frb-markdown-editor[data-theme=dark]{color-scheme:dark}.frb-markdown-editor[data-theme=light]{color-scheme:light}
+/* CodeMirror owns its synthetic scrollbar; native overflow creates a second bar. */
+.frb-grid-edit-overlay .CodeMirror-scroll,.frb-layout-fixed-editor .CodeMirror-scroll{overflow:scroll!important;scrollbar-width:none}.frb-grid-edit-overlay .CodeMirror-scroll::-webkit-scrollbar,.frb-layout-fixed-editor .CodeMirror-scroll::-webkit-scrollbar{display:none}
+/* Match the passive cell preview's line box, rather than inheriting the outer
+   document's 1.7 line-height (which caused a 2px false overflow on one line). */
+.frb-grid-edit-overlay .frb-markdown-editor.frb-markdown-compact .CodeMirror{line-height:1.55}

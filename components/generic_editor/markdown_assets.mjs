@@ -37,6 +37,7 @@ export const markdownScripts = [
   "/wwwroot/js/responsibilities/smart_search_engine.js",
   "/wwwroot/js/ui/studio_smart_search_editor.js",
   "/components/data_explorer/data_explorer.js",
+  "/components/keyboarder_ex_web/airgrid.js",
   "/components/markdown_editor/markdown_editor.js",
   "/components/markdown_editor/document_commands.js"
 ];

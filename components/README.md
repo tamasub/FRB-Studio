@@ -34,3 +34,7 @@ components/
 Registry への登録は許容するが、追加前後で Generic Editor 本体および既存共通契約テストに変更がないことを期待値とする。
 
 今回、README以外の実行ファイルや既存の定義・保存処理は変更しない。既存 option_settings の HTTP 経路、起動方法および配布経路を維持する。
+
+## 2026-11-30 共通UI制約
+
+[ベースレイアウト不変・プレビュー位置維持・明示保存の制約とForger改修記録](README_UI_STABILITY_20261130.md) を参照。

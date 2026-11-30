@@ -4,17 +4,17 @@
 class SQLiteAdapter{
  constructor({request}={}){this.request=request||async function(endpoint,params={}){const token=new URLSearchParams(location.search).get('session');if(!token)throw Error('SQLite実験は start_data_experiment.bat から起動してください。');const res=await fetch('/api/'+endpoint+'?'+new URLSearchParams(params),{headers:{'X-FRB-Session':token},cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'データ取得失敗');return data;};}
  async sources(){return this.request('sources');}
- async collections(source){return this.request('tables',{source:source.id});}
- async snapshot(source,collection){return this.request('rows',{source:source.id,table:collection.id});}
+ async resolve(descriptor){return {...await this.request('sqlite/resolve',{path:descriptor.path}),direct:true};}
+ async collections(source){return this.request(source.direct?'sqlite/tables':'tables',{source:source.id});}
+ async snapshot(source,collection){return this.request(source.direct?'sqlite/rows':'rows',{source:source.id,table:collection.id});}
 }
-// JSON is an explicitly chosen browser File, never an arbitrary host path.
+// Host-owned, read-only JSON resolution within approved roots.
 class JSONAdapter{
- async read(file,descriptor){
-  if(!file||file.name!==descriptor.path.split(/[\\/]/).pop())throw Error('datasource と同名のJSONファイルを選択してください。');
-  if(file.size>32*1024*1024)throw Error('JSONが32MBを超えています。');
-  let root;try{root=JSON.parse((await file.text()).replace(/^\uFEFF/,''));}catch{throw Error('JSONの構文が不正です。');}
-  return root;
- }
+ constructor({request}={}){this.request=request;}
+ async browse(id){if(!this.request)throw Error('JSONファイル探索には登録済みのローカルホストが必要です。');return this.request('json/browse',id?{id}:{});}
+ async selectedPath(id){return (await this.request('json/path',{id})).path;}
+ async readDescriptor(descriptor){if(!this.request)throw Error('JSON探索には登録済みのローカルホストが必要です。');return (await this.request('json/resolve',{path:descriptor.path})).root;}
+ async readSelected(item,descriptor){if(item.label!==descriptor.path.split(/[\\/]/).pop())throw Error('datasource と同名のJSONファイルを選択してください。');return (await this.request('json/read',{id:item.id})).root;}
  children(node){return node!==null&&typeof node==='object'?Object.keys(node).map(key=>({key,label:Array.isArray(node)?`[${key}]`:key,value:node[key]})):[];}
  snapshot(array){
   if(array.length>20000)throw Error('20,000件を超えるArrayは検索できません。階層探索は可能です。');

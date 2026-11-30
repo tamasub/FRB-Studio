@@ -1,18 +1,22 @@
-import tempfile, pathlib, json, subprocess, sqlite3, os, sys, urllib.request, urllib.error, hashlib
+import tempfile, pathlib, json, subprocess, sqlite3, os, sys, urllib.request, urllib.error, urllib.parse, hashlib
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory() as tmp:
  base=pathlib.Path(tmp);system=base/'launch/config';defs=base/'launch/defs/launch/options';user=base/'user';db=base/'file_index.db';system.mkdir(parents=True);defs.mkdir(parents=True)
  def dump(p,v):p.write_text(json.dumps(v,ensure_ascii=False),encoding='utf8')
- fields=[{'field':'title','caption':'タイトル','type':'text'},{'field':'body','caption':'本文','type':'textarea'},{'field':'note','caption':'備考','type':'markdown-editor'},{'field':'help','caption':'ヘルプ','type':'textarea','readonly':True,'edit':{'readonly':True},'defaultValue':'help'}]
+ fields=[{'field':'title','caption':'タイトル','type':'text'},{'field':'body','caption':'本文','type':'textarea','propertyDefinitions':[{'key':'title','type':'text','standard':True},{'key':'datasource','type':'text','editor':'file-select'},{'key':'published','type':'boolean','defaultValue':False}]},{'field':'note','caption':'備考','type':'markdown-editor'},{'field':'help','caption':'ヘルプ','type':'textarea','readonly':True,'edit':{'readonly':True},'defaultValue':'help'}]
  dump(defs/'options_registry.json',{'options':[{'id':'markdown_demo','caption':'Markdown保存実験','dataFile':'markdown_demo.json','viewDef':'defs/launch/options/markdown_view_def.json'}]});dump(defs/'markdown_view_def.json',{'views':[{'sections':[{'type':'form','dataPath':'$','fields':fields}]}]})
  body='---\ntitle: FRB維新\ndatasource: '+json.dumps(str(db),ensure_ascii=False)+'\n---\n\n# 日本語😀\n\n<box>\n**承認**\n</box>\n\n| 項目 | 内容 |\n| --- | --- |\n| 1 | 原文 |\n\n'
  original={'title':'FRB','body':body,'note':'**備考**\r\n- [ ] 保存'};dump(system/'markdown_demo.json',original)
  with sqlite3.connect(db) as c:
   c.execute('create table files(path text,name text,name_fold text,directory text,extension text,root_key text)');c.execute('insert into files values (?,?,?,?,?,?)',('C:/テスト.md','テスト.md','テスト.md','C:/','.md','C:'))
  source_json=base/'incident.json';dump(source_json,{'work_items':[{'id':'001','title':'日本語JSON','status':'完了'},{'id':'002','title':'他の項目','status':'検討中'}]});json_before=source_json.read_bytes()
+ arbitrary=base/'research.db'
+ with sqlite3.connect(arbitrary) as c:
+  c.execute('CREATE TABLE "experiment data"(id INTEGER, note TEXT)');c.execute('INSERT INTO "experiment data" VALUES (1,?)',('ちょい掘り実験',));c.execute('CREATE VIEW summary AS SELECT note FROM "experiment data"')
+ arbitrary_before=arbitrary.read_bytes()
  before=hashlib.sha256(db.read_bytes()).hexdigest();env=dict(os.environ,FRB_DATA_PYTHON=sys.executable)
- child=subprocess.Popen(['node',str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(system),'--user-root',str(user),'--data-source-db',str(db)],stdout=subprocess.PIPE,env=env,text=True)
+ child=subprocess.Popen(['node',str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(system),'--user-root',str(user),'--data-source-db',str(db),'--json-root',str(base)],stdout=subprocess.PIPE,env=env,text=True)
  try:
   info=json.loads(child.stdout.readline());origin=f'http://127.0.0.1:{info["port"]}';url=origin+'/?token='+info['token'];headers={'X-FRB-Option-Token':info['token']}
   with sync_playwright() as p:
@@ -47,7 +51,22 @@ with tempfile.TemporaryDirectory() as tmp:
    # JSON source: same Generic Editor command surface, explicit local file permission, save only destination JSON.
    json_body='---\ndatasource: '+json.dumps(str(source_json),ensure_ascii=False)+'\n---\n\n# JSON取り込み\n\n'
    page.evaluate("text=>{const cm=document.querySelector('#field_body .CodeMirror').CodeMirror;cm.setValue(text);cm.setCursor(cm.lastLine(),0);cm.focus()}",json_body)
-   page.keyboard.press('/');page.locator('.frb-slash-item').filter(has_text='データソースを探索').click();page.locator('.frb-data-nav input[type=file]').set_input_files(str(source_json));page.locator('.frb-json-key').get_by_text('work_items',exact=True).click();page.get_by_role('button',name='超わがままサーチ・表取り込み').click();page.get_by_role('textbox',name='超わがまま検索').fill('status=完了');page.wait_for_function("document.querySelector('.frb-data-controls span').textContent.includes('1 / 2')");page.get_by_role('button',name='全件選択',exact=True).click();page.get_by_role('button',name='表として挿入').click();page.wait_for_function("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue().includes('日本語JSON')");page.evaluate('window.frbEditorSave()');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");saved_json=json.loads((user/'markdown_demo.json').read_text());assert '日本語JSON' in saved_json['body'] and '他の項目' not in saved_json['body'];assert source_json.read_bytes()==json_before;assert not errors,errors;print('PASS: actual Generic Editor JSON exploration, filtered table, save and original JSON unchanged',flush=True)
+   page.keyboard.press('/');page.locator('.frb-slash-item').filter(has_text='データソースを探索').click();frames=page.locator('.frb-airgrid-window');frames.first.get_by_text('work_items',exact=True).click();grid=frames.nth(1);assert frames.count()==2;grid.get_by_role('textbox',name='超わがまま検索').fill('status=完了');grid.get_by_text('1 / 2件ヒット',exact=False).wait_for();grid.get_by_role('button',name='全件選択',exact=True).click();grid.get_by_role('button',name='表として挿入').click();page.wait_for_function("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue().includes('日本語JSON')");page.evaluate('window.frbEditorSave()');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");saved_json=json.loads((user/'markdown_demo.json').read_text());assert '日本語JSON' in saved_json['body'] and '他の項目' not in saved_json['body'];assert source_json.read_bytes()==json_before;assert not errors,errors;print('PASS: actual Generic Editor JSON exploration, filtered table, save and original JSON unchanged',flush=True)
+   # Explicit property picker in the real generic host, then persistence.
+   page.evaluate("()=>{const cm=document.querySelector('#field_body .CodeMirror').CodeMirror;cm.setCursor(cm.lastLine(),0);cm.getInputField().blur()}")
+   page.locator('#field_body .frb-doc-property').filter(has_text='datasource').hover();page.locator('#field_body').get_by_role('button',name='JSONデータソースを選択').click()
+   chooser=page.locator('.frb-kex-popup');chooser.get_by_role('button',name=re.compile('追加許可フォルダー')).click();chooser.get_by_role('button',name='incident.json',exact=True).click();chooser.wait_for(state='detached')
+   page.locator('#field_body').get_by_role('button',name='プロパティを追加').click();page.locator('.frb-kex-popup').get_by_role('button',name='published',exact=True).click();page.locator('#field_body .frb-doc-property').filter(has_text='published').locator('.frb-doc-property-value').click();page.get_by_role('combobox',name='プロパティ値').select_option('true');page.evaluate('window.frbEditorSave()');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");assert 'published: true' in json.loads((user/'markdown_demo.json').read_text())['body'];assert source_json.read_bytes()==json_before;print('PASS: real host property JSON chooser + pending property save',flush=True)
+   # Direct contextual exploration: no frontmatter or source chooser required.
+   def direct(path):
+    page.evaluate("text=>{const cm=document.querySelector('#field_body .CodeMirror').CodeMirror;cm.setValue(text);cm.focus();cm.setSelection({line:0,ch:0},{line:0,ch:text.length})}",str(path))
+    page.locator('#field_body .CodeMirror-line').first.click(button='right');page.get_by_role('menuitem',name='ちょい掘り！',exact=True).click()
+   direct(source_json);frames=page.locator('.frb-airgrid-window');frames.first.get_by_text('work_items',exact=True).wait_for();frames.first.get_by_role('button',name='この階層を閉じる').click();assert page.evaluate("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue()") == str(source_json)
+   direct(arbitrary);page.locator('.frb-data-choices button').filter(has_text='experiment data').wait_for();assert page.locator('.frb-data-choices button').filter(has_text='summary').count()==1
+   page.locator('.frb-data-choices button').filter(has_text='experiment data').click();page.locator('.frb-data-row').wait_for();assert 'ちょい掘り実験' in page.locator('.frb-data-row').inner_text();page.locator('.frb-data-row').click();page.get_by_role('button',name='表として挿入').click();actual=page.evaluate("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue()");assert actual.startswith(str(arbitrary)+'\n\n') and 'ちょい掘り実験' in actual;assert arbitrary.read_bytes()==arbitrary_before
+   assert http('/api/data/sqlite/resolve?path='+urllib.parse.quote(str(base.parent/'not_allowed.db')))['status']==400
+   assert http('/api/data/sqlite/rows?source=invalid&table=files')['status']==400
+   print('PASS: selected absolute JSON and arbitrary SQLite path, direct table and view list, extraction preserves path and DB bytes, invalid capabilities rejected',flush=True)
    if os.environ.get('FRB_SCREENSHOT'):page.screenshot(path=os.environ['FRB_SCREENSHOT'],full_page=True)
    b.close()
   assert hashlib.sha256(db.read_bytes()).hexdigest()==before;assert json.loads((system/'markdown_demo.json').read_text())==original;print('PASS: source DB and System JSON unchanged',flush=True)

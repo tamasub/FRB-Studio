@@ -10,7 +10,7 @@ with sync_playwright() as p:
     def load(path):
         html=path.read_text(encoding='utf-8')
         html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',lambda m:'<style>'+ (path.parent/m[1]).read_text(encoding='utf-8')+'</style>',html)
-        html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (path.parent/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
+        html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'' if not (path.parent/m[1]).exists() and Path(m[1]).name=='mermaid.min.js' else '<script>'+ (path.parent/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
         page.set_content(html)
     def cell(r,c):return page.locator(f'.frb-grid-table [data-row="{r}"][data-col="{c}"]')
     def menu(label):return page.get_by_role('menuitem',name=label,exact=True)
@@ -32,7 +32,7 @@ with sync_playwright() as p:
     open_at(0,1);menu('並べ替え').click();menu('降順').click();assert [r[0] for r in state()['rows']]==['Name','z','first','second','empty'];print('PASS: stable numeric-aware sort, header retained, empty last, style follows rows')
     open_at(1,0);menu('選択').click();menu('行を選択').click();assert page.locator('.frb-grid-selected').count()==2
     open_at(1,0);page.get_by_role('button',name='背景色',exact=True).click();check_bounds();page.get_by_role('button',name='背景色 #ffe39a',exact=True).click();assert state()['styles']['rows'][1]['background']=='#ffe39a'
-    open_at(1,0);menu('書式の継承').click();menu('背景色を継承').click();assert 'background' not in state()['styles']['rows'][1];print('PASS: selection-driven row style, palette and inheritance')
+    open_at(1,0);assert not menu('書式の継承').count();page.get_by_role('button',name='書式をクリア',exact=True).click();assert 'background' not in state()['styles']['rows'][1];print('PASS: selection-driven row style, palette and inheritance')
     page.set_viewport_size({'width':480,'height':460});page.evaluate("document.querySelector('#host').style.marginLeft='160px'");open_at(1,1);menu('列').hover();check_bounds();page.keyboard.press('Escape');assert page.locator('.frb-popup-layer').count()==0
     open_at(1,1);page.keyboard.press('ArrowDown');assert page.evaluate("document.activeElement.dataset.command")=='cut';page.keyboard.press('Escape');assert page.locator('.frb-popup-layer').count()==0
     open_at(1,1);page.mouse.click(2,2);assert page.locator('.frb-popup-layer').count()==0

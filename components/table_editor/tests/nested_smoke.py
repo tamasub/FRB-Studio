@@ -6,11 +6,12 @@ base=Path(__file__).resolve().parents[1]
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1400,'height':1000});errors=[]
+    page.set_default_timeout(4000)
     page.on('pageerror',lambda e:errors.append(str(e)))
     path=base.parent/'markdown_editor'/'experiment.html'
     html=path.read_text(encoding='utf-8')
     html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',lambda m:'<style>'+ (path.parent/m[1]).read_text(encoding='utf-8')+'</style>',html)
-    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (path.parent/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
+    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'' if not (path.parent/m[1]).exists() and Path(m[1]).name=='mermaid.min.js' else '<script>'+ (path.parent/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
     page.set_content(html);page.locator('#nested').click()
     def key(k):page.keyboard.press(k)
     def rootcell(r,c):return page.locator(f'.frb-grid:not(.frb-grid-preview) > .frb-grid-scroll > .frb-grid-layout > table > :is(thead,tbody) > tr > [data-row="{r}"][data-col="{c}"]').first
@@ -44,17 +45,16 @@ with sync_playwright() as p:
     assert '成功' in page.locator('.frb-grid-preview').inner_text()
     assert 'frb-table' not in page.evaluate('editor.exportStandardMarkdown()') and '成功' in page.evaluate('editor.exportStandardMarkdown()')
     print('PASS: reload from canonical string, passive nested preview, flattened standard export')
-    rootcell(2,1).click();key('F2');page.locator('.frb-cell-insert-table').click();assert page.locator('.frb-markdown-compact .frb-grid:not(.frb-grid-preview)').count()==1
+    rootcell(2,1).click(button='right');page.get_by_role('menuitem',name='セル',exact=True).click();page.get_by_role('menuitem',name='表の追加',exact=True).click();inserted=outer();rootcell(2,1).click();key('F2');assert page.locator('.frb-markdown-compact .frb-grid:not(.frb-grid-preview)').count()==1
     childcell(0,0).click();key('F2');replace('新規');key('Enter');assert '新規' in draft()
-    key('Escape');key('Escape');assert outer()==changed and page.locator('.frb-markdown-compact').count()==0
+    key('Escape');key('Escape');assert outer()==inserted and page.locator('.frb-markdown-compact').count()==0;key('Control+z');assert outer()==changed
     print('PASS: insert blank nested table, edit its header, parent Escape discards entire draft')
     rootcell(1,1).click(position={'x':8,'y':8});key('F2');childcell(1,1).click();key('F2');replace('外クリック確定');page.locator('#raw').click();page.wait_for_timeout(150)
     assert '外クリック確定' in model()['rows'][1][1] and page.locator('.frb-markdown-compact').count()==0
     print('PASS: outside click flushes descendant draft before parent save')
     # A third table level uses the same editor; child rich JSON survives parent commits.
     page.evaluate('editor.setValue(nestedSample);editor.blur()')
-    rootcell(1,1).click(position={'x':8,'y':8});key('F2');childcell(1,1).click();key('F2')
-    page.locator('.frb-markdown-compact').last.locator('.frb-cell-insert-table').click();assert page.locator('.frb-markdown-compact .frb-grid:not(.frb-grid-preview)').count()==2
+    rootcell(1,1).click(position={'x':8,'y':8});key('F2');childcell(1,1).click(button='right');page.get_by_role('menuitem',name='セル',exact=True).click();page.get_by_role('menuitem',name='表の追加',exact=True).click();childcell(1,1).click();key('F2');assert page.locator('.frb-markdown-compact .frb-grid:not(.frb-grid-preview)').count()==2
     childcell(1,1).click();key('F2');assert page.locator('.frb-markdown-compact').count()==3
     assert page.locator('.frb-markdown-compact').last.locator('.frb-cell-insert-table').count()==0
     replace('第3階層');key('Enter');assert page.locator('.frb-markdown-compact').count()==2

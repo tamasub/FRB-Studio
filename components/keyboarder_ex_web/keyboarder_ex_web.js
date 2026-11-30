@@ -1,12 +1,14 @@
 (function(g){'use strict';
 // Browser navigation adapter: same arrow-key intent as Launch's Qt Keyboarder Ex.
-function bindList(el,{next,back,toggle}={}){el.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;const items=[...el.querySelectorAll('[data-kex-item]:not(:disabled)')],i=items.indexOf(document.activeElement);if(i<0)return;if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const target=items[Math.max(0,Math.min(items.length-1,i+(e.key==='ArrowDown'?1:-1)))];if(el.closest('.frb-kex-popup')){target?.focus({preventScroll:true});if(target){const a=target.getBoundingClientRect(),b=el.getBoundingClientRect();if(a.top<b.top)el.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)el.scrollTop+=a.bottom-b.bottom;}}else target?.focus();}else if(e.key==='ArrowRight'&&next){e.preventDefault();next(items[i]);}else if(e.key==='ArrowLeft'&&back){e.preventDefault();back();}else if(e.key===' '&&toggle){e.preventDefault();toggle(items[i]);}});}
+function bindList(el,{next,back,toggle}={}){el.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;const items=[...el.querySelectorAll('[data-kex-item]:not(:disabled)')],i=items.indexOf(el.ownerDocument.activeElement);if(i<0)return;if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const target=items[Math.max(0,Math.min(items.length-1,i+(e.key==='ArrowDown'?1:-1)))];if(el.closest('.frb-kex-popup,.frb-airgrid-window')){target?.focus({preventScroll:true});if(target){const a=target.getBoundingClientRect(),b=el.getBoundingClientRect();if(a.top<b.top)el.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)el.scrollTop+=a.bottom-b.bottom;}}else target?.focus();}else if(e.key==='ArrowRight'&&next){e.preventDefault();next(items[i]);}else if(e.key==='ArrowLeft'&&back){e.preventDefault();back();}else if(e.key===' '&&toggle){e.preventDefault();toggle(items[i]);}});}
+// Row navigation is distinct from cell drill-down; cells are reachable with Tab.
+function bindGrid(el,{next,back,toggle}={}){el.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229||e.defaultPrevented)return;const target=el.ownerDocument.activeElement,row=target?.closest('.frb-data-row');if(!row||!el.contains(row))return;const rows=[...el.querySelectorAll('.frb-data-row')],i=rows.indexOf(row);if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const dest=rows[Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowDown'?1:-1)))];const cell=target.dataset.field===undefined?null:[...dest.querySelectorAll('[data-field]:not(:disabled)')].find(x=>x.dataset.field===target.dataset.field);(cell||dest).focus();}else if(e.key==='ArrowRight'&&next){e.preventDefault();next(target.dataset.field===undefined?row:target);}else if(e.key==='ArrowLeft'&&back){e.preventDefault();back();}else if(e.key===' '&&toggle){e.preventDefault();toggle(target.dataset.field===undefined?row:target);}});}
 // One floating surface per document. No layout participation and no scroll-to-focus.
 let activePopup;
 function createPopup(anchor,{width=520}={}) {
  const doc=anchor.ownerDocument,win=doc.defaultView;
  const panel=doc.createElement('div');panel.className='frb-kex-popup';panel.hidden=true;
- panel.setAttribute('role','dialog');panel.setAttribute('aria-label',anchor.textContent);
+ panel.setAttribute('role','dialog');panel.setAttribute('aria-label',anchor.getAttribute('aria-label')||anchor.textContent);
  anchor.setAttribute('aria-expanded','false');anchor.setAttribute('aria-haspopup','dialog');
  let opened=false,disposed=false;
  const focus=target=>target?.focus({preventScroll:true});
@@ -34,5 +36,5 @@ function createPopup(anchor,{width=520}={}) {
  const controller={panel,show,close,position,focus,get isOpen(){return opened;},destroy(){close(false);disposed=true;}};
  return controller;
 }
-g.FRBKeyboarderExWeb={bindList,createPopup};
+g.FRBKeyboarderExWeb={bindList,bindGrid,createPopup};
 })(window);

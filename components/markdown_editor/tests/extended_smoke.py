@@ -9,7 +9,7 @@ with sync_playwright() as p:
     page.on('pageerror',lambda e:errors.append(str(e)))
     html=(base/'experiment.html').read_text(encoding='utf-8')
     html=re.sub(r'<link rel="stylesheet" href="([^"]+)">',lambda m:'<style>'+ (base/m[1]).read_text(encoding='utf-8')+'</style>',html)
-    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+ (base/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
+    html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'' if not (base/m[1]).exists() and Path(m[1]).name=='mermaid.min.js' else '<script>'+ (base/m[1]).read_text(encoding='utf-8').replace('</script','<\\/script')+'</script>',html)
     page.set_content(html)
     page.locator('#qiita').click(); assert page.evaluate('editor.getValue()===qiitaSample&&changes===0')
     # Force lines into viewport (CodeMirror normally virtualizes them).
@@ -43,9 +43,9 @@ with sync_playwright() as p:
     page.wait_for_function('editor.getValue().includes("X80 Hz")')
     page.keyboard.press('Control+z');page.wait_for_function('editor.getValue()===qiitaSample')
     cell.click(button='right');page.get_by_role('menuitem',name='Markdown原文').click()
-    assert page.locator('.frb-table-source').count()==5
+    assert page.locator('.frb-grid-source-input').count()==1
     assert page.evaluate('editor.getValue()===qiitaSample')
-    page.evaluate('editor.blur()')
+    page.locator('.frb-grid-source-input').press('Escape')
     assert page.locator('.frb-table td',has_text='80 Hz').count()==1
     print('PASS: table direct cell editing, undo, explicit source access, preview restoration')
     assert page.locator('.frb-html-preview details').count()==2

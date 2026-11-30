@@ -14,16 +14,17 @@ CAPTIONS = {'path':'ファイルパス','name':'ファイル名','name_fold':'�
 def quote_identifier(name):
     return '"' + name.replace('"', '""') + '"'
 
-def read_table(db_path, table):
+def read_table(db_path, table, *, generic=False):
     # Restrict this experiment to the explicitly approved Launch index table.
-    if table != 'files':
+    if not generic and table != 'files':
         raise ValueError('この実験で許可されているテーブルは files のみです。')
     if not db_path.is_file():
         raise FileNotFoundError('登録された file_index.db が見つかりません。')
     with closing(sqlite3.connect(db_path.resolve().as_uri()+'?mode=ro', uri=True, timeout=3)) as db:
         db.execute('PRAGMA query_only=ON')
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
-            raise ValueError('files テーブルが見つかりません。')
+        db.execute('PRAGMA trusted_schema=OFF')
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=? AND substr(name,1,7) != 'sqlite_'", (table,)).fetchone():
+            raise ValueError('テーブルが見つかりません。')
         schema = db.execute('PRAGMA table_info('+quote_identifier(table)+')').fetchall()
         fields = [{'field': r[1], 'caption': CAPTIONS.get(r[1],r[1]), 'type': 'number' if any(k in r[2].upper() for k in ('INT','REAL','FLOAT','DOUBLE','NUMERIC','DECIMAL')) else 'text'} for r in schema]
         if not fields or len(fields)>64:
@@ -43,12 +44,24 @@ def read_table(db_path, table):
             rows.append(row)
         return {'fields':fields,'rows':rows}
 
+def list_tables(db_path):
+    if not db_path.is_file(): raise FileNotFoundError('DBが見つかりません。')
+    with closing(sqlite3.connect(db_path.resolve().as_uri()+'?mode=ro', uri=True, timeout=3)) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('PRAGMA trusted_schema=OFF')
+        rows=db.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND substr(name,1,7) != 'sqlite_' ORDER BY name LIMIT 20001").fetchall()
+        if len(rows)>20000: raise ValueError('テーブル数が上限を超えています。')
+        return [{'id':n,'label':n} for (n,) in rows]
+
 class Host(ThreadingHTTPServer):
     daemon_threads = True
     def __init__(self, db_path, port=0):
         super().__init__(('127.0.0.1',port), Handler)
         self.db_path = Path(db_path).resolve()
         self.token = secrets.token_urlsafe(32)
+        self.json_entries = {}
+        self.json_paths = {}
+        self.json_root = self.db_path.parent.resolve()
     @property
     def url(self):
         return f'http://127.0.0.1:{self.server_port}/components/markdown_editor/experiment.html?session={self.token}'
@@ -59,6 +72,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.end_headers(); self.wfile.write(content)
     def json(self, code, value):
         self.reply(code,json.dumps(value,ensure_ascii=False,allow_nan=False).encode('utf-8'),'application/json; charset=utf-8')
+    def json_issue(self, p, kind):
+        key=(p,kind)
+        if key not in self.server.json_paths:
+            if len(self.server.json_entries)>=100000: raise ValueError('探索項目の上限です。')
+            ident=secrets.token_urlsafe(18)
+            self.server.json_paths[key]={'id':ident,'kind':kind,'label':p.name or str(p)}
+            self.server.json_entries[ident]=key
+        return self.server.json_paths[key]
+    def json_target(self, ident, kind):
+        p,k=self.server.json_entries.get(ident,(None,None))
+        if k!=kind or p.resolve()!=p or not p.is_relative_to(self.server.json_root): raise ValueError('未登録または探索範囲外です。')
+        return p
     def do_GET(self):
         if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
             self.json(403,{'error':'invalid host'}); return
@@ -72,6 +97,26 @@ class Handler(BaseHTTPRequestHandler):
                 if path=='api/sources':
                     self.json(200,[{'id':'launch_index','name':'Launch Index','type':'sqlite','path':str(self.server.db_path)}]); return
                 q=parse_qs(u.query)
+                if path=='api/json/browse':
+                    ident=q.get('id',[None])[0]
+                    if not ident: self.json(200,[self.json_issue(self.server.json_root,'directory')]); return
+                    directory=self.json_target(ident,'directory')
+                    files=[p for p in directory.iterdir() if not p.is_symlink() and (p.is_dir() or p.is_file() and p.suffix.lower()=='.json')]
+                    if len(files)>20000: raise ValueError('20,000件を超えるフォルダーです。')
+                    self.json(200,[self.json_issue(p,'directory' if p.is_dir() else 'json') for p in sorted(files,key=lambda p:(not p.is_dir(),p.name.lower()))]); return
+                if path=='api/json/path':
+                    self.json(200,{'path':str(self.json_target(q.get('id',[None])[0],'json'))}); return
+                if path in ('api/json/read','api/json/resolve'):
+                    if path=='api/json/resolve':
+                        value=q.get('path',[''])[0]
+                        if not value or Path(value).suffix.lower()!='.json': raise ValueError('datasource にJSONパスを指定してください。')
+                        requested=self.server.json_root/Path(value)
+                        p=requested.resolve(strict=True)
+                        if not p.is_relative_to(self.server.json_root) or p!=Path(os.path.abspath(requested)) or p.suffix.lower()!='.json': raise ValueError('探索範囲外です。')
+                    else: p=self.json_target(q.get('id',[None])[0],'json')
+                    with p.open('rb') as f: data=f.read(MAX_BYTES+1)
+                    if len(data)>MAX_BYTES: raise ValueError('JSONが32MBを超えています。')
+                    self.json(200,{'root':json.loads(data.decode('utf-8-sig'))}); return
                 if q.get('source') != ['launch_index']:
                     raise ValueError('未登録のデータソースです。')
                 if path=='api/tables':
