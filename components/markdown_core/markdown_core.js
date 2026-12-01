@@ -36,6 +36,14 @@
   }
   const horizontalRule=s=>/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(s);
 
+  // One source-toggle presentation, independent of the editor host.
+  const sourceIcon='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></svg>';
+  function sourceButton(button,label='原文'){
+    button.type='button';button.classList.add('frb-source-button');button.innerHTML=sourceIcon;button.title=label;button.setAttribute('aria-label',label);return button;
+  }
+  function externalUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&u.hostname&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+  function linkAttributes(value){const url=externalUrl(value);return url?{title:'Ctrl＋クリックで外部ブラウザを開く: '+url,'data-frb-link':url}:{title:value};}
+  function openLink(url){const safe=externalUrl(url);if(safe)global.open(safe,'_blank','noopener,noreferrer');}
   function appendInline(parent,s){
     let last=0;
     const plain=t=>document.createTextNode(t.replace(/\\\|/g,'|'));
@@ -44,7 +52,7 @@
       const tag={strong:'strong',em:'em',strike:'s',code:'code',link:'span'}[t.cls];
       const n=document.createElement(tag);n.className='frb-md-'+t.cls;
       const body=s.slice(t.bodyFrom,t.bodyTo);n.append(t.cls==='code'?document.createTextNode(body):plain(body));
-      if(t.url)n.title=t.url;
+      if(t.url)for(const [k,v] of Object.entries(linkAttributes(t.url)))n.setAttribute(k,v);
       parent.append(n);
       if(t.color){const sw=document.createElement('span');sw.className='frb-md-swatch';sw.style.backgroundColor=t.color;parent.append(sw);}
       last=t.to;
@@ -74,5 +82,5 @@
       if(body)appendInline(line,body);
     });return root;
   }
-  global.FRBMarkdownCore={fenceInfo,escaped,inlineTokens,horizontalRule,render};
+  global.FRBMarkdownCore={fenceInfo,escaped,inlineTokens,horizontalRule,render,sourceButton,linkAttributes,openLink};
 })(window);

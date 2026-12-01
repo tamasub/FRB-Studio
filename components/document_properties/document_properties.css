@@ -13,3 +13,10 @@
 .frb-doc-tags{display:flex;flex-wrap:wrap;gap:3px;white-space:normal;align-items:center}.frb-doc-tag{display:inline-flex;align-items:center;gap:3px;max-width:100%;overflow-wrap:anywhere;background:var(--frb-code);border-radius:10px;padding:0 6px;color:var(--frb-fg);font-size:12px}.frb-doc-tag button{background:transparent;border:0;padding:0 2px;color:inherit;font:inherit;cursor:pointer}.frb-doc-tag-add{color:var(--frb-muted);padding:0 4px}.frb-doc-property-edit .frb-doc-tags{overflow:hidden}.frb-doc-property-input{color-scheme:inherit}
 
 .frb-doc-property-edit .frb-doc-tags{overflow:visible;z-index:4}.frb-doc-tag-input{inset:auto;height:19.5px!important;max-width:100%;padding:0 4px!important;background:var(--frb-bg,#fff);z-index:5}
+
+/* Property tags: compact rounded pills, independent of the editor's code surface. */
+.frb-doc-tags{gap:5px;}
+.frb-doc-tag{--frb-tag-bg:#eee9fa;--frb-tag-hover:#e1d6f5;--frb-tag-fg:#7752b0;background:var(--frb-tag-bg);color:var(--frb-tag-fg);border-radius:999px;padding:0 7px;line-height:1.5;transition:background-color .12s;}
+.frb-markdown-editor[data-theme=dark] .frb-doc-tag{--frb-tag-bg:#403653;--frb-tag-hover:#554469;--frb-tag-fg:#cfb9f6;}
+.frb-doc-tag:hover,.frb-doc-tag:focus-within{background:var(--frb-tag-hover);}
+.frb-doc-tag button:hover{background:transparent;color:inherit;opacity:.7;}

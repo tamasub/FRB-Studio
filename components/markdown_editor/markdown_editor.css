@@ -1,5 +1,5 @@
-.frb-markdown-editor{--frb-bg:#fff;--frb-fg:#28313e;--frb-muted:#8a8792;--frb-accent:#7954b3;--frb-code:#f1f2f6;--frb-selection:#e3d9fa; height:100%;min-height:140px;color:var(--frb-fg);background:var(--frb-bg);}
-.frb-markdown-editor[data-theme=dark]{--frb-bg:#202229;--frb-fg:#e4e6ec;--frb-muted:#a4a6b0;--frb-accent:#b69aec;--frb-code:#2a2d36;--frb-selection:#4b3c66;}
+.frb-markdown-editor{--frb-bg:#fff;--frb-fg:#28313e;--frb-muted:#8a8792;--frb-accent:#7954b3;--frb-code:#f1f2f6;--frb-selection:rgba(45,115,200,.34);--frb-native-selection:#a9cdf7;--frb-native-selection-fg:#142c49; height:100%;min-height:140px;color:var(--frb-fg);background:var(--frb-bg);}
+.frb-markdown-editor[data-theme=dark]{--frb-bg:#202229;--frb-fg:#e4e6ec;--frb-muted:#a4a6b0;--frb-accent:#b69aec;--frb-code:#2a2d36;--frb-selection:rgba(113,173,255,.42);--frb-native-selection:#426b9d;--frb-native-selection-fg:#fff;}
 .frb-markdown-editor .CodeMirror{height:100%;font:16px/1.7 system-ui,"Yu Gothic UI",Meiryo,sans-serif;background:var(--frb-bg);color:var(--frb-fg);}
 .frb-markdown-editor .CodeMirror-lines{padding:14px 16px 22px;}
 .frb-markdown-editor .CodeMirror pre.CodeMirror-line,.frb-markdown-editor .CodeMirror pre.CodeMirror-line-like{padding:0 3px;}
@@ -76,3 +76,57 @@
 /* Match the passive cell preview's line box, rather than inheriting the outer
    document's 1.7 line-height (which caused a 2px false overflow on one line). */
 .frb-grid-edit-overlay .frb-markdown-editor.frb-markdown-compact .CodeMirror{line-height:1.55}
+
+.frb-markdown-editor .frb-code{background:color-mix(in srgb,var(--frb-accent) var(--frb-inline-code-mix,11%),var(--frb-bg));color:var(--frb-fg);border-radius:3px;padding:1px 3px;font-weight:500;}
+.frb-markdown-editor .CodeMirror pre.frb-note-start{border-radius:8px 8px 0 0;}
+.frb-markdown-editor .CodeMirror pre.frb-note-end{border-radius:0 0 8px 8px;}
+.frb-markdown-editor .frb-block-edit.frb-source-button{border:0;background:transparent;padding:3px;color:var(--frb-fg);}
+.frb-markdown-editor .frb-block-edit.frb-source-button:hover{background:color-mix(in srgb,var(--frb-accent) 15%,var(--frb-bg));color:var(--frb-accent);}
+.frb-markdown-editor .CodeMirror,.frb-markdown-editor .CodeMirror pre,.frb-markdown-editor .frb-grid-source-input{user-select:text;-webkit-user-select:text;}
+
+/* Scoped inline editing; keep the surrounding box and layout intact. */
+.frb-inline-target{cursor:text;min-width:0;outline:none;}
+.frb-inline-target:focus-visible{outline:1px solid var(--frb-accent);outline-offset:2px;}
+.frb-details-body,.frb-diagram-inline{display:block;min-height:1.5em;min-width:0;}
+.frb-details-label{display:inline;min-width:1em;}
+.frb-inline-value-input{box-sizing:border-box;width:100%;font:inherit;line-height:inherit;color:inherit;background:transparent;border:0;border-radius:0;outline:0;box-shadow:0 1px var(--frb-accent);padding:0!important;min-width:0!important;min-height:0!important;user-select:text;-webkit-user-select:text;}
+textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!important;white-space:pre-wrap;overflow:auto;}
+.frb-details-label>.frb-inline-value-input{width:calc(100% - 1em);}
+.frb-inline-value-input[aria-invalid=true]{outline:1px solid #c65b5b;}
+.frb-diagram-inline>.frb-inline-value-input{font-family:Consolas,monospace;background:var(--frb-code);padding:4px!important;}
+.frb-html-preview dt.frb-inline-target,.frb-html-preview dd.frb-inline-target{min-height:1.5em;}
+
+/* The visible selection must be above fenced/note/source line backgrounds. */
+.frb-markdown-editor .frb-cm-selection-layer{z-index:4!important;pointer-events:none;}
+.frb-markdown-editor ::selection{background:var(--frb-native-selection);color:var(--frb-native-selection-fg);}
+.frb-markdown-editor .CodeMirror-line::selection,.frb-markdown-editor .CodeMirror-line > span::selection,.frb-markdown-editor .CodeMirror-line > span > span::selection{background:var(--frb-native-selection);color:var(--frb-native-selection-fg);}
+/* The locked preview frame keeps its measured width/height until commit or cancel. */
+.frb-markdown-editor .frb-inline-value-input.frb-inline-fixed-input{display:block;width:100%;height:100%;min-height:0!important;max-height:100%;resize:none;vertical-align:top;margin:0;overflow:auto;}
+.frb-markdown-editor .frb-inline-fixed-input.frb-inline-code-input{font-family:Consolas,monospace;}
+.frb-markdown-editor .frb-details-label.frb-inline-value-active{vertical-align:top;}
+.frb-diagram-draft-status{display:block;font-size:.85em;color:var(--frb-muted);}
+
+.frb-markdown-editor .frb-details-body{display:flow-root;}
+.frb-diagram-inline{position:relative;}
+.frb-diagram-draft-status[hidden]{display:none;}
+.frb-diagram-inline .frb-diagram-label-editable{cursor:text;}
+.frb-diagram-inline>.frb-diagram-label-input{position:absolute;z-index:2;text-align:center;background:var(--frb-bg);color:var(--frb-fg);font-family:inherit;padding:0!important;border:1px solid var(--frb-accent);box-shadow:none;}
+
+/* Press conference finish: preview geometry belongs to the original content. */
+.frb-markdown-editor .frb-inline-overlay-active{position:relative;}
+.frb-markdown-editor .frb-inline-overlay-active>.frb-inline-overlay-preview{visibility:hidden;display:block;white-space:inherit;}
+.frb-markdown-editor .frb-inline-overlay-active>.frb-inline-overlay-input{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;margin:0;min-height:0!important;max-height:100%;resize:none;display:block;line-height:inherit;font:inherit;overflow:auto;white-space:pre-wrap;}
+.frb-markdown-editor .frb-details-label{display:inline-block;vertical-align:baseline;}
+.frb-markdown-editor .frb-detail-text{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em;}
+.frb-markdown-editor .frb-html-preview pre.frb-detail-code{position:relative;display:block;white-space:pre;overflow:auto;line-height:1.6;margin:0;}
+.frb-markdown-editor pre.frb-detail-code>.frb-inline-overlay-input{font:inherit;line-height:inherit;white-space:pre;padding:4px 7px!important;}
+.frb-markdown-editor .frb-html-preview{position:relative;}
+.frb-markdown-editor .frb-html-preview>.frb-block-edit{position:absolute;float:none;top:4px;right:4px;z-index:2;}
+.frb-markdown-editor .frb-source-object{border-radius:6px;}
+.frb-markdown-editor .frb-source-object:hover{outline:1px solid var(--frb-object-hover-border,#c5c7cc);outline-offset:0;}
+.frb-markdown-editor .frb-source-object:has(>.frb-source-button:focus-visible){outline:1px solid var(--frb-object-hover-border,#c5c7cc);outline-offset:0;}
+.frb-markdown-editor[data-theme=dark]{--frb-object-hover-border:#777b83;}
+.frb-markdown-editor .frb-source-object>.frb-source-button{opacity:0;pointer-events:none;transition:opacity .1s;}
+.frb-markdown-editor .frb-source-object:hover>.frb-source-button,.frb-markdown-editor .frb-source-object>.frb-source-button:focus-visible{opacity:1;pointer-events:auto;}
+.frb-markdown-editor .frb-diagram-node-active .label,.frb-markdown-editor .frb-diagram-node-active text{visibility:hidden;}
+.frb-markdown-editor .frb-diagram-inline>.frb-diagram-label-input{border:0;border-radius:0;background:transparent;box-shadow:0 1px var(--frb-accent);line-height:normal;}

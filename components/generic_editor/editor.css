@@ -70,3 +70,6 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 
 .forge-document-title>input,.forge-document-title>input:focus{border:0;outline:none;box-shadow:none;background:transparent;padding-top:2px;padding-bottom:3px;min-height:38px}
 .forge-document-body .frb-markdown-editor{--frb-bg:var(--panel);--frb-fg:var(--text);--frb-muted:var(--muted);--frb-code:var(--control);--frb-accent:var(--accent)}
+
+.ge-markdown-bar .frb-source-button{border:0!important;}
+.ge-markdown-bar .frb-source-button:hover{background:var(--hover);color:var(--accent);}

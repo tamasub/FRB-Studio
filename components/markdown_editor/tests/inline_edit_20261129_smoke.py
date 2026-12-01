@@ -46,12 +46,12 @@ with sync_playwright() as p:
     page.evaluate('editor.cm.undo()');assert val()==rich
     print('PASS: bounded JSON source, independent scroll, invalid draft rejected, cancellation, commit, undo')
     layout='# test\n\n<column>\n<box>\n## 見出し\n\n文章\n</box>\n<row>\n<box>\n左側\n</box>\n<box>\n右側\n</box>\n</row>\n</column>\n\n後続の文章'
-    load(layout);left=page.locator('.frb-layout-row .frb-layout-text').first;left.dblclick();ed=left.locator('.frb-markdown-compact');ed.wait_for();assert page.locator('.frb-layout-row').count()==1
+    load(layout);left=page.locator('.frb-layout-row .frb-layout-text').first;left.click();ed=left.locator('.frb-markdown-compact');ed.wait_for();assert page.locator('.frb-layout-row').count()==1
     page.keyboard.press('Control+a');page.keyboard.insert_text('**変更した左側**');assert val()==layout
     page.keyboard.press('Control+Enter');assert val()==layout.replace('左側','**変更した左側**');assert page.locator('.frb-layout-row .frb-layout-text').last.inner_text()=='右側'
     page.evaluate('editor.cm.undo()');assert val()==layout
-    left.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('取消');page.keyboard.press('Escape');assert val()==layout
-    left.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('保存時確定');page.evaluate('editor.commitPendingEdits()');assert val()==layout.replace('左側','保存時確定')
-    load(layout);left.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('外部クリック確定');page.locator('#raw').click();page.wait_for_function('editor.getValue().includes("外部クリック確定")')
-    load(layout);page.locator('#readonly').check();left.dblclick();assert page.locator('.frb-layout-text .frb-markdown-compact').count()==0
+    left.click();page.keyboard.press('Control+a');page.keyboard.insert_text('取消');page.keyboard.press('Escape');assert val()==layout
+    left.click();page.keyboard.press('Control+a');page.keyboard.insert_text('保存時確定');page.evaluate('editor.commitPendingEdits()');assert val()==layout.replace('左側','保存時確定')
+    load(layout);left.click();page.keyboard.press('Control+a');page.keyboard.insert_text('外部クリック確定');page.locator('#raw').click();page.wait_for_function('editor.getValue().includes("外部クリック確定")')
+    load(layout);page.locator('#readonly').check();left.click();assert page.locator('.frb-layout-text .frb-markdown-compact').count()==0
     assert not errors,errors;print('PASS: nested layout in-place Markdown editing, isolated range, undo, cancel, save, blur, read-only');browser.close()

@@ -51,12 +51,12 @@ with sync_playwright() as p:
     assert page.locator('.frb-html-preview details').count()==2
     assert page.locator('.frb-html-preview details').first.evaluate('(e)=>e.open')==False
     assert page.locator('.frb-html-preview details').last.evaluate('(e)=>e.open')==True
-    page.locator('.frb-html-preview summary').first.click()
+    page.locator('.frb-html-preview summary').first.click(position={'x':5,'y':8})
     assert page.locator('.frb-html-preview details').first.evaluate('(e)=>e.open')==True
     assert page.evaluate('editor.getValue()===qiitaSample')
     assert page.locator('.frb-html-preview dl').count()==2
     assert page.locator('.frb-html-preview dl strong').inner_text()=='赤い'
-    page.locator('.frb-html-preview .frb-block-edit').first.click()
+    page.locator('.frb-html-preview').first.hover();page.locator('.frb-html-preview .frb-block-edit').first.click()
     assert page.evaluate('editor.cm.getLine(editor.cm.getCursor().line).startsWith("<details>")')
     assert page.evaluate('editor.getValue()===qiitaSample')
     page.evaluate('editor.blur()')

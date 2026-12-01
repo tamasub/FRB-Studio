@@ -10,3 +10,13 @@ Markdown Editor v0.9にBox / Row / Column / Diagramを追加。既存のv0.8環�
 - 「AI共有用をコピー」は現在の原文をそのままコピー。新部品のCSSや描画座標は含めない。既存frb-tableの書式データは保持する。意味と装飾を切り分ける専用AI出力の仕様は別途検討。
 - 標準Markdown出力はBox/Row/Columnのタグを外し、DiagramをMermaidコードフェンスへ変換する（表セル内は従来の平坦化）。元の原文は変更しない。
 - `markdown_editor/tests/layout_smoke.py` は6検証グループ。既存8ブラウザーテストも実施。Windows実機、IME、Studio/ViewDef連携は未検証。
+
+## Fieldset / Legend（2026-12-01）
+
+`<fieldset>`、直後の独立行の `<legend>タイトル</legend>`、本文、独立行の `</fieldset>` を認識する。属性なし、タイトルは単一行のプレーンテキスト。枠・タイトルを保ったまま、タイトルまたは本文をクリック（Enterでも可）して局所編集する。本文は既存の compact Markdown Editor。既存の入れ子上限・原文保存・Undo・取消・確定・読み取り専用契約を再利用する。`</>` ボタンから全ブロックの原文にアクセスできる。標準Markdown出力では fieldset / legend を保持し、独自レイアウトタグのみ従来の方式で変換する。任意HTMLの解釈や実行は行わない。
+
+## シングルクリック統一（2026-12-01 追加）
+
+- Box / Row / Column / Fieldset の本文と Legend をシングルクリックまたは Enter で局所編集する。隣の編集対象をクリックすると、現セッションを確定し、同一の対象を安全に再特定できる場合はそのまま次へ移る。
+- Diagram / Mermaid は図形の直接編集ではなく、図をクリックすると図の直下で定義文を編集する。確定時に既存レンダラーで再描画する。
+- テーブルのセル選択・編集規約と原文ボタンは維持。正本は従来の Markdown。
