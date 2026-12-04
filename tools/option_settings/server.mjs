@@ -12,6 +12,7 @@ import { createJSONBrowser } from './json_browse.mjs';
 import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
+import {imageConfig,storeImage,loadImage} from './image_storage.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const editorRoot = path.resolve(here, '../../components/generic_editor');
 // Keep the existing browser URLs; only the physical asset ownership changes.
@@ -51,7 +52,7 @@ const server=http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'");
   try {
     const u=new URL(req.url,'http://localhost');
     // Host checks protect against DNS rebinding; a per-session token protects
@@ -103,20 +104,23 @@ const server=http.createServer(async (req,res)=>{
       }));
       return json(res,200,files.filter(Boolean).sort((a,b)=>b.mtime-a.mtime||a.name.localeCompare(b.name)).slice(0,2000));
     }
+    if(req.method==='GET' && u.pathname==='/api/images/config' && documentArgs)return json(res,200,await imageConfig(coreArgs));
+    if(req.method==='GET' && u.pathname==='/api/images/read' && documentArgs)return json(res,200,await loadImage(await imageConfig(coreArgs),Object.fromEntries(u.searchParams)));
     if (req.method==='GET' && u.pathname==='/api/options') return json(res,200,documentArgs?[{id:'document',caption:path.basename(opts.document)}]:await optionsCatalog(coreArgs));
     if (req.method==='GET' && u.pathname==='/api/compose') {
       if(documentArgs)return json(res,200,await composeDocument(documentArgs));
       const {id,caption,viewDef,edited,revision}=await composeOptions({...coreArgs,id:u.searchParams.get('id')});
       return json(res,200,{id,caption,viewDef,edited,revision});
     }
-    if (req.method==='POST' && (u.pathname==='/api/save'||u.pathname==='/api/action')) {
+    if (req.method==='POST' && (u.pathname==='/api/save'||u.pathname==='/api/action'||u.pathname==='/api/images/store')) {
       if (!String(req.headers['content-type']||'').startsWith('application/json')) return json(res,415,{error:'CONTENT_TYPE'});
       const chunks=[];let total=0;
       for await (const chunk of req) {
         chunks.push(chunk);total+=chunk.length;
-        if (total>(documentArgs?8*1024*1024:256*1024)) return json(res,413,{error:'TOO_LARGE'});
+        if (total>(documentArgs?(u.pathname==='/api/images/store'?29:8)*1024*1024:256*1024)) return json(res,413,{error:'TOO_LARGE'});
       }
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if(u.pathname==='/api/images/store'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await storeImage(await imageConfig(coreArgs),body));}
       if(u.pathname==='/api/action'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await prepareDocumentAction(documentArgs,body));}
       if(documentArgs)return json(res,200,await saveDocument(documentArgs,body));
       const {id,caption,viewDef,edited,revision}=await saveOptions({...coreArgs,id:u.searchParams.get('id')},body);

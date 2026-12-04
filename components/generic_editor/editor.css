@@ -73,3 +73,37 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 
 .ge-markdown-bar .frb-source-button{border:0!important;}
 .ge-markdown-bar .frb-source-button:hover{background:var(--hover);color:var(--accent);}
+
+/* Document title and mode buttons share the same vertical space. */
+.forge-title-with-toolbar{position:relative;}
+.forge-title-with-toolbar>input{padding-right:76px;}
+.forge-title-with-toolbar>.ge-markdown-bar{position:absolute;right:7px;top:50%;transform:translateY(-50%);padding:0;background:transparent;}
+.forge-title-with-toolbar+.forge-document-body .ge-markdown-content>.frb-markdown-editor>.CodeMirror .CodeMirror-lines{padding-top:4px;}
+
+/* Document mode: bound the shell to the viewport, never scroll the footer away.
+   Only the field area can scroll for arbitrary ViewDefs. For the standard title /
+   Markdown body layout, the editor itself owns scrolling and fills available space. */
+:root[data-editor-mode="document"],:root[data-editor-mode="document"] body{height:100%;overflow:hidden;scrollbar-width:none;}
+:root[data-editor-mode="document"] .container{height:100%;display:flex;flex-direction:column;min-height:0;}
+:root[data-editor-mode="document"] header,:root[data-editor-mode="document"] nav{flex:none;}
+:root[data-editor-mode="document"] main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+:root[data-editor-mode="document"] main>.heading,:root[data-editor-mode="document"] main>.explain,:root[data-editor-mode="document"] footer{flex:none;}
+:root[data-editor-mode="document"] #fields{flex:1;min-height:0;overflow:auto;}
+:root[data-editor-mode="document"][data-document-layout="single-body"] #fields{display:flex;flex-direction:column;overflow:hidden;}
+:root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-title{flex:none;}
+:root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-body{flex:1;min-height:0;margin-bottom:0;}
+:root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-body>.ge-markdown-host{flex:1 1 0;min-height:0;height:auto;max-height:100%;}
+:root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-body .ge-markdown-content>.frb-markdown-editor{min-height:0;}
+@media(max-height:360px){
+ :root[data-editor-mode="document"] .container{padding:4px 8px;}
+ :root[data-editor-mode="document"] header,:root[data-editor-mode="document"] nav{margin-bottom:3px;}
+ :root[data-editor-mode="document"] main{padding:5px 8px;}
+ :root[data-editor-mode="document"] .explain{margin:3px 0;}
+ :root[data-editor-mode="document"] footer{margin-top:4px;padding-top:4px;}
+}
+
+/* A native workspace owns the tab strip; standalone Web retains its own navigation. */
+:root[data-editor-mode="document"][data-workspace-tabs="true"] #option-buttons{display:none;}
+
+/* Forger document fields are automatically sized; ordinary option fields retain their existing controls. */
+:root[data-editor-mode="document"] .ge-markdown-auto-height{resize:none;}

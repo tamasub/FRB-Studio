@@ -18,12 +18,23 @@ with sync_playwright() as p:
  def load(text):page.evaluate('(s)=>{editor.setValue(s);editor.blur()}',text)
  original='---\ntitle: Test\ntags: ["AI", "FRB"]\ncreated_at: 2026-11-30\nupdated_at: "2026-11-29"\ntype: idea\npublished: false\nunknown: keep # comment\n---\n\n本文\n';load(original)
  assert row('tags').locator('.frb-doc-tag').count()==2
+ # Type icon and calendar affordance are visible without entering edit mode.
+ for name in ['title','tags','created_at','updated_at','type','published','unknown']:
+  assert row(name).locator('.frb-doc-property-key svg').count()==1
+ date=row('created_at');cal=date.get_by_role('button',name='created_at のカレンダー');value=date.locator('.frb-doc-date-text');assert cal.bounding_box()['x']+cal.bounding_box()['width']<=value.bounding_box()['x']
+ # Verify a trusted click invokes the native picker API; the OS popup itself is Qt-specific.
+ page.evaluate("()=>{window.pickerCalls=0;HTMLInputElement.prototype.showPicker=function(){window.pickerCalls++;}}")
+ cal.click();date_input=date.locator('input[type=date]');assert date_input.count()==1 and page.evaluate('pickerCalls')==1;assert date_input.bounding_box()['width']<=150
+ assert date_input.evaluate("e=>parseFloat(getComputedStyle(e).paddingLeft)")>=20;date_input.press('Escape');assert val()==original
+ check=row('published').get_by_role('checkbox',name='published');assert not check.is_checked();check.check();assert val()==original.replace('published: false','published: true');page.evaluate('editor.cm.undo()');assert val()==original and not check.is_checked()
+ page.locator('#readonly').check();assert check.is_disabled() and cal.is_disabled();page.locator('#readonly').uncheck();assert val()==original
+ print('PASS: property type icons, left calendar button, native picker invocation, checkbox undo and read-only',flush=True)
  before_tags=row('tags').locator('.frb-doc-tag').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})');before_row=row('tags').bounding_box();inp=edit('tags');assert row('tags').locator('.frb-doc-tag').count()==2;assert before_tags==row('tags').locator('.frb-doc-tag').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})');assert before_row==row('tags').bounding_box();box=inp.bounding_box();assert all(box['x']>=x+w-0.5 or box['y']>=y+h-0.5 for x,y,w,h in before_tags), (box,before_tags);inp.fill('JSON');page.keyboard.press('Enter');assert '"JSON"' in val();edit('tags').fill('JSON');page.keyboard.press('Enter');assert row('tags').locator('.frb-doc-tag').count()==3
  row('tags').get_by_role('button',name='JSON を削除').click();assert '"JSON"' not in val()
  edit('created_at').fill('2026-12-01');page.keyboard.press('Enter');assert 'created_at: 2026-12-01' in val()
  edit('updated_at').press('Enter');assert 'updated_at: "2026-11-29"' in val()
  edit('type').select_option('tech');page.keyboard.press('Enter');assert 'type: "tech"' in val()
- edit('published').select_option('true');page.keyboard.press('Enter');assert 'published: true' in val();assert 'unknown: keep # comment' in val()
+ row('published').get_by_role('checkbox',name='published').check();assert 'published: true' in val();assert 'unknown: keep # comment' in val()
  saved=val();head=page.get_by_role('button',name='プロパティの折り畳み');head.click();assert head.get_attribute('aria-expanded')=='false';assert not row('tags').is_visible();assert val()==saved
  page.evaluate('editor.focus()');assert head.get_attribute('aria-expanded')=='false';head.click();assert row('tags').is_visible();assert val()==saved
  load('---\ntitle: Test\ntags:\n  - AI\n  - FRB\nunknown: keep\n---\n本文');assert row('tags').locator('.frb-doc-tag').count()==2;edit('tags').fill('JSON');page.keyboard.press('Enter');assert 'tags: ["AI","FRB","JSON"]' in val() and 'unknown: keep' in val();

@@ -50,10 +50,9 @@ with sync_playwright() as p:
  groups=svg.locator('g.node');assert groups.count()==3
  groups.filter(has_text='文書').click();inp=diagram.get_by_role('textbox',name='ノード名');inp.wait_for();inp.fill('入力文書');assert val()==raw;inp.press('Enter');assert val()==raw.replace('A[文書]','A[入力文書]');svg.locator('g.node').filter(has_text='入力文書').wait_for(timeout=30000);page.evaluate('editor.cm.undo()');assert val()==raw;svg.locator('g.node').filter(has_text='文書').wait_for(timeout=30000)
  svg.locator('g.node').filter(has_text='文書').click();inp.fill('取消');inp.press('Escape');assert val()==raw;svg.locator('g.node').filter(has_text='文書').wait_for();svg.locator('g.node').filter(has_text='文書').click();inp.fill('A[不正]');inp.press('Enter');assert inp.get_attribute('aria-invalid')=='true' and val()==raw;inp.press('Escape')
- # The background enters definition editing, not the node label overlay.
- diagram.click(position={'x':2,'y':2});inp=diagram.get_by_role('textbox',name='図の内容');inp.wait_for();inp.fill('flowchart LR\n  A[編集中] --> B[構造化]\n  B --> C[業務システム]');svg.locator('g.node').filter(has_text='編集中').wait_for(timeout=30000);assert val()==raw
- inp.fill('INVALID $$$');page.locator('.frb-diagram-draft-status').wait_for(timeout=30000);assert svg.locator('g.node').filter(has_text='編集中').count()==1;assert val()==raw
- inp.fill('flowchart LR\n  A[最終] --> B[構造化]\n  B --> C[業務システム]');svg.locator('g.node').filter(has_text='最終').wait_for(timeout=30000);inp.press('Escape');svg.locator('g.node').filter(has_text='文書').wait_for(timeout=30000);assert val()==raw
- diagram.click(position={'x':2,'y':2});inp.fill('flowchart LR\n  A[保存] --> B[構造化]\n  B --> C[業務システム]');page.evaluate('editor.commitPendingEdits()');assert val()==raw.replace('文書','保存');svg.locator('g.node').filter(has_text='保存').wait_for(timeout=30000)
- print('PASS: visual node label edit, exact source, cancel, invalid label; live draft, error retention, cancel, save ('+('actual Mermaid' if real or external else 'SVG adapter double, no installed Mermaid bundle')+')',flush=True)
+ # Unmatched nodes, edges, and background cannot trigger a definition edit.
+ diagram.click(position={'x':2,'y':2});assert diagram.get_by_role('textbox',name='図の内容').count()==0;assert val()==raw
+ frame=page.locator('.frb-layout-widget');frame.hover();frame.locator(':scope > .frb-source-button').click();assert frame.count()==0
+ page.evaluate('()=>{let c=editor.cm;let v=c.getValue();let i=v.indexOf("文書");c.replaceRange("保存",c.posFromIndex(i),c.posFromIndex(i+2),"+input");editor.blur()}');assert val()==raw.replace('文書','保存');svg.locator('g.node').filter(has_text='保存').wait_for(timeout=30000)
+ print('PASS: visual node label edit, exact source, cancel, invalid label; background inert and explicit source ('+('actual Mermaid' if real or external else 'SVG adapter double, no installed Mermaid bundle')+')',flush=True)
  assert not errors,errors;browser.close()

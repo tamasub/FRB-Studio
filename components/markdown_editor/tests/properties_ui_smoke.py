@@ -22,5 +22,11 @@ with sync_playwright() as p:
  inp=edit('datasource');inp.fill('sample.json');page.evaluate('editor.commitPendingEdits()');assert 'datasource: "sample.json"' in val()
  row('datasource').hover();page.get_by_role('button',name='datasource を削除').click();assert val()==original,val()
  assert not page.get_by_role('combobox',name='プロパティ型').count();assert not page.get_by_role('button',name='プロパティ確定').count();assert not page.get_by_role('button',name='プロパティ原文').count()
+ # Click immediately below the add-property row, type, and preserve YAML.
+ load();header=page.locator('.frb-doc-properties');rect=header.bounding_box();page.mouse.click(rect['x']+12,rect['y']+rect['height']+3);page.keyboard.insert_text('追記');assert val().startswith(original.split('\n\n本文')[0]+'\n'),val();assert '追記' in val() and header.count()==1,val()
+ load();page.evaluate('()=>{editor.cm.focus();editor.cm.setCursor(0,0)}');page.keyboard.insert_text('先頭本文');assert val()==original.replace('\n\n本文','\n先頭本文\n本文'),val();page.evaluate('editor.cm.undo()');assert val()==original,val()
+ page.evaluate('()=>{editor.cm.setCursor(9,0)}');page.keyboard.press('Backspace');assert val()==original,val()
+ page.evaluate('()=>{editor.setMode("source");editor.cm.setCursor(0,0);editor.cm.replaceSelection("X","end","+input")}');assert val()=='X'+original
+ page.evaluate('editor.setMode("live-preview")');load();
  page.locator('#readonly').check();assert not page.get_by_role('button',name='プロパティを追加').count();assert not errors,errors
  print('PASS: defined properties only, stable edit/add geometry, blur commit, cancel, undo, untouched YAML, read-only');b.close()

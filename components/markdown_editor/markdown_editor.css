@@ -130,3 +130,16 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-source-object:hover>.frb-source-button,.frb-markdown-editor .frb-source-object>.frb-source-button:focus-visible{opacity:1;pointer-events:auto;}
 .frb-markdown-editor .frb-diagram-node-active .label,.frb-markdown-editor .frb-diagram-node-active text{visibility:hidden;}
 .frb-markdown-editor .frb-diagram-inline>.frb-diagram-label-input{border:0;border-radius:0;background:transparent;box-shadow:0 1px var(--frb-accent);line-height:normal;}
+
+/* Keep the editable blank line at ordinary text height, even before focus. */
+/* Floating table source control: no new row or change to the grid geometry. */
+.frb-markdown-editor .frb-table-interactive{position:relative;}
+.frb-markdown-editor .frb-table-interactive>.frb-table-source-toggle{position:absolute;z-index:6;top:0;right:0;padding:1px 3px;line-height:1;border:0;border-radius:3px;background:var(--frb-bg);color:var(--frb-fg);cursor:pointer;}
+.frb-markdown-editor .frb-table-interactive.frb-table-current>.frb-table-source-toggle,.frb-markdown-editor .frb-table-interactive:focus-within>.frb-table-source-toggle{opacity:1;pointer-events:auto;}
+.frb-markdown-editor .frb-table-interactive:has(.frb-grid-source-panel)>.frb-table-source-toggle{display:none;}
+
+/* Forger template widgets: preserve source and ordinary text typography. */
+.frb-variable-value { white-space:pre-wrap; }
+.frb-variable-warning { text-decoration:underline dotted #bc7940; }
+.frb-managed-image { display:inline-block; max-width:100%; vertical-align:middle; }
+.frb-managed-image img { display:block; max-width:100%; max-height:65vh; height:auto; object-fit:contain; }

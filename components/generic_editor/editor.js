@@ -4,6 +4,11 @@ import { prepareMarkdownFields,mountMarkdownField } from './markdown_field.mjs';
 const root = document;
 const qs = new URLSearchParams(location.search);
 const token = qs.get('token');
+// Per-document presentation preferences supplied by the native host, never DataJSON.
+const editorHeights=new Map();
+try{for(const [key,height] of Object.entries(JSON.parse(qs.get('editor_heights')||'{}')))if(Number.isInteger(height)&&height>=80&&height<=20000)editorHeights.set(key,height);}catch{}
+// Presentation-only: the native workspace supplies its own document tabs.
+if(qs.get('workspace_tabs')==='1')root.documentElement.dataset.workspaceTabs='true';
 root.documentElement.dataset.theme = qs.get('theme') === 'dark' ? 'dark' : 'light';
 root.documentElement.classList.toggle('dark',root.documentElement.dataset.theme==='dark');
 const el = id => root.getElementById(id);
@@ -16,7 +21,9 @@ const forgerProperties=Object.freeze([
  {key:"created_at",type:"date",editor:"date"},
  {key:"updated_at",type:"date",editor:"date"},
  {key:"type",type:"text",editor:"select",choices:["tech","idea"],defaultValue:"tech"},
- {key:"published",type:"boolean",editor:"select"}
+ {key:"image_root",type:"text",editor:"text"},
+ {key:"image_storage_id",type:"text",editor:"text"},
+ {key:"published",type:"boolean",editor:"checkbox"}
 ]);
 // Browser navigation menus are not document commands. Keep native input menus.
 root.addEventListener('contextmenu',event=>{if(root.documentElement.dataset.editorMode==='document'&&!event.target.closest('input,textarea,select'))event.preventDefault();});
@@ -39,19 +46,25 @@ async function api(url,options={}) {
 class GenericEditor {
   constructor(){this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;}
   status(text,bad=false) { el('status').textContent=text; el('status').classList.toggle('error',bad); }
+  imagePending(){return [...this.inputs.values()].some(a=>a.component?._imagePending);}
   async open(id) {
-    if(this.loading||this.saving||this.running)return;
-    if(this.dirty && !confirm('未保存の編集内容を破棄して設定を切り替えますか？'))return;
+    if(this.loading||this.saving||this.running||this.imagePending())return;
+    if(this.dirty && !confirm(this.documentMode?'未保存の編集内容を破棄して文書を再読み込みしますか？':'未保存の編集内容を破棄して設定を切り替えますか？'))return;
     this.loading=true;
     try{
       this.status('読み込み中…');
       const doc=await api(`/api/compose?id=${encodeURIComponent(id)}`);
       this.documentMode=doc.mode==='document';
+      this.imageConfig=this.documentMode?await api("/api/images/config"):null;
+      if(this.documentMode)editorHeights.clear(); // automatic layout supersedes legacy manual preferences
       root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
       if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';root.querySelector('.explain').textContent='ViewDefで公開された項目を元のJSONへ保存します。';el('file-notice').textContent='元のJSONファイルに保存';el('option-buttons').hidden=true;el('save').textContent='保存';}
       const fields=fieldsFromViewDef(doc.viewDef);
+      // Standard Forger title/body document: the body is the only scrolling surface.
+      // Other ViewDefs may contain additional fields; their field area can scroll.
+      root.documentElement.dataset.documentLayout=this.documentMode&&fields.length===2&&fields[0].field==='title'&&fields[0].type==='text'&&fields[1].field==='body'&&isMarkdownField(fields[1])?'single-body':'fields';
       if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={})=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params)));
-      for(const adapter of this.inputs.values())adapter.destroy?.();
+      for(const adapter of this.inputs.values()){adapter.captureHeight?.();adapter.destroy?.();}
       this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
       this.inputs.clear();this.helpFields=[];el('fields').replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
       for(const field of fields)this.buildField(field,atPath(doc.edited,field.field));
@@ -111,7 +124,7 @@ class GenericEditor {
     const isTitle=this.documentMode&&field.field==='title'&&field.type==='text',isBody=this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isTitle||isBody){wrap.classList.add(isTitle?'forge-document-title':'forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?forgerProperties:field.propertyDefinitions});
+      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?forgerProperties:field.propertyDefinitions,autoHeight:this.documentMode,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     let input;
@@ -150,7 +163,7 @@ class GenericEditor {
     for(const a of documentActions(def)){const b=root.createElement('button');b.type='button';b.className='forge-action';b.textContent=a.caption;b.disabled=!a.enabled;b.dataset.enabled=String(a.enabled);if(!a.enabled)b.title='準備中';b.onclick=()=>this.runAction(a.id);footer.append(b);}
   }
   async runAction(id){
-    if(this.running||this.loading||this.saving)return;
+    if(this.running||this.loading||this.saving||this.imagePending())return;
     this.running=true;this.actionStage='button.clicked';this.actionSequence++;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=true);
     try{const edited=this.gather();this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision})});
       this.actionRequest=request;this.actionStage='api.accepted';this.status('実行確認待ち…');
@@ -191,7 +204,7 @@ class GenericEditor {
     return edited;
   }
   async save() {
-    if(!this.id||this.loading||this.saving||!this.canSave)return;
+    if(!this.id||this.loading||this.saving||!this.canSave||this.imagePending())return;
     this.saving=true;el('save').disabled=true;
     try {
       const edited=this.gather();const version=this.changeVersion;
@@ -210,7 +223,9 @@ const editor=new GenericEditor();
 // QVariant conversion must not silently consume the request.
 window.frbTakeAction=()=>JSON.stringify({stage:editor.actionStage,sequence:editor.actionSequence,request:editor.actionRequest});
 window.frbFinishAction=result=>editor.finishAction(result);
-window.frbEditorCloseState=()=>{try{if(editor.id&&!editor.loading&&!editor.saving){const current=editor.gather();if(JSON.stringify(current)!==JSON.stringify(editor.original))editor.dirty=true;}}catch{editor.dirty=true;}return {dirty:editor.dirty,saving:editor.saving||editor.running};};
+// Read-only tab indicator; never gather/commit a pending editor just to update chrome.
+window.frbEditorTabState=()=>JSON.stringify({dirty:editor.dirty});
+window.frbEditorCloseState=()=>{if(!editor.id&&!editor.loading)return null;try{if(editor.id&&!editor.loading&&!editor.saving){const current=editor.gather();if(JSON.stringify(current)!==JSON.stringify(editor.original))editor.dirty=true;}}catch{editor.dirty=true;}for(const adapter of editor.inputs.values())adapter.captureHeight?.();return {dirty:editor.dirty,saving:editor.saving||editor.running||editor.loading||editor.imagePending(),editorHeights:Object.fromEntries(editorHeights)};};
 // Single save entry point for toolbar, browser and Qt host.
 window.frbEditorSave=()=>{void editor.save();};
 root.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();if(!event.repeat)window.frbEditorSave();}},true);

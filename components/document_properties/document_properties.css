@@ -1,5 +1,5 @@
 /* Stable three-column geometry; controls overlay, never push the document. */
-.frb-doc-properties{display:block;border:1px solid #ccd2df;border-radius:8px;padding:8px 12px;margin:4px 0 14px;white-space:normal;font:13px/1.5 system-ui,sans-serif}
+.frb-doc-properties{display:block;border:1px solid #ccd2df;border-radius:8px;padding:8px 12px;margin:4px 0 2px;white-space:normal;font:13px/1.5 system-ui,sans-serif}
 .frb-doc-properties-head{display:block;font-weight:600;margin-bottom:5px}
 .frb-doc-property{display:grid;grid-template-columns:minmax(65px,110px) minmax(0,1fr) 44px;gap:6px;align-items:center;border-top:1px solid #8883;padding:3px 0;min-height:24px}
 .frb-doc-property-key{opacity:.65;overflow-wrap:anywhere}.frb-doc-property-value{min-width:0;position:relative;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.5;min-height:19.5px}
@@ -7,7 +7,7 @@
 .frb-doc-property-row-actions{display:flex;justify-content:flex-end;gap:2px;opacity:0}.frb-doc-property:hover .frb-doc-property-row-actions,.frb-doc-property:focus-within .frb-doc-property-row-actions{opacity:1}
 .frb-doc-property-row-actions button,.frb-doc-property-add button{border:0;background:transparent;color:inherit;padding:0 3px;cursor:pointer;font:inherit;min-height:0}.frb-doc-property-add{display:block}.frb-doc-property-add button{opacity:.7}
 
-.frb-doc-properties{border:0;padding:4px 0;color:var(--frb-fg)}
+.frb-doc-properties{border:0;padding:2px 0 0;color:var(--frb-fg)}
 .frb-doc-properties-head{display:block;width:100%;text-align:left;color:var(--frb-muted);background:transparent;border:0;padding:0;font:600 13px/1.5 system-ui;cursor:pointer}
 .frb-doc-properties-body{display:block}.frb-doc-properties-body[hidden]{display:none!important}
 .frb-doc-tags{display:flex;flex-wrap:wrap;gap:3px;white-space:normal;align-items:center}.frb-doc-tag{display:inline-flex;align-items:center;gap:3px;max-width:100%;overflow-wrap:anywhere;background:var(--frb-code);border-radius:10px;padding:0 6px;color:var(--frb-fg);font-size:12px}.frb-doc-tag button{background:transparent;border:0;padding:0 2px;color:inherit;font:inherit;cursor:pointer}.frb-doc-tag-add{color:var(--frb-muted);padding:0 4px}.frb-doc-property-edit .frb-doc-tags{overflow:hidden}.frb-doc-property-input{color-scheme:inherit}
@@ -20,3 +20,15 @@
 .frb-markdown-editor[data-theme=dark] .frb-doc-tag{--frb-tag-bg:#403653;--frb-tag-hover:#554469;--frb-tag-fg:#cfb9f6;}
 .frb-doc-tag:hover,.frb-doc-tag:focus-within{background:var(--frb-tag-hover);}
 .frb-doc-tag button:hover{background:transparent;color:inherit;opacity:.7;}
+
+/* Type glyphs use the existing key column, without moving value controls. */
+.frb-doc-property-key{display:flex;align-items:center;gap:6px;min-width:0;}
+.frb-doc-property-key-label{min-width:0;overflow-wrap:anywhere;}
+.frb-doc-property-icon{width:15px;height:15px;flex:none;vertical-align:middle;}
+.frb-doc-property-value.frb-doc-date-value{display:flex;align-items:center;gap:5px;}
+.frb-doc-date-button{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none;padding:0!important;border:0;background:transparent;color:var(--frb-muted);cursor:pointer;}
+.frb-doc-date-button:hover{color:var(--frb-accent);background:transparent;}
+.frb-doc-date-input{width:min(150px,100%);padding:0 3px 0 23px!important;}
+.frb-doc-date-input::-webkit-calendar-picker-indicator{position:absolute;left:2px;top:50%;transform:translateY(-50%);margin:0;padding:0;width:16px;height:16px;cursor:pointer;}
+.frb-doc-boolean{display:block;width:15px!important;height:15px;margin:2px 0;accent-color:var(--frb-accent);cursor:pointer;}
+.frb-doc-boolean:disabled{cursor:default;}
