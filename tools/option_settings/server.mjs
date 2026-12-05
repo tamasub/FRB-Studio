@@ -12,6 +12,7 @@ import { createJSONBrowser } from './json_browse.mjs';
 import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
+import {treasureSources,qiitaArticles,qiitaReadToken} from './treasure_box.mjs';
 import {imageConfig,storeImage,loadImage,loadImageReference} from './image_storage.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const editorRoot = path.resolve(here, '../../components/generic_editor');
@@ -31,7 +32,7 @@ const coreArgs={studioRoot:opts.studioroot,systemRoot:opts.systemroot,userRoot:o
 if (!Object.values(coreArgs).every(Boolean)) throw new Error('Usage: server.mjs --studio-root <dir> --system-root <dir> --user-root <dir>');
 for(const asset of [...markdownStyles,...markdownScripts])staticFiles.set(asset,path.join(coreArgs.studioRoot,asset.slice(1)));
 const actionRegistryPath=path.join(path.dirname(coreArgs.systemRoot),'defaults','forger_actions.json');
-const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories},actionRegistryPath}:null;
+const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories},actionRegistryPath,markdownTemplate:path.join(path.dirname(coreArgs.systemRoot),'templates','forger','Forger Document Template.json')}:null;
 const expRoots=Array.isArray(opts.exproots)?opts.exproots.filter(r=>r&&typeof r.path==='string'&&typeof r.label==='string'&&path.isAbsolute(r.path)):null;
 const jsonBrowser=createJSONBrowser([
   ...(expRoots||[]),
@@ -49,6 +50,8 @@ const json=(res,status,body)=>{
   res.end(bytes);
 };
 const sendError=(res,error)=>json(res,error?.code==='STALE_REVISION'?409:400,{error:error?.code||'ERROR',message:String(error?.message||error)});
+// JSON-lines protocol to the Launch host; log metadata only, never credentials or article data.
+const treasureTrace=(event,fields={})=>console.log(JSON.stringify({trace:event,...fields}));
 const server=http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -69,6 +72,13 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(req.method==='GET' && u.pathname==='/api/data/treasure/sources' && documentArgs)return json(res,200,await treasureSources(coreArgs,treasureTrace));
+    if(req.method==='GET' && u.pathname==='/api/data/treasure/rows' && documentArgs){
+      const source=(await treasureSources(coreArgs,treasureTrace)).find(s=>s.id===u.searchParams.get('id')&&s.url===u.searchParams.get('url'));
+      if(!source||source.type!=='qiita_articles')throw Error('未登録または未対応のデータソースです');
+      try{return json(res,200,await qiitaArticles(source,{token:await qiitaReadToken(coreArgs),trace:treasureTrace}));}
+      catch(error){treasureTrace('treasure.qiita.error',{kind:error?.name||'Error'});throw error;}
+    }
     if(req.method==='GET' && u.pathname==='/api/data/json/browse')return json(res,200,await jsonBrowser.browse(u.searchParams.get('id')));
     if(req.method==='GET' && u.pathname==='/api/data/json/path')return json(res,200,await jsonBrowser.selectedPath(u.searchParams.get('id')));
     if(req.method==='GET' && u.pathname==='/api/data/json/resolve')return json(res,200,await jsonBrowser.resolve(u.searchParams.get('path')));
@@ -124,7 +134,7 @@ const server=http.createServer(async (req,res)=>{
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if(u.pathname==='/api/images/store'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await storeImage(await imageConfig(coreArgs),body));}
       if(u.pathname==='/api/action'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await prepareDocumentAction(documentArgs,body));}
-      if(documentArgs)return json(res,200,await saveDocument(documentArgs,body));
+      if(documentArgs){const before=documentArgs.documentFile;const doc=await saveDocument(documentArgs,body);if(before!==documentArgs.documentFile)treasureTrace('document.import.saved',{path:documentArgs.documentFile});return json(res,200,doc);}
       const {id,caption,viewDef,edited,revision}=await saveOptions({...coreArgs,id:u.searchParams.get('id')},body);
       return json(res,200,{id,caption,viewDef,edited,revision});
     }

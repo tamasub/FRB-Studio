@@ -45,9 +45,9 @@ with tempfile.TemporaryDirectory() as tmp:
    assert page.locator('#field_body').evaluate('e=>e.style.height')=='';assert page.locator('#field_note').evaluate('e=>e.style.height')==''
    page.evaluate("document.documentElement.dataset.theme='dark'");page.wait_for_function("[...document.querySelectorAll('.frb-markdown-editor')].every(e=>e.dataset.theme==='dark')");assert page.locator('#field_body .CodeMirror').first.evaluate('e=>getComputedStyle(e).backgroundColor')!='rgb(255, 255, 255)';page.evaluate("document.documentElement.dataset.theme='light'");page.wait_for_function("[...document.querySelectorAll('.frb-markdown-editor')].every(e=>e.dataset.theme==='light')");
    assert target.read_bytes()==original_bytes;print('PASS: actual Generic Editor mounts two Markdown fields, no write on open',flush=True)
-   title=page.locator('#field_title');toolbar=page.locator('.forge-document-title>.ge-markdown-bar');prop=page.locator('#field_body .frb-doc-properties-head');tr=title.bounding_box();br=toolbar.bounding_box();pr=prop.bounding_box();assert tr['y']<=br['y'] and br['y']+br['height']<=tr['y']+tr['height'],(tr,br)
-   assert 0<=pr['y']-(tr['y']+tr['height'])<=20,(tr,pr);assert page.locator('#field_note>.ge-markdown-bar').count()==1
-   print('PASS: compact title-to-properties gap, mode buttons share title row; ordinary fields unchanged',flush=True)
+   assert page.locator('#field_title').count()==0
+   toolbar=page.locator('main>.heading>.ge-markdown-bar');prop=page.locator('#field_body .frb-doc-properties-head');br=toolbar.bounding_box();pr=prop.bounding_box();assert 0<=pr['y']-(br['y']+br['height'])<=45,(br,pr);assert page.locator('#field_note>.ge-markdown-bar').count()==1
+   print('PASS: compact file header toolbar, no separate title, ordinary fields unchanged',flush=True)
    # Multi-field ViewDef: responsive field sizes, no manual handles, no DataJSON change.
    host=page.locator('#field_body');note=page.locator('#field_note')
    for field in [host,note]:assert field.evaluate("e=>e.style.height===''&&getComputedStyle(e).resize==='none'")
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp:
    page.locator('#field_body .frb-grid td').first.dblclick();page.keyboard.press('Control+a');page.keyboard.insert_text('変更済み');page.keyboard.press('Control+s');page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");saved=json.loads(target.read_text());assert saved['note']==original['note'];assert 'テスト.md' in saved['body'] and '変更済み' in saved['body'];assert saved['title']=='FRB';assert saved['hidden']==original['hidden'];assert saved['view_def']==original['view_def'];assert 'help' not in saved;assert '<box>' in saved['body'];assert not page.evaluate('window.frbEditorCloseState().dirty');print('PASS: pending cell commit, JSON persistence, CRLF and UTF-8 exact; saved state clean',flush=True)
    page.locator('#reset').click();page.wait_for_function("document.querySelector('#status').textContent==='文書を読み込みました'");assert page.evaluate("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue()") == saved['body'];assert page.locator('.ge-markdown-host .CodeMirror').count()==2;assert page.locator('.frb-data-explorer').count()==1;assert not errors,errors;print('PASS: reload same source, no duplicate command surface',flush=True)
    # Actual Forger host: shared source icon, native drag selection and pending fieldset save.
-   bodyhost=page.locator('#field_body');bar=page.locator('.forge-document-title .ge-markdown-bar');source=bar.get_by_role('button',name='原文',exact=True)
+   bodyhost=page.locator('#field_body');bar=page.locator('main>.heading>.ge-markdown-bar');source=bar.get_by_role('button',name='原文',exact=True)
    assert source.locator('svg path').get_attribute('d')==bodyhost.locator('.frb-layout-edit svg path').first.get_attribute('d')
    source.click();page.evaluate("document.querySelector('#field_body .CodeMirror').CodeMirror.scrollTo(0,0)")
    coords=page.evaluate("()=>{const cm=document.querySelector('#field_body .CodeMirror').CodeMirror;return [cm.charCoords({line:0,ch:0},'window'),cm.charCoords({line:0,ch:3},'window')]}")

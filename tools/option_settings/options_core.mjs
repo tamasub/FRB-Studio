@@ -4,7 +4,7 @@
 import { readFile, mkdir, rename, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { pathParts as contractPathParts, fieldsFromViewDef, isInformationField, isMarkdownField } from '../../components/generic_editor/field_contract.mjs';
+import { pathParts as contractPathParts, fieldsFromViewDef, isInformationField, isMarkdownField, objectArrayDefinition, resolveObjectArrayItem, fieldReadonly, isLockable } from '../../components/generic_editor/field_contract.mjs';
 
 // Launch owns its ViewDefs and registry. Studio supplies only the shared engine.
 const launchRootFrom = systemRoot => path.resolve(systemRoot, '..');
@@ -59,7 +59,8 @@ export function leaves(obj, prefix='') {
   if (!isObject(obj)) return [prefix];
   return Object.entries(obj).flatMap(([k,v]) => leaves(v, prefix ? prefix+'.'+k : k));
 }
-export function viewDefFields(viewDef) {
+export function viewDefFields(viewDef, depth=0, viewDefs) {
+  if(depth>6)throw new OptionSettingsError("子Forger定義の最大深さは6です", "BAD_VIEWDEF");
   let fields;
   try { fields=fieldsFromViewDef(viewDef); }
   catch (err) { throw new OptionSettingsError(err.message,'BAD_VIEWDEF'); }
@@ -68,7 +69,19 @@ export function viewDefFields(viewDef) {
     pathParts(field.field);
     if (names.has(field.field)) throw new OptionSettingsError(`重複Field: ${field.field}`, 'BAD_VIEWDEF');
     names.add(field.field);
-    if (!['boolean','text','select','number','stringArray','file-select'].includes(field.type) && !isInformationField(field) && !isMarkdownField(field)) {
+    if(depth && (!['boolean','text','select','number','stringArray','objectArray'].includes(field.type)||fieldReadonly(field)||isLockable(field)))throw new OptionSettingsError('子Forgerでは未対応のField: '+field.field+'/'+field.type,'BAD_VIEWDEF');
+    if(viewDefs!==undefined&&['view_def','view_def_id','view_defs'].some(k=>field.field===k||field.field.startsWith(k+'.')))throw new OptionSettingsError('ViewDef参照・定義は編集対象にできません: '+field.field,'BAD_VIEWDEF');
+    if(field.type==='objectArray'){
+      const spec=objectArrayDefinition(field,viewDefs);
+      // Validate legacy inline schemas even when the array is empty.
+      if(spec.viewDef)viewDefFields(spec.viewDef,depth+1,viewDefs);
+      if(spec.newItem!==undefined){
+        const item=resolveObjectArrayItem(spec,spec.newItem,viewDefs);
+        const children=viewDefFields(item.viewDef,depth+1,viewDefs);
+        for(const child of children){const v=getPath(spec.newItem,pathParts(child.field));if(!v.found)throw new OptionSettingsError('new_item に項目がありません: '+child.field,'BAD_VIEWDEF');checkValue(child,v.value,v.value,{allowEmptyRequired:true,viewDefs,depth:depth+1});}
+      }
+    }
+    if (!['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type) && !isInformationField(field) && !isMarkdownField(field)) {
       throw new OptionSettingsError(`未対応のField Type: ${field.field}/${field.type}`, 'UNSUPPORTED_VIEWDEF_FIELD');
     }
   }
@@ -80,8 +93,23 @@ export function viewDefFields(viewDef) {
   }
   return fields.filter(f => !isInformationField(f));
 }
-export function checkValue(field, value, systemValue) {
+export function checkValue(field, value, systemValue, {allowEmptyRequired=false,viewDefs,depth=0}={}) {
   const fail = reason => { throw new OptionSettingsError(`${field.field}: ${reason}`, 'VALIDATION_FAILED'); };
+  if(!allowEmptyRequired && field.edit?.required===true && typeof value==='string'&&!value.trim())fail('必須入力です');
+  if(field.type==='objectArray'){
+    if(!Array.isArray(value)||!value.every(isObject))fail('オブジェクト配列を指定してください');
+    const spec=objectArrayDefinition(field,viewDefs);
+    for(const row of value){
+      const item=resolveObjectArrayItem(spec,row,viewDefs);
+      // Follow the selected Object's definition, not a tree of definitions.
+      const children=viewDefFields(item.viewDef,depth+1,viewDefs);
+      for(const child of children){
+        const parts=pathParts(child.field), v=getPath(row,parts), base=item.referenced?v:getPath(spec.newItem,parts);
+        if(!v.found||!base.found)fail('子項目がありません: '+child.field);
+        checkValue(child,v.value,base.value,{allowEmptyRequired,viewDefs,depth:depth+1});
+      }
+    }
+  }
   if (field.type === 'boolean' && typeof value !== 'boolean') fail('真偽値を指定してください');
   if ((['text','file-select'].includes(field.type) || isMarkdownField(field)) && typeof value !== 'string') fail('文字列を指定してください');
   if (field.type === 'select') {

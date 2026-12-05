@@ -11,6 +11,13 @@
   <div id="fields"></div>
   <footer><p id="file-notice">変更内容はLaunch再起動後に反映される場合があります。</p>
   <button id="reset" type="button" class="muted">再読み込み</button>
-  <button id="save" type="button" class="primary">保存して確定</button></footer></main>
+  <div class="ge-save-split">
+    <button id="save" type="button" class="primary">保存して確定</button>
+    <button id="save-format" type="button" class="primary" hidden aria-label="保存形式の選択" aria-expanded="false" aria-controls="save-menu"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+    <div id="save-menu" hidden>
+      <button type="button" data-format="md"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2h6l3 3v9h-9z M9.5 2v3h3 M5.5 8h5 M5.5 10.5h5"/></svg><span>Markdown形式（.md）で保存</span></button>
+      <button type="button" data-format="json"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2h6l3 3v9h-9z M9.5 2v3h3 M7 7c-1 0-1 .5-1 1.5l-1 .5 1 .5c0 1 0 1.5 1 1.5 M9 7c1 0 1 .5 1 1.5l1 .5-1 .5c0 1 0 1.5-1 1.5"/></svg><span>Forger形式（.json）で保存</span></button>
+    </div>
+  </div></footer></main>
 </div>
 </body></html>

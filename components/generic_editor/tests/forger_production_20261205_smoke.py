@@ -2,9 +2,9 @@
 import json, tempfile, subprocess, pathlib, os, urllib.request, urllib.error, re
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[3]
-template=root.parent/'FRB_Launch/defaults/forger/Qiita Article Template.json'
+template=root.parent/'FRB_Launch/templates/forger/Qiita Article Template.json'
 with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
- d=pathlib.Path(d);(d/'config').mkdir();(d/'defaults').mkdir();(d/'defaults/forger_actions.json').write_bytes((template.parents[1]/'forger_actions.json').read_bytes());(d/'config/forger_image_roots.json').write_text(json.dumps({'image_roots':{'images_Root_FRB_Images':str(d/'assets'),'other':str(d/'other')},'default_image_root':'images_Root_FRB_Images'}));doc=d/'doc.json';data=json.loads(template.read_text(encoding='utf8'));doc.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+ d=pathlib.Path(d);(d/'config').mkdir();(d/'defaults').mkdir();(d/'defaults/forger_actions.json').write_bytes((template.parents[2]/'defaults/forger_actions.json').read_bytes());(d/'config/forger_image_roots.json').write_text(json.dumps({'image_roots':{'images_Root_FRB_Images':str(d/'assets'),'other':str(d/'other')},'default_image_root':'images_Root_FRB_Images'}));doc=d/'doc.json';data=json.loads(template.read_text(encoding='utf8'));doc.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
  child=subprocess.Popen(['node',str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(d/'config'),'--user-root',str(d),'--document',str(doc)],stdout=subprocess.PIPE,text=True)
  try:
   info=json.loads(child.stdout.readline());origin=f'http://127.0.0.1:{info["port"]}'
@@ -25,6 +25,18 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
   def raw():return body.evaluate('e=>e.CodeMirror.getValue()')
   def row(key):return page.locator('.frb-doc-property').filter(has=page.locator('.frb-doc-property-key-label',has_text=re.compile('^'+key+'$')))
   assert action.inner_text()=='Qiita投稿'
+  # Property selection and copy use the shared menu, without changing the source.
+  assert page.locator('#field_title').count()==0
+  assert page.locator('main>.heading>.ge-markdown-bar').count()==1
+  assert page.locator('#field_body>.ge-markdown-bar').count()==0
+  page.evaluate("()=>{window.copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>window.copied.push(t)}})}")
+  v=row('image_root').locator('.frb-doc-property-value');before=raw();r=v.bounding_box()
+  v.click(button='right');page.locator('.frb-popup-main [data-command=copy]').click();assert page.evaluate('window.copied.at(-1)')=='%images_Root_FRB_Images%';assert raw()==before
+  v.click();f=page.locator('.frb-property-choice-layer .studio-smart-search-candidate-filter');f.wait_for();opt=page.locator('.frb-property-choice-layer [role=option]').filter(has_text='%other%');opt.click(button='right');page.locator('.frb-popup-main [data-command=copy]').click();assert page.evaluate('window.copied.at(-1)')=='%other%';assert f.is_visible() and raw()==before;f.press('Escape')
+  # Actual native drag on the value, not JS-created selection.
+  v=row('image_root').locator('.frb-doc-property-value');r=v.bounding_box();page.mouse.move(r['x']+2,r['y']+r['height']/2);page.mouse.down();page.mouse.move(r['x']+120,r['y']+r['height']/2,steps=10);page.mouse.up();selected=page.evaluate('getSelection().toString()');assert selected and '%images_Root_FRB_Images%'.startswith(selected),repr(selected);page.keyboard.press('Control+c');assert page.evaluate('window.copied.at(-1)')==selected;assert raw()==before
+  page.evaluate('getSelection().removeAllRanges()')
+  print('PASS: header toolbar; raw property and Combo copy, actual drag selection, no document mutation',flush=True)
   def choose(key,search):
    row(key).locator('.frb-doc-property-value').click();f=page.locator('.frb-property-choice-layer .studio-smart-search-candidate-filter');f.wait_for();f.fill(search);f.press('Enter');page.wait_for_timeout(100)
   y=row('qiita_id').bounding_box()['y'];row('image_root').locator('.frb-doc-property-value').click();f=page.locator('.frb-property-choice-layer .studio-smart-search-candidate-filter');f.wait_for();assert row('qiita_id').bounding_box()['y']==y;f.fill('other');f.press('Enter');assert '%other%' in raw()

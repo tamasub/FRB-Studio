@@ -74,3 +74,39 @@ export function documentActions(def) {
 export function actionCaption(action,read){
  return action.caption_rules?.find(r=>matchesVisibility({...r,field:r.property},read))?.caption??action.caption;
 }
+
+// A document owns a flat registry; each Object selects its own definition.
+// IDs are opaque local keys, never executable names or filesystem paths.
+export function resolveReferencedViewDef(data,viewDefs) {
+  const id=data?.view_def_id;
+  if(typeof id!=='string'||!id.trim()||['__proto__','prototype','constructor'].includes(id))throw Error('view_def_id が不正です');
+  if(!viewDefs||typeof viewDefs!=='object'||Array.isArray(viewDefs)||!Object.hasOwn(viewDefs,id))throw Error('未登録のViewDef ID: '+id);
+  const def=viewDefs[id];
+  if(def?.editor!=='generic_editor')throw Error('Generic Editor用ViewDefではありません: '+id);
+  return def;
+}
+// Array fields only project and select objects. Existing inline contracts stay valid.
+// With an ID registry, an item can supply its own definition instead.
+export function objectArrayDefinition(field,viewDefs) {
+  const def=field.item_view_def;
+  let itemFields;
+  if(def!==undefined){
+    if(def?.editor!=='generic_editor')throw Error(field.field+': item_view_def が不正です');
+    itemFields=fieldsFromViewDef(def);
+    if(!itemFields.length)throw Error(field.field+': 子Fieldが必要です');
+  }else if(viewDefs===undefined)throw Error(field.field+': item_view_def が必要です');
+  if((def!==undefined||field.new_item!==undefined)&&(!field.new_item||typeof field.new_item!=='object'||Array.isArray(field.new_item)))throw Error(field.field+': new_item が必要です');
+  if(!Array.isArray(field.columns)||!field.columns.length)throw Error(field.field+': columns が必要です');
+  for(const c of field.columns){pathParts(c?.field);if(c.caption!==undefined&&typeof c.caption!=='string')throw Error('column caption が不正です');}
+  return {viewDef:def,fields:itemFields,columns:field.columns,newItem:field.new_item};
+}
+export function resolveObjectArrayItem(spec,data,viewDefs){
+  if(viewDefs!==undefined&&Object.hasOwn(data,'view_def_id')){
+    const viewDef=resolveReferencedViewDef(data,viewDefs);
+    const fields=fieldsFromViewDef(viewDef);
+    if(!fields.length)throw Error('子Fieldが必要です');
+    return {viewDef,fields,referenced:true};
+  }
+  if(!spec.viewDef)throw Error('Objectに view_def_id が必要です');
+  return {viewDef:spec.viewDef,fields:spec.fields,referenced:false};
+}

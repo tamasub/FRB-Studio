@@ -144,6 +144,7 @@ var StudioSmartSearchEditor = (function () {
     let state=null;
     let internalChange=false;
     let outsidePointer=false;
+    let copyMenu=null;
     const hint=document.createElement('div');
     hint.className='studio-smart-search-hint';
     const filter=document.createElement('input');
@@ -194,6 +195,7 @@ var StudioSmartSearchEditor = (function () {
     });
 
     function close() {
+      copyMenu?.close();copyMenu=null;
       state=null;
       outsidePointer=false;
       popup.hidden=true;
@@ -236,6 +238,15 @@ var StudioSmartSearchEditor = (function () {
         button.append(title,detail);
         button.addEventListener('mousedown',e=>e.preventDefault());
         button.addEventListener('click',()=>choose(i));
+        // Use the existing floating context menu, without selecting the candidate.
+        button.addEventListener('contextmenu',event=>{
+          if(!window.FRBContextMenu||!window.FRBPopupUI?.copyText)return;
+          event.preventDefault();event.stopPropagation();copyMenu?.close();
+          const menu=new window.FRBContextMenu({owner:filter,onClose:()=>{if(copyMenu===menu)copyMenu=null;}});copyMenu=menu;
+          menu.layer.style.zIndex='13000';
+          menu.open({anchor:{x:event.clientX,y:event.clientY},items:[{id:'copy',label:'コピー',icon:'copy',run:()=>{filter.focus({preventScroll:true});window.FRBPopupUI.copyText(state?.mode==='field'?item.id:item.value);}}]});
+          menu.main?.querySelector('button')?.focus({preventScroll:true});
+        });
         button.addEventListener('mousemove',()=>{if (state && state.index!==i){state.index=i;highlight();}});
         list.appendChild(button);
       });
@@ -337,7 +348,7 @@ var StudioSmartSearchEditor = (function () {
       else close();
     });
     input.addEventListener('blur',event=>{
-      if (outsidePointer || popup.contains(event.relatedTarget) || popup.contains(document.activeElement)) return;
+      if (outsidePointer || copyMenu || popup.contains(event.relatedTarget) || popup.contains(document.activeElement)) return;
       close();
     });
     // Right-click is the same explicit completion command as '/'. No slash is inserted.
@@ -351,7 +362,7 @@ var StudioSmartSearchEditor = (function () {
     window.addEventListener('resize',()=>{if(state)place();},{signal:lifecycle.signal});
     if(choiceMode)document.addEventListener('scroll',e=>{if(state&&!popup.contains(e.target)){if(!input.isConnected){close();args.onCancel?.();}else place();}},{capture:true,signal:lifecycle.signal});
     document.addEventListener('pointerdown',event=>{
-      if(state && event.target!==input && !popup.contains(event.target)){if(args.flowCompletion)outsidePointer=true;else {close();if(choiceMode)args.onCancel?.();}}
+      if(state && event.target!==input && !popup.contains(event.target) && !copyMenu?.layer.contains(event.target)){if(args.flowCompletion)outsidePointer=true;else {close();if(choiceMode)args.onCancel?.();}}
     },{signal:lifecycle.signal});
     if(args.flowCompletion){
       // In-flow completion must not move the clicked control between pointerdown and click.

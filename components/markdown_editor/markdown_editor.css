@@ -189,3 +189,71 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-fieldset-legend.frb-inline-overlay-active{display:inline-block;vertical-align:baseline;}
 
 .frb-markdown-editor .frb-managed-image.frb-bounded-source-open>.frb-bounded-source-input{white-space:pre-wrap;overflow-wrap:anywhere;}
+
+/* README HTML uses the same fixed-size source overlay as other blocks. */
+.frb-markdown-editor .frb-readme-preview{display:block;width:100%;box-sizing:border-box;min-width:0;}
+.frb-markdown-editor .frb-readme-html{overflow-wrap:anywhere;white-space:normal;}
+.frb-markdown-editor .frb-readme-html img{max-width:100%;vertical-align:middle;}
+.frb-markdown-editor .frb-readme-html .frb-readme-link{color:var(--frb-link,#27805d);text-decoration:underline;cursor:pointer;}
+
+/* Document reading rhythm: inset list markers and align wrapped text with the item. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-list-line{padding-inline-start:calc(3px + .85em + var(--frb-list-hang,2ch));text-indent:calc(-1 * var(--frb-list-hang,2ch));}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote{border-inline-start:2px solid var(--frb-accent);margin-inline-start:3px;padding-inline-start:.65em;}
+.frb-markdown-editor .frb-list-hang-2{--frb-list-hang:2ch;}
+.frb-markdown-editor .frb-list-hang-3{--frb-list-hang:3ch;}
+.frb-markdown-editor .frb-list-hang-4{--frb-list-hang:4ch;}
+.frb-markdown-editor .frb-list-hang-5{--frb-list-hang:5ch;}
+.frb-markdown-editor .frb-list-hang-6{--frb-list-hang:6ch;}
+.frb-markdown-editor .frb-list-hang-7{--frb-list-hang:7ch;}
+.frb-markdown-editor .frb-list-hang-8{--frb-list-hang:8ch;}
+.frb-markdown-editor .frb-list-hang-9{--frb-list-hang:9ch;}
+.frb-markdown-editor .frb-list-hang-10{--frb-list-hang:10ch;}
+.frb-markdown-editor .frb-list-hang-11{--frb-list-hang:11ch;}
+.frb-markdown-editor .frb-list-hang-12{--frb-list-hang:12ch;}
+.frb-markdown-editor .frb-list-hang-13{--frb-list-hang:13ch;}
+.frb-markdown-editor .frb-list-hang-14{--frb-list-hang:14ch;}
+.frb-markdown-editor .frb-list-hang-15{--frb-list-hang:15ch;}
+.frb-markdown-editor .frb-list-hang-16{--frb-list-hang:16ch;}
+.frb-markdown-editor .frb-list-hang-17{--frb-list-hang:17ch;}
+.frb-markdown-editor .frb-list-hang-18{--frb-list-hang:18ch;}
+.frb-markdown-editor .frb-list-hang-19{--frb-list-hang:19ch;}
+.frb-markdown-editor .frb-list-hang-20{--frb-list-hang:20ch;}
+.frb-markdown-editor .frb-list-hang-21{--frb-list-hang:21ch;}
+.frb-markdown-editor .frb-list-hang-22{--frb-list-hang:22ch;}
+.frb-markdown-editor .frb-list-hang-23{--frb-list-hang:23ch;}
+.frb-markdown-editor .frb-list-hang-24{--frb-list-hang:24ch;}
+.frb-markdown-editor .frb-list-hang-25{--frb-list-hang:25ch;}
+.frb-markdown-editor .frb-list-hang-26{--frb-list-hang:26ch;}
+.frb-markdown-editor .frb-list-hang-27{--frb-list-hang:27ch;}
+.frb-markdown-editor .frb-list-hang-28{--frb-list-hang:28ch;}
+
+/* The line's negative hanging indent must not also indent the replacement
+   marker's own text. Otherwise the bullet escapes to the left, especially
+   for nested and numbered lists. */
+.frb-markdown-editor .frb-marker.frb-list-prefix{box-sizing:border-box;text-align:start;text-indent:0;white-space:nowrap;}
+/* Fenced code has the same document inset as list markers. Keep raw code
+   whitespace and compact cell editors untouched. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced{padding-inline-start:calc(3px + .85em);}
+
+/* Document search occupies its own row; the editor remains the only scroll surface. */
+.frb-document-find[hidden]{display:none!important;}
+.frb-markdown-editor.frb-find-open{display:flex;flex-direction:column;}
+.frb-markdown-editor.frb-find-open>.CodeMirror{flex:1 1 0;min-height:0;height:auto;}
+.frb-document-find{display:flex;flex:none;align-items:center;gap:5px;padding:4px 16px 7px;border-bottom:1px solid color-mix(in srgb,var(--frb-muted) 45%,transparent);font:13px/1.4 system-ui;color:var(--frb-fg);background:var(--frb-bg);}
+.frb-document-find input{flex:1;min-width:0;width:auto;box-sizing:border-box;padding:5px 8px;font:inherit;color:inherit;background:var(--frb-bg);border:1px solid var(--frb-muted);border-radius:4px;}
+.frb-document-find button{flex:none;min-width:25px;padding:2px 6px;color:inherit;background:var(--frb-bg);border:1px solid var(--frb-muted);border-radius:4px;cursor:pointer;}
+.frb-document-find button:disabled{opacity:.4;cursor:default;}.frb-find-status{white-space:nowrap;font-variant-numeric:tabular-nums;}
+.frb-markdown-editor .frb-find-hit{background:#ffe390!important;color:#272116!important;}
+.frb-markdown-editor .frb-find-current{background:#ffb65c!important;color:#272116!important;}
+/* Keep the insertion rail but align the visible table edge with body text.
+   Set --frb-table-indent on a host to opt into a different document indent. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-document-table-inset{margin-inline-start:calc(var(--frb-table-indent,0px) - 15px);max-width:calc(100% + 15px - var(--frb-table-indent,0px));}
+.frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout{box-sizing:border-box;max-width:100%;}
+.frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table{max-width:100%;width:max-content;table-layout:auto;}
+.frb-markdown-editor .frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr> :is(td,th):not(.frb-grid-empty){min-width:0;max-width:none;overflow-wrap:anywhere;padding-inline:8px;}
+
+/* Keep short single-line tokens at their actual intrinsic text width. The
+   surrounding prose columns can still wrap and shrink with the viewport. */
+.frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr> :is(td,th)>.frb-md-preview.frb-table-short-token{white-space:nowrap;overflow-wrap:normal;word-break:normal;}
+/* Match the automatic document table's cell padding during in-place editing. */
+.frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr> :is(td,th)>.frb-grid-edit-overlay{padding-inline:8px;}

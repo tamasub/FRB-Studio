@@ -26,10 +26,35 @@ class JSONAdapter{
   return {fields,rows};
  }
 }
+// The treasure box supplies display/output policy; adapters return raw rows.
+class TreasureAdapter{
+ constructor({request}={}){this.request=request;}
+ async sources(){return this.request('treasure/sources');}
+ async snapshot(source){
+  const rawRows=await this.request('treasure/rows',{id:source.id,url:source.url});
+  const rawKeys=new Set(rawRows.flatMap(Object.keys)),columns=Array.isArray(source.columns)?source.columns:[];
+  const derived=columns.filter(c=>c.value!==undefined&&c.value!==null&&c.value!=='');
+  const ids=new Set();for(const c of columns){if(typeof c.field!=='string'||!c.field.trim()||ids.has(c.field))throw Error('表示列の項目IDが不正または重複しています: '+c.field);ids.add(c.field);}
+  // Only raw fields may be referenced in v0.1; no derived-column cycles or overwrite.
+  const rawFields=new Set([...rawKeys,...columns.filter(c=>!derived.includes(c)).map(c=>c.field)]);
+  const calculations=derived.map(c=>{
+   if(rawKeys.has(c.field))throw Error('計算列が元データの項目と重複しています: '+c.field);
+   try{return [c.field,globalThis.FRBExpressionEvaluator.compile(c.value,{type:c.type,fields:rawRows.length?rawFields:undefined})];}
+   catch(e){throw Error('計算列 '+c.field+': '+e.message);}
+  });
+  const rows=calculations.length?rawRows.map((row,i)=>{
+   const calculated=Object.fromEntries(calculations.map(([field,run])=>{try{return [field,run(row)];}catch(e){throw Error('計算列 '+field+'（'+(i+1)+'行目）: '+e.message);}}));
+   return {...row,...calculated};
+  }):rawRows;
+  const keys=[...new Set([...rawKeys,...columns.map(c=>c.field)])];
+  const fields=keys.map(field=>{const c=columns.find(c=>c.field===field)||{},values=rows.map(r=>r[field]).filter(v=>v!=null);return {...c,field,caption:c.caption||field,type:c.type||(values.length&&values.every(v=>typeof v==='number')?'number':'text')};});
+  return {rows,fields,visibleFields:columns.length?columns.map(c=>fields.find(f=>f.field===c.field)):fields.slice(0,3)};
+ }
+}
 class Registry{
  constructor(){this.adapters=new Map();}
  register(type,adapter){this.adapters.set(type,adapter);return this;}
  get(type){const a=this.adapters.get(type);if(!a)throw Error(type+' アダプターは未接続です。');return a;}
 }
-g.FRBDataSource={SQLiteAdapter,JSONAdapter,Registry};
+g.FRBDataSource={SQLiteAdapter,JSONAdapter,TreasureAdapter,Registry};
 })(window);

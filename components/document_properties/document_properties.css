@@ -32,3 +32,7 @@
 .frb-doc-date-input::-webkit-calendar-picker-indicator{position:absolute;left:2px;top:50%;transform:translateY(-50%);margin:0;padding:0;width:16px;height:16px;cursor:pointer;}
 .frb-doc-boolean{display:block;width:15px!important;height:15px;margin:2px 0;accent-color:var(--frb-accent);cursor:pointer;}
 .frb-doc-boolean:disabled{cursor:default;}
+
+/* Property values are selectable without entering edit mode or shifting rows. */
+.frb-doc-property-value,.frb-doc-property-value .frb-doc-tag{user-select:text;-webkit-user-select:text;}
+.frb-doc-tag button,.frb-doc-tag-add{user-select:none;-webkit-user-select:none;}

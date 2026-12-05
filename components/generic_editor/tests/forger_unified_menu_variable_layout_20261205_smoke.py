@@ -1,5 +1,5 @@
 """Two actual Generic Editor pages and independent Node servers; no Qt simulation."""
-import tempfile, pathlib, json, subprocess, os, sys, urllib.request, urllib.error
+import tempfile, pathlib, json, subprocess, os, sys, urllib.request, urllib.error, re
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[3]
 original=json.loads((root.parent/'FRB_Launch/examples/forge/FRB_Forger_Markdown_Showcase.json').read_text(encoding='utf8'))
@@ -60,10 +60,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   paste(ap);wait_image(ap,1);assert len(list((assets/'Markdown _ Table Editor サンプル').glob('*.png')))==1
   assert 'image_storage_id: "%title%"' in text(ap)
   assert ap.locator('.frb-variable-value').first.inner_text()=='Markdown / Table Editor サンプル'
-  b,bp,be,bi=open_doc('Fallback.json','---\nimage_storage_id: "%title%"\n---\n\n前 %title% 後\n')
+  b,bp,be,bi=open_doc('Fallback.json','---\ntitle: "Fallback.json"\nimage_storage_id: "%title%"\n---\n\n前 %title% 後\n')
   paste(bp);wait_image(bp,1);assert len(list((assets/'Fallback.json').glob('*.png')))==1
-  bp.locator('#field_title').fill('新 / タイトル');assert bp.locator('.frb-variable-value').first.inner_text()=='新 / タイトル'
-  print('PASS: actual slash-containing title, host title fallback and live update; original preserved',flush=True)
+  assert bp.locator('#field_title').count()==0
+  value=bp.locator('.frb-doc-property').filter(has=bp.locator('.frb-doc-property-key-label',has_text=re.compile('^title$'))).locator('.frb-doc-property-value');value.click();value.locator('input').fill('新 / タイトル');value.locator('input').press('Enter');assert bp.locator('.frb-variable-value').first.inner_text()=='新 / タイトル'
+  print('PASS: actual slash-containing title, property title and live update; original preserved',flush=True)
   def geom(page):
    return cm(page).evaluate(r"""e=>{const c=e.CodeMirror,ls=c.getValue().split('\n'),i=ls.findIndex(l=>l.startsWith('前 ')),s=ls[i],v=document.querySelector('.frb-variable-value'),r=v.getBoundingClientRect(),p=c.charCoords({line:i,ch:s.length-1},'window'),q=c.charCoords({line:i+1,ch:0},'window');return [r.x,r.y,r.width,r.height,p.left,p.top,q.left,q.top,c.getScrollInfo().top]}""")
   def eq(a,b):assert all(abs(x-y)<1.1 for x,y in zip(a,b)),(a,b)
@@ -77,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   print('PASS: exact variable footprint, following text and scroll, short/long preview, commit and undo',flush=True)
   def focus_end():cm(cp).evaluate('e=>{const c=e.CodeMirror;c.focus();c.setCursor(c.lastLine(),0)}')
   def menu_items():return cp.locator('.frb-popup-main > button').evaluate_all('es=>es.map(e=>e.getAttribute("aria-label"))')
-  focus_end();cp.keyboard.press('/');cp.locator('.frb-popup-main').wait_for();slash=menu_items();assert 'テンプレート' in slash and 'データソースを探索' in slash and '貼り付け' in slash
+  focus_end();cp.keyboard.press('/');cp.locator('.frb-popup-main').wait_for();slash=menu_items();assert 'テンプレート' in slash and '宝箱から探索' in slash and 'データソースを探索' not in slash and '貼り付け' in slash
   cp.keyboard.press('Escape');assert not cp.locator('.frb-popup-main').count()
   focus_end();cm(cp).locator('textarea').first.evaluate("e=>e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:220,clientY:440}))");right=menu_items();assert slash[:-1]==right,(slash,right);cp.keyboard.press('Escape')
   focus_end();cp.keyboard.press('/');cp.get_by_role('menuitem',name='テンプレート',exact=True).click();cp.get_by_role('menuitem',name='文書プロパティ',exact=True).click();cp.get_by_role('menuitem',name='%author%',exact=True).click();assert text(cp).endswith('%author%')

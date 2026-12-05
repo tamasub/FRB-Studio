@@ -1,0 +1,46 @@
+import path from 'node:path';
+import {homedir} from 'node:os';
+import {readFile,stat} from 'node:fs/promises';
+export const TREASURE_BOX_NAME='frb_treasure_box.json';
+const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+async function readJson(file){if((await stat(file)).size>8*1024*1024)throw Error('宝箱のJSONが大きすぎます');return JSON.parse((await readFile(file,'utf8')).replace(/^\uFEFF/,''));}
+// The Launch host passes its UserConfig and config directories. UserData and
+// defaults are their siblings; neither directory is created or written here.
+export async function treasureSources({userRoot,systemRoot},trace=()=>{}){
+ const candidates=[path.join(path.dirname(userRoot),'UserData',TREASURE_BOX_NAME),path.join(path.dirname(systemRoot),'defaults',TREASURE_BOX_NAME)];
+ let data,file;
+ for(const candidate of candidates){
+  try{data=await readJson(candidate);file=candidate;break;}
+  catch(e){if(e.code!=='ENOENT'){trace('treasure.box.error',{path:candidate});throw Error('宝箱のJSONを読み込めません: '+candidate);}}
+ }
+ if(!file)throw Error('宝箱が見つかりません: '+candidates.join(' / '));
+ trace('treasure.box.loaded',{path:file});
+ if(!Array.isArray(data.data_sources))throw Error('宝箱に data_sources がありません: '+file);
+ return data.data_sources.map((s,i)=>{if(!object(s)||typeof s.caption!=='string'||typeof s.data_type!=='string'||typeof s.url!=='string')throw Error('宝箱のデータソース定義が不正です: '+(i+1));return {id:String(i),name:s.caption,label:s.caption,type:s.data_type,url:s.url,columns:s.columns,sort:s.sort,output_template:s.output_template};});
+}
+// Same CLI default credential convention as Launch's publication adapter.
+// Keep the token server-side; anonymous public reads remain available without login.
+export async function qiitaReadToken({userRoot,systemRoot}){
+ let cfg={};for(const dir of [userRoot,systemRoot,path.join(path.dirname(systemRoot),'defaults')]){try{cfg=await readJson(path.join(dir,'blog_publish.json'));break;}catch(e){if(e.code!=='ENOENT')throw Error('Qiita認証設定を確認してください');}}
+ const file=cfg.qiita_credentials?String(cfg.qiita_credentials).replace(/^~(?=[/\\])/,homedir()):path.join(homedir(),'.config','qiita-cli','credentials.json');
+ try{const creds=await readJson(file);const token=creds.credentials?.find(c=>c.name===creds.default)?.accessToken;return typeof token==='string'&&token.trim()?token.trim():undefined;}catch(e){if(e.code==='ENOENT')return undefined;throw Error('Qiita CLI 認証情報を確認してください');}
+}
+export function qiitaEndpoint(value){const u=new URL(value);if(u.origin!=='https://qiita.com'||u.username||u.password||u.search||u.hash||!/^\/api\/v2\/users\/[A-Za-z0-9_-]+\/items$/.test(u.pathname))throw Error('Qiitaユーザー記事一覧APIのURLを指定してください');return u;}
+export async function qiitaArticles(source,{fetcher=fetch,token,trace=()=>{}}={}){
+ const endpoint=qiitaEndpoint(source.url),rows=[],seen=new Set();let bytes=0;
+ if(endpoint.pathname.includes('/YOUR_QIITA_USER_ID/'))throw Error('defaults の frb_treasure_box.json を UserData にコピーして、URLに自分のQiitaユーザーIDを指定してください。');
+ const signal=AbortSignal.timeout(60000);
+ for(let page=1;page<=200;page++){
+  const u=new URL(endpoint);u.searchParams.set('page',String(page));u.searchParams.set('per_page','100');
+  const headers={Accept:'application/json'};if(token)headers.Authorization='Bearer '+token;
+  trace('treasure.qiita.request',{url:String(u),authenticated:!!token});
+  const response=await fetcher(u,{headers,redirect:'error',signal});
+  trace('treasure.qiita.response',{status:response.status,page});
+  if(!response.ok)throw Error('Qiita API取得失敗 (HTTP '+response.status+')'+(response.status===429?'：利用制限に達しました':''));
+  const chunks=[];for await(const chunk of response.body){bytes+=chunk.length;if(bytes>64*1024*1024)throw Error('Qiita取得データが64MBを超えました');chunks.push(Buffer.from(chunk));}
+  const items=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!Array.isArray(items)||items.length>100||items.some(r=>!object(r)||typeof r.id!=='string'))throw Error('Qiita APIの応答形式が不正です');
+  for(const row of items){if(!seen.has(row.id)){seen.add(row.id);rows.push(row);}}
+  if(items.length<100||Number(response.headers.get('total-count')||Infinity)<=page*100){trace('treasure.qiita.complete',{count:rows.length});return rows;}
+ }
+ throw Error('Qiita記事が取得上限（200ページ）を超えました');
+}

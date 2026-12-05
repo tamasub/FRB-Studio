@@ -13,3 +13,8 @@
 .frb-source-button{display:inline-flex;align-items:center;justify-content:center;border:0!important;background:transparent;color:inherit;border-radius:4px;padding:3px;cursor:pointer;line-height:1;}
 .frb-source-button:hover,.frb-source-button:focus-visible{background:color-mix(in srgb,var(--frb-accent,#7954b3) 15%,var(--frb-bg,#fff));color:var(--frb-accent,#7954b3);}
 [data-frb-link]{cursor:pointer;}
+
+/* Keep continuation text aligned with the list body, not the marker. */
+.frb-md-line.frb-md-list{display:flex;align-items:baseline;gap:.25em;}
+.frb-md-list-marker,.frb-md-list>.frb-md-task{flex:none;}
+.frb-md-list-body{flex:1;min-width:0;}

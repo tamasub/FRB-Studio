@@ -17,11 +17,12 @@
   }
   const escaped = (s,i) => {let n=0; while(i>0 && s[--i]==='\\') n++; return n%2===1;};
   // Limited, source-position based syntax. Never render user HTML as HTML.
-  function inlineTokens(s, start) {
+  function inlineTokens(s, start, end=s.length, nested=true, depth=0) {
     const out=[];
     const re= /(?<code>`+)(?<codeBody>[^`\n]+?)\k<code>(?!`)|(?<link>\[(?<label>[^\]\n]*)\]\((?<url>[^\s()]+)(?:[ \t]+"(?<title>[^"\n]*)")?\))|(?<strong>\*\*|__)(?!\s)(?<strongBody>.+?)(?<!\s)\k<strong>|(?<strike>~~)(?!\s)(?<strikeBody>[^~\n]+?)(?<!\s)~~|(?<em>\*|_)(?!\s)(?<emBody>[^*_\n]+?)(?<!\s)\k<em>/g;
     re.lastIndex=start;
-    for(let m;(m=re.exec(s));){
+    const input=s.slice(0,end);
+    for(let m;(m=re.exec(input));){
       const g=m.groups, from=m.index,to=from+m[0].length;
       if(escaped(s,from))continue;
       if(g.link){if(!g.label&&(s[from-1]!=='!'||escaped(s,from-1)))continue;out.push({from,to,bodyFrom:from+1,bodyTo:from+1+g.label.length,cls:'link',url:g.url,title:g.title});continue;}
@@ -31,6 +32,8 @@
       const body=g.codeBody||g.strongBody||g.strikeBody||g.emBody;
       if(!g.code&&(!body||/^\s|\s$/.test(body)))continue;
       out.push({from,to,bodyFrom:from+delim.length,bodyTo:to-delim.length,cls:g.code?'code':g.strong?'strong':g.strike?'strike':'em',color:g.code&&/^(?:#[\da-f]{3,8}|(?:rgba?|hsla?)\([^\n]+\))$/i.test(body)&&CSS.supports('color',body)?body:null});
+      // Formatting may contain links (e.g. **[title](url)**). Keep absolute source ranges.
+      if(nested&&!g.code&&depth<8)out.push(...inlineTokens(s,from+delim.length,to-delim.length,true,depth+1));
     }
     return out;
   }
@@ -44,14 +47,14 @@
   function externalUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&u.hostname&&!u.username&&!u.password?u.href:null;}catch{return null;}}
   function linkAttributes(value){const url=externalUrl(value);return url?{title:'Ctrl＋クリックで外部ブラウザを開く: '+url,'data-frb-link':url}:{title:value};}
   function openLink(url){const safe=externalUrl(url);if(safe)global.open(safe,'_blank','noopener,noreferrer');}
-  function appendInline(parent,s){
+  function appendInline(parent,s,depth=0){
     let last=0;
     const plain=t=>document.createTextNode(t.replace(/\\\|/g,'|'));
-    for(const t of inlineTokens(s,0)){
+    for(const t of inlineTokens(s,0,s.length,false)){
       parent.append(plain(s.slice(last,t.from)));
       const tag={strong:'strong',em:'em',strike:'s',code:'code',link:'span'}[t.cls];
       const n=document.createElement(tag);n.className='frb-md-'+t.cls;
-      const body=s.slice(t.bodyFrom,t.bodyTo);n.append(t.cls==='code'?document.createTextNode(body):plain(body));
+      const body=s.slice(t.bodyFrom,t.bodyTo);if(t.cls==='code'||t.cls==='link'||depth>=8)n.append(t.cls==='code'?document.createTextNode(body):plain(body));else appendInline(n,body,depth+1);
       if(t.url)for(const [k,v] of Object.entries(linkAttributes(t.url)))n.setAttribute(k,v);
       parent.append(n);
       if(t.color){const sw=document.createElement('span');sw.className='frb-md-swatch';sw.style.backgroundColor=t.color;parent.append(sw);}
@@ -74,13 +77,13 @@
       if((m=/^ {0,3}(#{1,6})[ \t]+(?=\S)/.exec(s))){line.classList.add('frb-md-heading','frb-md-h'+m[1].length);body=s.slice(m[0].length);}
       else if((m=/^\s*>[ \t]?/.exec(s))){line.classList.add('frb-md-quote');body=s.slice(m[0].length);}
       else if((m=/^(\s*)([-+*]|\d{1,9}[.)])([ \t]+)(?=\S)/.exec(s))){
-        line.classList.add('frb-md-list');line.style.paddingInlineStart=Math.min(m[1].length,16)*.45+'em';body=s.slice(m[0].length);
+        line.classList.add('frb-md-list');line.style.paddingInlineStart=(.8+Math.min(m[1].length,16)*.45)+'em';body=s.slice(m[0].length);
         const task=/^\[([ xX])\](?:[ \t]+|$)/.exec(body);
         if(task){const box=document.createElement('input');box.type='checkbox';box.checked=task[1]!==' ';box.disabled=readOnly||!onChange;box.className='frb-md-task';box.setAttribute('aria-label','タスク');box.addEventListener('mousedown',e=>{e.stopPropagation();e.preventDefault();});box.addEventListener('click',e=>{e.stopPropagation();e.preventDefault();if(!box.disabled){const at=start+m[0].length+1;onChange(raw.slice(0,at)+(task[1]===' '?'x':' ')+raw.slice(at+1));}});line.append(box);body=body.slice(task[0].length);}
         else {const marker=document.createElement('span');marker.className='frb-md-list-marker';marker.textContent=(m[2].length===1?'•':m[2])+' ';line.append(marker);}
       }
-      if(body)appendInline(line,body);
+      if(body){if(line.classList.contains('frb-md-list')){const content=document.createElement('span');content.className='frb-md-list-body';appendInline(content,body);line.append(content);}else appendInline(line,body);}
     });return root;
   }
   global.FRBMarkdownCore={fenceInfo,escaped,inlineTokens,horizontalRule,render,sourceButton,linkAttributes,openLink};
-})(window);
+})(typeof window!=="undefined"?window:globalThis);

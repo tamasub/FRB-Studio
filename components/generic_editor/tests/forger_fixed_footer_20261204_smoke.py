@@ -44,8 +44,9 @@ with tempfile.TemporaryDirectory() as tmp:
    page.add_script_tag(content='(()=>{'+combined+'\n})();');page.locator('.ge-markdown-host .CodeMirror').first.wait_for(timeout=30000)
    assert page.evaluate("document.documentElement.dataset.documentLayout")=='single-body'
    host=page.locator('#field_body');save=page.locator('#save');reset=page.locator('#reset');cm=host.locator('.CodeMirror').first
+   assert page.locator('#field_title').count()==0
    def assert_fixed():
-    result=page.evaluate("""()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}};return {vh:innerHeight,y:scrollY,root:document.documentElement.scrollHeight,body:rect('#field_body'),save:rect('#save'),footer:rect('footer'),fields:rect('#fields'),title:rect('#field_title')}}""")
+    result=page.evaluate("""()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}};return {vh:innerHeight,y:scrollY,root:document.documentElement.scrollHeight,body:rect('#field_body'),save:rect('#save'),footer:rect('footer'),fields:rect('#fields'),title:rect('main>.heading')}}""")
     assert result['root']<=result['vh']+1 and result['y']==0,result
     assert result['save']['top']>=0 and result['save']['bottom']<=result['vh'] and result['body']['bottom']<=result['footer']['top']+1,result
     assert result['title']['top']>=0 and result['body']['height']>40,result

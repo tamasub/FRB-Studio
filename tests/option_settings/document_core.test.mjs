@@ -61,3 +61,33 @@ test('malformed or unsupported inline definitions do not resolve or write',async
   await assert.rejects(composeDocument(args));assert.deepEqual(await readFile(documentFile),before);
  }
 });
+
+async function markdownFixture(t){
+ const {args,documentFile}=await fixture(t);const md=documentFile.replace(/\.json$/,'.md');await rm(documentFile);
+ const template=path.join(path.dirname(md),'template.json');await writeFile(template,JSON.stringify({view_def:{editor:'generic_editor',views:[{sections:[{type:'form',dataPath:'$',fields:[{field:'body',type:'markdown-editor'}]}]}]},body:'template'}));
+ const raw='<div align="center">\r\n<h1>研究😀</h1>\r\n</div>\r\n\r\n## 本文\r\n';await writeFile(md,raw);return {args:{...args,documentFile:md,markdownTemplate:template},md,target:documentFile,raw};
+}
+test('Markdown normal save preserves bytes; explicit JSON conversion keeps original',async t=>{
+ const {args,md,target,raw}=await markdownFixture(t);const doc=await composeDocument(args);assert.equal(doc.format,'md');assert.equal(doc.edited.body,raw);await assert.rejects(readFile(target),{code:'ENOENT'});
+ const saved=await saveDocument(args,doc);assert.equal(saved.format,'md');assert.equal(await readFile(md,'utf8'),raw);await assert.rejects(readFile(target),{code:'ENOENT'});
+ saved.edited.body+='追記';const mdSaved=await saveDocument(args,saved);assert.equal(await readFile(md,'utf8'),raw+'追記');
+ const jsonSaved=await saveDocument(args,{...mdSaved,format:'json'});assert.equal(jsonSaved.format,'json');assert.equal(args.documentFile,target);assert.equal(JSON.parse(await readFile(target,'utf8')).body,raw+'追記');assert.equal(await readFile(md,'utf8'),raw+'追記');
+ jsonSaved.edited.body+='後続';await saveDocument(args,jsonSaved);assert.equal(JSON.parse(await readFile(target,'utf8')).body,raw+'追記後続');assert.equal(await readFile(md,'utf8'),raw+'追記');
+});
+test('conversion collision: no write before approval; changed target rejects approval',async t=>{
+ const {args,md,target,raw}=await markdownFixture(t);const doc=await composeDocument(args);await writeFile(target,'existing');const request={...doc,format:'json'};const p=await saveDocument(args,request);assert.equal(p.confirmation.overwrite,true);assert.equal(await readFile(target,'utf8'),'existing');assert.equal(args.documentFile,md);
+ await writeFile(target,'other');await assert.rejects(saveDocument(args,{...request,confirmation:p.confirmation.token}),{code:'STALE_REVISION'});assert.equal(await readFile(target,'utf8'),'other');const next=await saveDocument(args,request);await saveDocument(args,{...request,confirmation:next.confirmation.token});assert.equal(JSON.parse(await readFile(target,'utf8')).body,raw);
+});
+test('Markdown loss preview, cancel by not committing, approve conversion; source fence examples ignored',async t=>{
+ const {args,md,target,raw}=await markdownFixture(t);const doc=await composeDocument(args);const rich='```frb-table\n'+JSON.stringify({version:1,rows:[['A'],['B']],align:['left'],sizes:{rows:[20,null],cols:[120]},styles:{table:{background:'#ff0000'},rows:[{},{}],cells:[[{}],[{}]]}})+'\n```';
+ doc.edited.body=raw+'\r\n'+rich+'\n<box>\n中身\n</box>\n';const p=await saveDocument(args,doc);assert.equal(await readFile(md,'utf8'),raw);assert.ok(p.confirmation.warnings.some(w=>w.message.includes('列幅')));assert.ok(p.confirmation.warnings.some(w=>w.message.includes('背景色')));assert.ok(p.confirmation.warnings.some(w=>w.message.includes('レイアウト')));
+ await assert.rejects(saveDocument(args,{...doc,edited:{body:'changed'},confirmation:p.confirmation.token}),{code:'STALE_REVISION'});
+ const saved=await saveDocument(args,{...doc,confirmation:p.confirmation.token});assert.equal(saved.format,'md');assert.ok(saved.edited.body.includes('| A |'));assert.ok(saved.edited.body.includes('中身'));assert.ok(!saved.edited.body.includes('frb-table'));assert.ok(!saved.edited.body.includes('<box>'));await assert.rejects(readFile(target),{code:'ENOENT'});
+ saved.edited.body='````text\n'+rich+'\n<box>\n</box>\n````';const fenced=await saveDocument(args,saved);assert.equal(fenced.edited.body,saved.edited.body);assert.ok(!fenced.confirmation);
+});
+test('JSON -> Markdown: additional metadata warns, original JSON preserved',async t=>{
+ const {args,md,target,raw}=await markdownFixture(t);const doc=await composeDocument(args);await saveDocument(args,{...doc,format:'json'});const data=JSON.parse(await readFile(target,'utf8'));data.extra={value:1};await writeFile(target,JSON.stringify(data));const before=await readFile(target);const json=await composeDocument(args);json.edited.body+='新規';const p=await saveDocument(args,{...json,format:'md'});assert.equal(p.confirmation.overwrite,true);assert.ok(p.confirmation.warnings.some(w=>w.message.includes('extra')));assert.equal(await readFile(md,'utf8'),raw);const saved=await saveDocument(args,{...json,format:'md',confirmation:p.confirmation.token});assert.equal(saved.format,'md');assert.equal(await readFile(md,'utf8'),raw+'新規');assert.deepEqual(await readFile(target),before);
+});
+test('Markdown BOM and stale source preservation',async t=>{
+ const {args,md,raw}=await markdownFixture(t);const bytes=Buffer.from('\ufeff'+raw);await writeFile(md,bytes);const doc=await composeDocument(args);await saveDocument(args,doc);assert.deepEqual(await readFile(md),bytes);doc.edited.body+='x';const saved=await saveDocument(args,doc);assert.equal(await readFile(md,'utf8'),'\ufeff'+raw+'x');await writeFile(md,raw);await assert.rejects(saveDocument(args,saved),{code:'STALE_REVISION'});
+});

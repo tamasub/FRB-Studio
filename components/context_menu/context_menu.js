@@ -17,4 +17,14 @@ class ContextMenu{
  key(e){if(this.closed)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.close();this.owner.focus({preventScroll:true});return;}if(e.target?.closest?.('input,textarea,select,[contenteditable=true]')||e.isComposing)return;const key=e.key==='0'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey?'Enter':e.key;if(!['ArrowDown','ArrowUp','ArrowRight','ArrowLeft','Enter'].includes(key))return;const panel=this.branches.find(x=>x.panel.contains(document.activeElement))?.panel||this.main;if(!panel)return;const buttons=[...panel.querySelectorAll(':scope > button:not(:disabled)')];if(!buttons.length)return;let i=buttons.indexOf(document.activeElement);if(e.key==='ArrowRight'&&document.activeElement?.getAttribute('aria-haspopup')==='menu'){document.activeElement.click();this.sub?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});}else if(e.key==='ArrowLeft'&&this.sub){const b=this.subTrigger;this.clearSub(Math.max(0,this.branches.length-1));b?.focus({preventScroll:true});}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){buttons[(i<0?(e.key==='ArrowDown'?0:buttons.length-1):(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length)].focus({preventScroll:true});}else if(key==='Enter'&&i>=0){const b=buttons[i];b.click();if(b.getAttribute('aria-haspopup')==='menu')this.sub?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});}else return;e.preventDefault();e.stopPropagation();}
  close(){if(this.closed)return;this.closed=true;document.removeEventListener('pointerdown',this.outside,true);document.removeEventListener('scroll',this.scroll,true);g.removeEventListener('resize',this.scroll);document.removeEventListener('keydown',this.keys,true);this.layer.remove();this.onClose();}
 }
-g.FRBContextMenu=ContextMenu;g.FRBPopupUI={icon,button};})(window);
+// Shared raw-text copy for menus, independent of the active editor selection.
+function copyText(value){
+ const text=String(value??'');
+ const fallback=()=>{const focus=document.activeElement,selection=g.getSelection(),ranges=selection?Array.from({length:selection.rangeCount},(_,i)=>selection.getRangeAt(i).cloneRange()):[];
+  const area=document.createElement('textarea');area.value=text;area.style.cssText='position:fixed;left:-10000px;top:0;opacity:0';document.body.append(area);area.select();let ok=false;
+  try{ok=document.execCommand('copy');}finally{area.remove();focus?.focus({preventScroll:true});if(selection){selection.removeAllRanges();for(const range of ranges)selection.addRange(range);}}
+  if(!ok)throw Error('クリップボードへのコピーに失敗しました');};
+ const work=g.navigator.clipboard?.writeText?g.navigator.clipboard.writeText(text).catch(fallback):Promise.resolve().then(fallback);
+ return work.catch(error=>{g.alert(error.message);});
+}
+g.FRBContextMenu=ContextMenu;g.FRBPopupUI={icon,button,copyText};})(window);

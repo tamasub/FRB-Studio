@@ -41,13 +41,16 @@ main{background:var(--panel);border:1px solid var(--line);border-radius:7px;padd
 .field>input:focus,.field>select:focus,.field>textarea:focus,.field-control-row>select:focus{outline:1px solid var(--accent);outline-offset:0}
 footer{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
-#status.error{background:var(--help);color:#d97f63;border-color:#b46b55}
+/* An error is a readable message, not a truncated status badge. */
+header:has(>#status.error),.ge-child-heading:has(>.ge-child-status.error){flex-wrap:wrap;}
+#status.error,.ge-child-status.error{flex:1 0 100%;min-width:0;max-width:100%;max-height:24vh;overflow:auto;text-overflow:clip;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45;padding:6px 9px;border:1px solid #bc6b62;border-radius:5px;background:#fff0ed;color:#922d22;user-select:text;}
+:root[data-theme="dark"] :is(#status.error,.ge-child-status.error){background:#462b29;color:#ffb7ac;border-color:#bc6b62;}
 .field-control-row{display:flex;gap:6px;align-items:stretch}
 .field-control-row select{flex:1;min-width:0}
 .field-control-row .field-help-toggle{flex:none;width:29px;padding:2px 0;font-weight:700;border-radius:5px;color:var(--accent)}
 .field-help[hidden]{display:none}
 .field-help textarea[readonly]{background:var(--help);color:var(--text);border:1px solid var(--line);resize:none;cursor:default;min-height:72px;white-space:pre-wrap}
-@media(max-width:570px){.container{padding:8px}main{padding:10px}footer{flex-wrap:wrap}footer p{width:100%;flex:auto}.status{max-width:130px}}
+@media(max-width:570px){.container{padding:8px}main{padding:10px}footer{flex-wrap:wrap}footer p{width:100%;flex:auto}.status:not(.error){max-width:130px}}
 
 /* Scoped Markdown host: keep native option controls unchanged. */
 .ge-markdown-host{height:clamp(260px,48vh,600px);min-width:0;resize:vertical;overflow:hidden;border:1px solid var(--line);border-radius:7px;}
@@ -66,19 +69,18 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 .ge-markdown-bar button{display:grid;place-items:center;width:28px;height:25px;min-height:0;padding:2px;border-color:transparent;background:transparent;}
 .ge-markdown-content{flex:1;min-height:0;min-width:0;overflow:hidden;}
 
-.ge-file-row{display:flex;align-items:stretch;gap:5px}.ge-file-row>input{flex:1;min-width:0;border:1px solid var(--line);border-radius:5px;padding:5px 8px;background:var(--control);color:var(--text);font:inherit;min-height:29px}.ge-file-pick{flex:none;width:29px;padding:0}.forge-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.forge-document-title{margin-bottom:0}.forge-document-title>input{font-size:23px;font-weight:700;line-height:1.4;border:1px solid transparent;background:transparent;padding:0 0 0 18px;outline-offset:-1px}.forge-document-title>input:read-only{outline:none}.forge-document-body .ge-markdown-host{border-color:transparent;border-radius:0}.forge-document-body{margin-top:0}.forge-document-body .ge-markdown-bar{background:transparent}
+.ge-file-row{display:flex;align-items:stretch;gap:5px}.ge-file-row>input{flex:1;min-width:0;border:1px solid var(--line);border-radius:5px;padding:5px 8px;background:var(--control);color:var(--text);font:inherit;min-height:29px}.ge-file-pick{flex:none;width:29px;padding:0}.forge-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.forge-document-body .ge-markdown-host{border-color:transparent;border-radius:0}.forge-document-body{margin-top:0}.forge-document-body .ge-markdown-bar{background:transparent}
 
-.forge-document-title>input,.forge-document-title>input:focus{border:0;outline:none;box-shadow:none;background:transparent;padding-top:2px;padding-bottom:3px;min-height:38px}
 .forge-document-body .frb-markdown-editor{--frb-bg:var(--panel);--frb-fg:var(--text);--frb-muted:var(--muted);--frb-code:var(--control);--frb-accent:var(--accent)}
 
 .ge-markdown-bar .frb-source-button{border:0!important;}
 .ge-markdown-bar .frb-source-button:hover{background:var(--hover);color:var(--accent);}
 
-/* Document title and mode buttons share the same vertical space. */
-.forge-title-with-toolbar{position:relative;}
-.forge-title-with-toolbar>input{padding-right:76px;}
-.forge-title-with-toolbar>.ge-markdown-bar{position:absolute;right:7px;top:50%;transform:translateY(-50%);padding:0;background:transparent;}
-.forge-title-with-toolbar+.forge-document-body .ge-markdown-content>.frb-markdown-editor>.CodeMirror .CodeMirror-lines{padding-top:4px;}
+/* Document toolbar is part of the existing file header, not a body row. */
+:root[data-editor-mode="document"] .heading h2{flex:1;min-width:0;overflow-wrap:anywhere;}
+:root[data-editor-mode="document"] .heading .ge-markdown-bar{padding:0;background:transparent;}
+:root[data-editor-mode="document"] .explain{margin:4px 0 5px;}
+.forge-document-body .ge-markdown-content>.frb-markdown-editor>.CodeMirror .CodeMirror-lines{padding-top:4px;}
 
 /* Document mode: bound the shell to the viewport, never scroll the footer away.
    Only the field area can scroll for arbitrary ViewDefs. For the standard title /
@@ -90,7 +92,6 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 :root[data-editor-mode="document"] main>.heading,:root[data-editor-mode="document"] main>.explain,:root[data-editor-mode="document"] footer{flex:none;}
 :root[data-editor-mode="document"] #fields{flex:1;min-height:0;overflow:auto;}
 :root[data-editor-mode="document"][data-document-layout="single-body"] #fields{display:flex;flex-direction:column;overflow:hidden;}
-:root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-title{flex:none;}
 :root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-body{flex:1;min-height:0;margin-bottom:0;}
 :root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-body>.ge-markdown-host{flex:1 1 0;min-height:0;height:auto;max-height:100%;}
 :root[data-editor-mode="document"][data-document-layout="single-body"] .forge-document-body .ge-markdown-content>.frb-markdown-editor{min-height:0;}
@@ -107,3 +108,42 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 
 /* Forger document fields are automatically sized; ordinary option fields retain their existing controls. */
 :root[data-editor-mode="document"] .ge-markdown-auto-height{resize:none;}
+
+/* Object array projection and in-memory child Generic Editor. */
+.ge-object-array{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+.ge-array-controls{display:flex;align-items:center;gap:5px;padding:7px;flex-wrap:wrap}
+.ge-array-count{margin-left:auto;color:var(--muted)}
+.ge-array-scroll{overflow:auto;max-height:45vh}
+.ge-array-grid{border-collapse:collapse;width:100%;text-align:left;table-layout:auto}
+.ge-array-grid th,.ge-array-grid td{border-top:1px solid var(--line);padding:7px 9px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ge-array-grid th{background:var(--help);position:sticky;top:0}
+.ge-array-grid tr[aria-selected=true]{background:var(--hover);outline:1px solid var(--accent);outline-offset:-1px}
+.ge-array-grid tbody tr{cursor:pointer}
+.ge-child-forger{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;width:min(720px,94vw);max-height:90vh;padding:0;box-shadow:0 6px 32px #0004}
+.ge-child-forger::backdrop{background:#0005}
+.ge-child-heading{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--panel);z-index:2}
+.ge-child-status{color:var(--muted);font-size:11px}
+.ge-child-fields{padding:14px;overflow:auto;max-height:65vh}
+.ge-child-footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel);position:sticky;bottom:0}
+
+/* Split save control: one flex item, no gap between the two buttons. */
+.ge-save-split{position:relative;display:inline-flex;align-items:stretch;gap:0;flex:none;}
+.ge-save-split:has(>#save[hidden]){display:none;}
+.ge-save-split:has(>#save-format:not([hidden]))>#save{border-radius:5px 0 0 5px;}
+#save-format:not([hidden]){display:grid;place-items:center;flex:0 0 21px;width:21px;min-width:0;padding:0;border-radius:0 5px 5px 0;border-left-color:rgba(255,255,255,.32);}
+#save-format svg{display:block;pointer-events:none;}
+.ge-save-split>button:focus-visible{position:relative;z-index:1;outline:2px solid var(--accent);outline-offset:2px;}
+/* Open upward because the fixed document footer is at the viewport bottom. */
+#save-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:100;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 7px;box-shadow:0 3px 12px #0002;width:max-content;max-width:calc(100vw - 44px);}
+#save-menu:not([hidden]){display:flex;flex-direction:column;gap:0;}
+#save-menu button{display:flex;align-items:center;gap:5px;text-align:left;border:0;border-radius:3px;padding:8px 4px;white-space:normal;}
+#save-menu button svg{flex:none;display:block;pointer-events:none;}
+#save-menu button+button{border-top:1px solid var(--line);border-radius:0 0 3px 3px;margin-top:3px;padding-top:9px;}
+
+.forge-save-confirm{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:16px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:auto;}
+.forge-save-confirm::backdrop{background:#0005;}
+.forge-save-confirm h2{font-size:15px;margin:0 0 10px;}
+.forge-save-confirm p{line-height:1.5;overflow-wrap:anywhere;}
+.forge-save-details{max-height:42vh;overflow:auto;overflow-wrap:anywhere;}
+.forge-save-details li{margin-bottom:6px;line-height:1.5;}
+.forge-save-confirm-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:12px;}
