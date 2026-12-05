@@ -124,7 +124,7 @@ class GenericEditor {
     const isTitle=this.documentMode&&field.field==='title'&&field.type==='text',isBody=this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isTitle||isBody){wrap.classList.add(isTitle?'forge-document-title':'forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?forgerProperties:field.propertyDefinitions,autoHeight:this.documentMode,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
+      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?forgerProperties:field.propertyDefinitions,autoHeight:this.documentMode,template:this.documentMode?{config:this.imageConfig,getHostProperties:()=>{const title=this.inputs.get("title")?.getValue()??this.original?.title;return typeof title==="string"?{title}:{};},request:api,onError:message=>this.status(message,true)}:null});
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     let input;
@@ -147,7 +147,7 @@ class GenericEditor {
     }
     const setReadOnly=v=>{if(input.tagName==='SELECT')input.disabled=v;else input.readOnly=v;};setReadOnly(fieldReadonly(field));
     input.id='field_'+field.field.replace(/\W/g,'_');label.htmlFor=input.id;
-    input.addEventListener('input',changed);
+    input.addEventListener('input',()=>{changed();if(isTitle)for(const a of this.inputs.values())if(a.component){a.component._dirtyPaint=true;a.component._paint();}});
     input.addEventListener('change',()=>this.refreshConditionalVisibility());
     this.inputs.set(field.field,{input,field,wrap,setReadOnly,getValue:()=>input.value,checkValidity:()=>input.checkValidity()});wrap.append(label,input);if(field.type==='file-select')Object.assign(this.inputs.get(field.field),this.mountFilePicker(field,wrap,input,changed));el('fields').appendChild(wrap);
   }

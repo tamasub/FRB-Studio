@@ -25,8 +25,9 @@ with sync_playwright() as p:
     if os.environ.get('FRB_SCREENSHOT'):page.screenshot(path=os.environ['FRB_SCREENSHOT'])
     page.locator('.frb-layout-widget').first.hover();page.locator('.frb-layout-edit').first.click()
     assert page.evaluate('editor.getValue()===mermaidSample')
-    assert page.locator('.frb-layout-diagram').count()==3
-    page.locator('#raw').click()
+    assert page.locator('.frb-layout-diagram').count()==4
+    assert page.locator('.frb-bounded-source-input').is_visible()
+    page.locator('.frb-bounded-source-input').press('Escape')
     page.wait_for_function("document.querySelectorAll('.frb-layout-diagram[data-state=ready]').length===4")
     print('PASS: fenced source editing and preview restoration')
     page.evaluate('editor.setValue("```mermaid\\ninvalid syntax !\\n```");editor.blur()')

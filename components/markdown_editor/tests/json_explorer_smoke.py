@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
         def choose(frame,key):frame.locator('.frb-json-key').get_by_text(key,exact=True).click()
         def start():
             page.evaluate('(text)=>{loadSample(text);editor.cm.setCursor(editor.cm.lastLine(),0);editor.focus()}',initial)
-            page.keyboard.press('/');button=page.locator('.frb-slash-item').filter(has_text='データソースを探索');anchor=button.bounding_box();button.click()
+            page.keyboard.press('/');button=page.locator('.frb-popup-item').filter(has_text='データソースを探索');anchor=button.bounding_box();button.click()
             frames.first.locator('.frb-json-key').get_by_text('work_items',exact=True).wait_for();assert frames.count()==1 and not page.locator('input[type=file]').count();box=frames.first.bounding_box();assert abs(box['x']-min(anchor['x']+anchor['width']+8,1800-box['width']-8))<=2,(box,anchor)
         def grid():choose(frames.nth(0),'work_items');g=frames.nth(1);g.get_by_role('textbox',name='超わがまま検索').wait_for();return g
         # Source selection is an explicit property edit, never part of exploration.
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
         page.evaluate("()=>{const Base=FRBAirGrid;window.FRBAirGrid=class extends Base{constructor(args){super(args);this.native=true;}}}")
         page.evaluate('(text)=>{loadSample(text);editor.cm.setCursor(editor.cm.lastLine(),0);editor.focus()}',initial)
         page.keyboard.press('/')
-        with page.context.expect_page() as event:page.locator('.frb-slash-item').filter(has_text='データソースを探索').click()
+        with page.context.expect_page() as event:page.locator('.frb-popup-item').filter(has_text='データソースを探索').click()
         root_win=event.value;root_win.on('pageerror',lambda e:errors.append(str(e)))
         json_win=root_win;assert len(page.context.pages)==2
         with page.context.expect_page() as event:json_win.get_by_text('work_items',exact=True).click()
@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
         assert f.read_bytes()==before and not errors,errors
         print('PASS: independent Chromium popup windows, cross-window search and insert, parent preservation and all-window cleanup',flush=True)
         page.evaluate('(text)=>{loadSample(text);editor.cm.setCursor(editor.cm.lastLine(),0);editor.focus()}',initial);page.keyboard.press('/')
-        with page.context.expect_page() as event:page.locator('.frb-slash-item').filter(has_text='データソースを探索').click()
+        with page.context.expect_page() as event:page.locator('.frb-popup-item').filter(has_text='データソースを探索').click()
         root_win=event.value
         root_win.get_by_text('work_items',exact=True).wait_for();page.evaluate("window.dispatchEvent(new Event('frb-airgrid-dismiss'))");page.wait_for_function("!document.querySelector('.frb-airgrid-overlay')");assert root_win.is_closed() and page.evaluate('editor.getValue()')==initial
         print('PASS: native-host dismissal event closes every popup and overlay, no insertion',flush=True);browser.close()

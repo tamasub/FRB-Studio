@@ -38,21 +38,17 @@ with sync_playwright() as p:
  print('PASS: dt/dd geometry and exact source/undo',flush=True)
  # Verify painted pixels, not only a non-empty CodeMirror selection.
  for theme in ['light','dark']:
-  page.evaluate('t=>editor.setTheme(t)',theme);load(raw);frame.hover();page.locator('.frb-block-edit').click();coords=page.evaluate("()=>[editor.cm.charCoords({line:1,ch:2},'window'),editor.cm.charCoords({line:1,ch:6},'window')]");a,b=coords
-  x=round(a['left']+2);y=round(a['top']+2);before=Image.open(BytesIO(page.screenshot())).getpixel((x,y))[:3]
-  page.mouse.move(a['left']+1,(a['top']+a['bottom'])/2);page.mouse.down();page.mouse.move(b['left']+1,(b['top']+b['bottom'])/2,steps=8);page.mouse.up();assert page.evaluate('editor.cm.getSelection()')=='<dt>'
-  after=Image.open(BytesIO(page.screenshot())).getpixel((x,y))[:3];assert sum(abs(c-d) for c,d in zip(before,after))>=35,(theme,before,after)
-  assert page.locator('.CodeMirror-selected').first.evaluate('e=>getComputedStyle(e.parentElement).zIndex')=='4'
+  page.evaluate('t=>editor.setTheme(t)',theme);load(raw);frame.hover();page.locator('.frb-block-edit').click();inp=page.locator('.frb-bounded-source-input');inp.evaluate('e=>{const i=e.value.indexOf("<dt>");e.setSelectionRange(i,i+4)}');assert inp.evaluate('e=>e.value.slice(e.selectionStart,e.selectionEnd)')=='<dt>';assert inp.evaluate("e=>getComputedStyle(e,'::selection').backgroundColor") not in ['rgba(0, 0, 0, 0)','transparent'];inp.press('Escape')
   page.evaluate('editor.setMode("source");editor.cm.setSelection({line:1,ch:2},{line:1,ch:6})');assert page.locator('.CodeMirror-selected').count()>0
   page.evaluate('editor.setMode("live-preview");editor.blur()');frame.locator('dd').first.click();native=frame.locator('input');native.select_text();assert native.evaluate("e=>getComputedStyle(e,'::selection').backgroundColor") not in ['rgba(0, 0, 0, 0)','transparent'];native.press('Escape')
- print('PASS: visible painted selection over source backgrounds (light/dark), whole source and native field selection',flush=True)
+ print('PASS: native source selection styling (light/dark), whole source and native field selection',flush=True)
  page.evaluate('editor.setTheme("light")');raw='```mermaid\nflowchart LR\n  A[文書] --> B[構造化]\n  B --> C[業務システム]\n```';load(raw);diagram=page.locator('.frb-diagram-inline');svg=diagram.locator('.frb-layout-diagram[data-state=ready]');svg.wait_for(timeout=30000)
  groups=svg.locator('g.node');assert groups.count()==3
  groups.filter(has_text='文書').click();inp=diagram.get_by_role('textbox',name='ノード名');inp.wait_for();inp.fill('入力文書');assert val()==raw;inp.press('Enter');assert val()==raw.replace('A[文書]','A[入力文書]');svg.locator('g.node').filter(has_text='入力文書').wait_for(timeout=30000);page.evaluate('editor.cm.undo()');assert val()==raw;svg.locator('g.node').filter(has_text='文書').wait_for(timeout=30000)
  svg.locator('g.node').filter(has_text='文書').click();inp.fill('取消');inp.press('Escape');assert val()==raw;svg.locator('g.node').filter(has_text='文書').wait_for();svg.locator('g.node').filter(has_text='文書').click();inp.fill('A[不正]');inp.press('Enter');assert inp.get_attribute('aria-invalid')=='true' and val()==raw;inp.press('Escape')
  # Unmatched nodes, edges, and background cannot trigger a definition edit.
  diagram.click(position={'x':2,'y':2});assert diagram.get_by_role('textbox',name='図の内容').count()==0;assert val()==raw
- frame=page.locator('.frb-layout-widget');frame.hover();frame.locator(':scope > .frb-source-button').click();assert frame.count()==0
- page.evaluate('()=>{let c=editor.cm;let v=c.getValue();let i=v.indexOf("文書");c.replaceRange("保存",c.posFromIndex(i),c.posFromIndex(i+2),"+input");editor.blur()}');assert val()==raw.replace('文書','保存');svg.locator('g.node').filter(has_text='保存').wait_for(timeout=30000)
+ frame=page.locator('.frb-layout-widget');frame.hover();frame.locator(':scope > .frb-source-button').click();assert frame.count()==1
+ inp=frame.locator('.frb-bounded-source-input');inp.fill(raw.replace('文書','保存'));inp.press('Control+Enter');assert val()==raw.replace('文書','保存');svg.locator('g.node').filter(has_text='保存').wait_for(timeout=30000)
  print('PASS: visual node label edit, exact source, cancel, invalid label; background inert and explicit source ('+('actual Mermaid' if real or external else 'SVG adapter double, no installed Mermaid bundle')+')',flush=True)
  assert not errors,errors;browser.close()

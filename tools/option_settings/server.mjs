@@ -12,7 +12,7 @@ import { createJSONBrowser } from './json_browse.mjs';
 import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
-import {imageConfig,storeImage,loadImage} from './image_storage.mjs';
+import {imageConfig,storeImage,loadImage,loadImageReference} from './image_storage.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const editorRoot = path.resolve(here, '../../components/generic_editor');
 // Keep the existing browser URLs; only the physical asset ownership changes.
@@ -52,7 +52,7 @@ const server=http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob: https: http:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'");
   try {
     const u=new URL(req.url,'http://localhost');
     // Host checks protect against DNS rebinding; a per-session token protects
@@ -105,6 +105,7 @@ const server=http.createServer(async (req,res)=>{
       return json(res,200,files.filter(Boolean).sort((a,b)=>b.mtime-a.mtime||a.name.localeCompare(b.name)).slice(0,2000));
     }
     if(req.method==='GET' && u.pathname==='/api/images/config' && documentArgs)return json(res,200,await imageConfig(coreArgs));
+    if(req.method==='GET' && u.pathname==='/api/images/reference' && documentArgs)return json(res,200,await loadImageReference(await imageConfig(coreArgs),documentArgs.documentFile,u.searchParams.get('path')));
     if(req.method==='GET' && u.pathname==='/api/images/read' && documentArgs)return json(res,200,await loadImage(await imageConfig(coreArgs),Object.fromEntries(u.searchParams)));
     if (req.method==='GET' && u.pathname==='/api/options') return json(res,200,documentArgs?[{id:'document',caption:path.basename(opts.document)}]:await optionsCatalog(coreArgs));
     if (req.method==='GET' && u.pathname==='/api/compose') {

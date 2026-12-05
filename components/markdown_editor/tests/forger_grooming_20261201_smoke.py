@@ -43,13 +43,13 @@ with sync_playwright() as p:
  def drag(a,b):
   coords=page.evaluate('''([a,b])=>[editor.cm.charCoords({line:a[0],ch:a[1]},'window'),editor.cm.charCoords({line:b[0],ch:b[1]},'window')]''',[a,b]);x,y=coords
   page.mouse.move(x['left']+1,(x['top']+x['bottom'])/2);page.mouse.down();page.mouse.move(y['left']+1,(y['top']+y['bottom'])/2,steps=12);page.mouse.up()
- load(text);page.locator('.frb-layout-widget').hover();page.locator('.frb-source-button').click();assert field.count()==0
- drag([3,2],[3,10]);assert page.evaluate('editor.cm.getSelection()')=='<legend>',repr(page.evaluate('editor.cm.getSelection()'))
+ load(text);page.locator('.frb-layout-widget').hover();page.locator('.frb-source-button').click();assert field.count()==1
+ inp=page.locator('.frb-bounded-source-input');inp.evaluate('e=>{let i=e.value.indexOf("<legend>");e.setSelectionRange(i,i+8)}');assert inp.evaluate('e=>e.value.slice(e.selectionStart,e.selectionEnd)')=='<legend>';inp.press('Escape')
  assert val()==text
  page.evaluate('editor.setMode("source");editor.cm.scrollTo(0,0)');drag([2,0],[4,0]);assert page.evaluate('editor.cm.getSelection()')=='<fieldset>\n  <legend>動作制約</legend>\n';assert val()==text
  dl='<dl>\n  <dt>Context</dt>\n  <dd>目的・背景・方針</dd>\n</dl>'
- load(dl);page.locator('.frb-html-preview').hover();page.locator('.frb-block-edit').click();drag([1,2],[1,6]);assert page.evaluate('editor.cm.getSelection()')=='<dt>';assert val()==dl
- print('PASS: actual mouse drag selection in fieldset/dl block source and document source',flush=True)
+ load(dl);page.locator('.frb-html-preview').hover();page.locator('.frb-block-edit').click();inp=page.locator('.frb-bounded-source-input');inp.evaluate('e=>{let i=e.value.indexOf("<dt>");e.setSelectionRange(i,i+4)}');assert inp.evaluate('e=>e.value.slice(e.selectionStart,e.selectionEnd)')=='<dt>';inp.press('Escape');assert val()==dl
+ print('PASS: native source selection in fieldset/dl and actual drag in document source',flush=True)
  nested='<fieldset>\n<legend>外側</legend>\n<fieldset>\n<legend>内側</legend>\n- 本文\n</fieldset>\n</fieldset>'
  load(nested);assert field.count()==2;assert val()==nested
  assert page.evaluate('editor.exportStandardMarkdown()')==nested

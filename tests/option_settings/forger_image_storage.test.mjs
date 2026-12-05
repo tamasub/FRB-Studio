@@ -24,3 +24,13 @@ test('allowlisted root, Unicode storage name, unique writes, exact PNG read, no 
  assert.equal((await readdir(path.join(root,'日本語 空白'))).length,2);
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+test('storage variable normalization is local to folder names and rejects traversal',()=>{
+ const r=globalThis.FRBVariableResolver, vars={title:'Markdown / Table Editor サンプル',type:'tech',alias:'%title%'};
+ assert.equal(r.storageName('%title%',vars),'Markdown _ Table Editor サンプル');
+ assert.equal(r.storageName('%type%_%alias%',vars),'tech_Markdown _ Table Editor サンプル');
+ assert.equal(r.resolve('%title%',vars).value,vars.title);
+ assert.equal(r.storageName('%title%',{title:'CON'}),'_CON');
+ assert.equal(r.storageName('%title%',{title:'name.'}),'name_');
+ for(const [expr,v] of [['../escape',vars],['%title%',{title:'../escape'}],['%missing%',vars],['%a%',{a:'%a%'}]])assert.throws(()=>r.storageName(expr,v));
+});

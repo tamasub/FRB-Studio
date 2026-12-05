@@ -18,9 +18,18 @@ with sync_playwright() as p:
    assert page.evaluate('editor.getValue()')==raw
   # Simulate cursor placement on the block boundary by CodeMirror's outer line.
   page.evaluate('()=>{editor.cm.focus();editor.cm.setCursor(2,0)}');assert frame.count()==1,source
-  frame.hover();frame.locator(':scope > .frb-source-button').click();assert frame.count()==0,source
-  assert page.evaluate('editor.cm.getCursor().line')==2,source
-  assert page.evaluate('editor.getValue()')==raw
-  page.evaluate('editor.blur()');assert frame.count()==1,source
-  print('PASS: boundary click / explicit source / blur / unchanged: '+source.splitlines()[0],flush=True)
+  frame.hover();rect=frame.bounding_box();before=page.evaluate('()=>[editor.cm.getScrollInfo().top,editor.cm.heightAtLine(editor.cm.lastLine(),"local"),editor.cm.historySize()]');frame.locator(':scope > .frb-source-button').click();assert frame.count()==1,source
+  inp=frame.locator(':scope > .frb-bounded-source-input');assert inp.input_value()==source
+  def same(a,b):assert all(abs(a[k]-b[k])<1.2 for k in ('x','y','width','height')),(source,a,b)
+  def stable():
+   now=page.evaluate('()=>[editor.cm.getScrollInfo().top,editor.cm.heightAtLine(editor.cm.lastLine(),"local"),editor.cm.historySize()]');assert abs(now[0]-before[0])<1.2 and abs(now[1]-before[1])<1.2 and now[2]==before[2],(source,before,now)
+  same(rect,frame.bounding_box());stable()
+  expand=frame.locator(':scope > .frb-source-expand');overflow=inp.evaluate('e=>e.scrollHeight>e.clientHeight+1||e.scrollWidth>e.clientWidth+1');assert expand.is_visible()==overflow
+  if overflow:
+   expand.click();assert expand.get_attribute('aria-expanded')=='true';assert frame.bounding_box()['height']>=rect['height'];expand.click();same(rect,frame.bounding_box());stable()
+  inp.press('Escape');same(rect,frame.bounding_box());stable();assert page.evaluate('editor.getValue()')==raw
+  frame.hover();frame.locator(':scope > .frb-source-button').click();inp.fill(source.replace('本文','変更本文') if '本文' in source else source+'\n追加');inp.press('Control+Enter');assert page.evaluate('editor.getValue()')!=raw
+  page.evaluate('editor.cm.undo()');assert page.evaluate('editor.getValue()')==raw
+  assert frame.count()==1,source
+  print('PASS: bounded source / exact geometry / expansion / Escape / commit / Undo: '+source.splitlines()[0],flush=True)
  assert not errors,errors;b.close()

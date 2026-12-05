@@ -19,12 +19,12 @@
   // Limited, source-position based syntax. Never render user HTML as HTML.
   function inlineTokens(s, start) {
     const out=[];
-    const re= /(?<code>`+)(?<codeBody>[^`\n]+?)\k<code>(?!`)|(?<link>\[(?<label>[^\]\n]+)\]\((?<url>[^\s()]+)(?:[ \t]+"(?<title>[^"\n]*)")?\))|(?<strong>\*\*|__)(?!\s)(?<strongBody>.+?)(?<!\s)\k<strong>|(?<strike>~~)(?!\s)(?<strikeBody>[^~\n]+?)(?<!\s)~~|(?<em>\*|_)(?!\s)(?<emBody>[^*_\n]+?)(?<!\s)\k<em>/g;
+    const re= /(?<code>`+)(?<codeBody>[^`\n]+?)\k<code>(?!`)|(?<link>\[(?<label>[^\]\n]*)\]\((?<url>[^\s()]+)(?:[ \t]+"(?<title>[^"\n]*)")?\))|(?<strong>\*\*|__)(?!\s)(?<strongBody>.+?)(?<!\s)\k<strong>|(?<strike>~~)(?!\s)(?<strikeBody>[^~\n]+?)(?<!\s)~~|(?<em>\*|_)(?!\s)(?<emBody>[^*_\n]+?)(?<!\s)\k<em>/g;
     re.lastIndex=start;
     for(let m;(m=re.exec(s));){
       const g=m.groups, from=m.index,to=from+m[0].length;
       if(escaped(s,from))continue;
-      if(g.link){out.push({from,to,bodyFrom:from+1,bodyTo:from+1+g.label.length,cls:'link',url:g.url,title:g.title});continue;}
+      if(g.link){if(!g.label&&(s[from-1]!=='!'||escaped(s,from-1)))continue;out.push({from,to,bodyFrom:from+1,bodyTo:from+1+g.label.length,cls:'link',url:g.url,title:g.title});continue;}
       const delim=g.code||g.strong||g.strike||g.em;
       if(escaped(s,to-delim.length))continue;
       if(delim[0]==='_'&&/[\p{L}\p{N}]/u.test(s[from-1]||''))continue;

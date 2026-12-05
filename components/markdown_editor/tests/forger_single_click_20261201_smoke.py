@@ -37,8 +37,8 @@ with sync_playwright() as p:
  print('PASS: details disclosure independent from one-click title/body editing, open state and source fidelity',flush=True)
  for raw in ['<diagram>\nA --> B\n</diagram>','```mermaid\nflowchart TD\nA --> B\n```','<box>\n<diagram>\nA --> B\n</diagram>\n</box>']:
   load(raw);diagram=page.locator('.frb-diagram-inline');diagram.wait_for();diagram.click(position={'x':2,'y':2});assert page.get_by_role('textbox',name='図の内容').count()==0 and val()==raw
-  frame=page.locator('.frb-layout-widget').first;frame.hover();frame.locator(':scope > .frb-source-button').click();assert frame.count()==0
-  page.evaluate('()=>{let c=editor.cm;let v=c.getValue();let n=v.indexOf("A --> B");c.replaceRange("A --> C",c.posFromIndex(n),c.posFromIndex(n+7),"+input")}');assert val()==raw.replace('A --> B','A --> C'),val();undo();assert val()==raw
+  frame=page.locator('.frb-layout-widget').first;frame.hover();frame.locator(':scope > .frb-source-button').click();assert frame.count()==1
+  inp=frame.locator('.frb-bounded-source-input');inp.fill(raw.replace('A --> B','A --> C'));inp.press('Control+Enter');assert val()==raw.replace('A --> B','A --> C'),val();undo();assert val()==raw
  print('PASS: diagram, fenced Mermaid, nested diagram background is inert; explicit source, edit, undo',flush=True)
  load('`code`\n\n<box>\n`code`\n</box>');assert page.locator('.frb-code').first.evaluate('e=>getComputedStyle(e).getPropertyValue("--frb-inline-code-mix").trim()')=='11%';assert page.locator('.frb-md-code').first.evaluate('e=>getComputedStyle(e).getPropertyValue("--frb-inline-code-mix").trim()')=='11%'
  # both themes use the same percentage without changing fenced block colors

@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as td:
                 initial=page.evaluate('editor.getValue()');assert str(db) in initial
                 page.locator('.frb-doc-properties').wait_for();assert page.evaluate('FRBDocumentProperties.source(editor.getValue()).type')=='sqlite'
                 print('PASS: frontmatter display + source descriptor + no source mutation')
-                page.keyboard.press('/');page.locator('.frb-slash-menu').wait_for();page.locator('.frb-slash-item').filter(has_text='データソースを探索').click()
+                page.keyboard.press('/');page.locator('.frb-popup-main').wait_for();page.locator('.frb-popup-item').filter(has_text='データソースを探索').click()
                 page.locator('.frb-data-choices button').filter(has_text='Launch Index').wait_for();page.keyboard.press('ArrowRight');page.locator('.frb-data-choices button').filter(has_text='files').wait_for();page.keyboard.press('ArrowRight')
                 query=page.get_by_role('textbox',name='超わがまま検索');query.wait_for();page.wait_for_function("explorer.rows.length===10476")
                 assert page.locator('.frb-data-list .frb-data-row').count()==100
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as td:
                 page.evaluate('editor.cm.redo()');assert page.evaluate('editor.getValue()')==actual
                 print('PASS: selected columns + editable table insertion + source fidelity + undo/redo')
                 page.evaluate('editor.setValue(baseline);editor.cm.setCursor(editor.cm.lastLine(),0);editor.focus()');page.keyboard.press('/');page.keyboard.press('Escape');assert page.evaluate('editor.getValue()')==initial
-                page.locator('#readonly').check();page.evaluate('editor.focus()');page.keyboard.press('/');assert not page.locator('.frb-slash-menu').is_visible();assert page.evaluate('editor.getValue()')==initial
+                page.locator('#readonly').check();page.evaluate('editor.focus()');page.keyboard.press('/');assert not page.locator('.frb-popup-main').is_visible();assert page.evaluate('editor.getValue()')==initial
                 assert not errors,errors
                 print('PASS: cancel and read-only preserve source')
                 b.close()

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {readFile,mkdir,realpath,lstat,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 const configName='forger_image_roots.json';
@@ -28,4 +29,19 @@ export async function loadImage(cfg,{root,storage,name}){
  if(!validName(name)||!name.toLowerCase().endsWith('.png'))throw Error('画像ファイル名が不正です');
  const dest=await folder(cfg,root,storage,false),file=path.join(dest,name),st=await lstat(file);if(!st.isFile()||st.isSymbolicLink()||st.size>21*1024*1024||!equal(await realpath(file),file))throw Error('画像が読み込めません');
  const buf=await readFile(file);if(!buf.subarray(0,8).equals(pngSig))throw Error('PNG形式が必要です');return {data:'data:image/png;base64,'+buf.toString('base64')};
+}
+
+// Read-only ordinary Markdown image references. No unrestricted file-serving API.
+export async function loadImageReference(cfg,documentFile,value){
+ if(typeof value!=='string'||!value||value.length>4096||/[\x00-\x1f]/.test(value))throw Error('画像パスが不正です');
+ let decoded;if(/^file:\/\/\//i.test(value)){decoded=fileURLToPath(value);}else{try{decoded=decodeURIComponent(value);}catch{decoded=value;}}
+ if(/[\x00-\x1f]/.test(decoded)||/^[/\\]{2}/.test(decoded)||(/^[a-z][a-z0-9+.-]*:/i.test(decoded)&&!(/^[a-z]:[/\\]/i.test(decoded))))throw Error('画像パスが不正です');
+ const file=path.resolve(path.dirname(documentFile),decoded);
+ const within=(base,target)=>{const r=path.relative(base,target);return !!r&&!path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep);};
+ const roots=[path.dirname(documentFile),...Object.values(cfg.image_roots)];if(!roots.some(root=>within(path.resolve(root),file)))throw Error('許可された画像フォルダー外です');const actual=await realpath(file);let allowed=false;for(const root of roots){try{const base=await realpath(root);if(within(base,actual)){allowed=true;break;}}catch{}}
+ if(!allowed)throw Error('許可された画像フォルダー外です');
+ const st=await lstat(actual);if(!st.isFile()||st.size>21*1024*1024)throw Error('画像を読み込めません');
+ const buf=await readFile(actual),ext=path.extname(actual).toLowerCase();
+ const type=ext==='.png'&&buf.subarray(0,8).equals(pngSig)?'png':/^[.]jpe?g$/.test(ext)&&buf[0]===255&&buf[1]===216&&buf[2]===255?'jpeg':ext==='.gif'&&/^GIF8[79]a$/.test(buf.toString('ascii',0,6))?'gif':ext==='.webp'&&buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP'?'webp':ext==='.bmp'&&buf.toString('ascii',0,2)==='BM'?'bmp':null;
+ if(!type)throw Error('未対応または不正な画像形式です');return {data:'data:image/'+type+';base64,'+buf.toString('base64')};
 }

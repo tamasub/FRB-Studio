@@ -141,5 +141,51 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 /* Forger template widgets: preserve source and ordinary text typography. */
 .frb-variable-value { white-space:pre-wrap; }
 .frb-variable-warning { text-decoration:underline dotted #bc7940; }
-.frb-managed-image { display:inline-block; max-width:100%; vertical-align:middle; }
+/* Image source is an overlay, never a new line or a replacement line box. */
+.frb-managed-image { position:relative; display:inline-block; max-width:100%; min-width:32px; min-height:24px; vertical-align:middle; box-sizing:border-box; white-space:normal; }
 .frb-managed-image img { display:block; max-width:100%; max-height:65vh; height:auto; object-fit:contain; }
+.frb-managed-image.frb-image-sized img { width:100%; max-height:none; }
+.frb-managed-image img[hidden],.frb-managed-image [hidden] { display:none!important; }
+.frb-managed-image>.frb-image-source-toggle { position:absolute; top:0; right:0; z-index:3; padding:2px; background:var(--frb-bg); color:var(--frb-fg); }
+.frb-managed-image>.frb-image-source-toggle svg { width:16px; height:16px; }
+.frb-managed-image.frb-image-source-open>.frb-image-source-toggle { opacity:1; pointer-events:auto; }
+.frb-managed-image.frb-image-source-open>img,.frb-managed-image.frb-image-source-open>.frb-image-error { visibility:hidden; }
+.frb-managed-image>.frb-image-source-input { position:absolute; inset:0; z-index:2; box-sizing:border-box; width:100%; height:100%; min-height:0!important; margin:0; border:1px solid var(--frb-muted); border-radius:3px; padding:3px 23px 3px 4px; resize:none; overflow:auto; font:12px/1.5 Consolas,monospace; color:var(--frb-fg); background:var(--frb-code); white-space:pre-wrap; overflow-wrap:anywhere; }
+.frb-managed-image>.frb-image-source-input[aria-invalid=true] { outline:2px solid #c65b5b; outline-offset:-2px; }
+.frb-managed-image>.frb-image-resize-handle { position:absolute; right:0; bottom:0; width:15px; height:15px; z-index:3; cursor:nwse-resize; touch-action:none; opacity:0; pointer-events:none; background:var(--frb-bg); border-radius:3px 0 0 0; }
+.frb-managed-image>.frb-image-resize-handle::after { content:''; position:absolute; right:3px; bottom:3px; width:8px; height:8px; border-right:2px solid var(--frb-accent); border-bottom:2px solid var(--frb-accent); }
+.frb-managed-image:hover>.frb-image-resize-handle,.frb-managed-image.frb-image-resizing>.frb-image-resize-handle { opacity:1; pointer-events:auto; }
+.frb-managed-image.frb-image-source-open>.frb-image-resize-handle { display:none; }
+.frb-image-error { display:block; min-height:24px; overflow-wrap:anywhere; }
+
+/* Variable source uses the exact in-flow preview footprint. */
+.frb-variable-value{display:inline-block;position:relative;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline;}
+.frb-variable-value.frb-inline-overlay-active>.frb-inline-overlay-preview{display:inline;white-space:inherit;}
+.frb-variable-value.frb-inline-overlay-active>.frb-inline-overlay-input{white-space:pre;overflow:auto;box-shadow:none;background:var(--frb-code);}
+
+/* Bounded source controls: no in-flow geometry change until explicitly expanded. */
+.frb-markdown-editor .frb-source-expand[hidden]{display:none!important;}
+.frb-markdown-editor .frb-source-expand{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;min-width:0!important;min-height:0!important;padding:1px!important;margin:0;border:0;border-radius:3px;background:var(--frb-bg);color:var(--frb-fg);cursor:pointer;line-height:1;}
+.frb-markdown-editor .frb-source-expand:hover,.frb-markdown-editor .frb-source-expand:focus-visible{background:var(--frb-code);color:var(--frb-accent);outline:1px solid var(--frb-accent);}
+.frb-markdown-editor .frb-source-expand svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;}
+.frb-markdown-editor .frb-source-expand-floating{position:absolute;top:-20px;right:0;z-index:7;}
+.frb-markdown-editor .frb-source-expand-adjacent{position:absolute;top:0;right:23px;z-index:4;}
+.frb-markdown-editor .frb-source-expanded{display:inline-block;vertical-align:top;}
+.frb-markdown-editor .frb-grid-source-panel.frb-source-expanded{display:inline-flex;}
+.frb-markdown-editor .frb-source-expanded>.frb-inline-overlay-input{max-height:100%;}
+
+/* Very short icons must keep source controls clear of the resize handle. */
+.frb-managed-image.frb-image-compact-controls>.frb-image-source-toggle,.frb-managed-image.frb-image-compact-controls>.frb-source-expand-adjacent{top:-20px;}
+
+/* One explicit bounded source surface for composite blocks and images.
+   Existing preview stays in flow; source and controls never add line boxes. */
+.frb-markdown-editor .frb-bounded-source-open{position:relative;box-sizing:border-box;}
+.frb-markdown-editor .frb-bounded-source-open>:not(.frb-source-button):not(.frb-source-expand):not(.frb-bounded-source-input){visibility:hidden;pointer-events:none;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-source-button{opacity:1;pointer-events:auto;position:absolute;top:0;right:0;z-index:5;float:none;background:var(--frb-bg);}
+.frb-markdown-editor .frb-bounded-source-open>.frb-bounded-source-input{position:absolute;inset:0;z-index:3;display:block;box-sizing:border-box;width:100%;height:100%;min-height:0!important;max-height:100%;margin:0;padding:4px 25px 4px 5px;resize:none;overflow:auto;white-space:pre;font:12px/1.5 Consolas,monospace;background:var(--frb-code);color:var(--frb-fg);border:1px solid var(--frb-muted);border-radius:3px;}
+.frb-markdown-editor .frb-bounded-source-input[aria-invalid=true]{outline:2px solid #c65b5b;outline-offset:-2px;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-source-expand-adjacent{z-index:6;}
+.frb-markdown-editor .frb-bounded-source-short>.frb-source-button,.frb-markdown-editor .frb-bounded-source-short>.frb-source-expand-adjacent{top:-20px;}
+.frb-markdown-editor .frb-fieldset-legend.frb-inline-overlay-active{display:inline-block;vertical-align:baseline;}
+
+.frb-markdown-editor .frb-managed-image.frb-bounded-source-open>.frb-bounded-source-input{white-space:pre-wrap;overflow-wrap:anywhere;}

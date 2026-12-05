@@ -57,9 +57,9 @@ with sync_playwright() as p:
     assert page.locator('.frb-html-preview dl').count()==2
     assert page.locator('.frb-html-preview dl strong').inner_text()=='赤い'
     page.locator('.frb-html-preview').first.hover();page.locator('.frb-html-preview .frb-block-edit').first.click()
-    assert page.evaluate('editor.cm.getLine(editor.cm.getCursor().line).startsWith("<details>")')
+    assert page.locator('.frb-bounded-source-input').input_value().startswith('<details>')
     assert page.evaluate('editor.getValue()===qiitaSample')
-    page.evaluate('editor.blur()')
+    page.locator('.frb-bounded-source-input').press('Escape')
     assert page.locator('.frb-html-preview details').first.evaluate('(e)=>e.open')==True
     print('PASS: safe details and definition list preview, toggle, source access, original unchanged')
     # Literal HTML, escaped markers and fenced syntax remain inert.

@@ -22,12 +22,12 @@ with sync_playwright() as p:
     if os.environ.get('FRB_LAYOUT_SCREENSHOT'):page.screenshot(path=os.environ['FRB_LAYOUT_SCREENSHOT'])
     print('PASS: all four components, nested table and box, graph edges, no source mutation')
     page.locator('.frb-layout-widget').first.hover();page.locator('.frb-layout-edit').first.click()
-    assert page.locator('.frb-layout-column').count()==0
+    assert page.locator('.frb-layout-column').count()==1
     assert page.evaluate('editor.getValue()')==original
-    page.evaluate('editor.cm.setCursor({line:4,ch:0})');page.keyboard.insert_text('追加 ')
+    inp=page.locator('.frb-bounded-source-input');inp.fill(inp.input_value().replace('## 共通の構造化データ','## 追加 共通の構造化データ'));inp.press('Control+Enter')
     assert '追加 ' in page.evaluate('editor.getValue()')
-    page.keyboard.press('Control+z');assert page.evaluate('editor.getValue()')==original
-    page.locator('#raw').click();assert page.locator('.frb-layout-column').count()==1
+    page.evaluate('editor.cm.undo()');assert page.evaluate('editor.getValue()')==original
+    assert page.locator('.frb-layout-column').count()==1
     print('PASS: source editing, undo, passive display restoration')
     for kind in ['box','row','column','diagram']:
         page.locator('#insert-component').select_option(kind)

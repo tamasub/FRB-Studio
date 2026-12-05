@@ -11,5 +11,22 @@
   const value=expand(text,[]);if(strict&&errors.length)throw Error(errors[0]);return {value,errors};
  }
  function properties(raw){const p=g.FRBDocumentProperties?.parse(raw);return Object.fromEntries((p?.properties||[]).filter(x=>x.editable&&['string','number','boolean'].includes(typeof x.value)).map(x=>[x.key,x.value]));}
- g.FRBVariableResolver={resolve,properties,pattern};
+ // Only substituted folder-name fragments are normalized; literal paths remain
+ // subject to strict server-side validation. Preview text is never normalized.
+ function storageName(expression,vars){
+  if(typeof expression!=='string'||!expression)throw Error('画像収録フォルダー名が未設定です');
+  const token=pattern(),literal=expression.replace(token,'');
+  if(/[<>:"/\\|?*\x00-\x1f]/.test(literal))throw Error('画像収録フォルダー名が不正です');
+  const value=expression.replace(pattern(),(raw)=>{
+   const v=resolve(raw,vars,{strict:true}).value;
+   if(v.split(/[\\/]/).some(x=>x==='..'||x==='.'))throw Error('画像収録フォルダー名が不正です');
+   return v.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_');
+  });
+  if(!pattern().test(expression))return value;
+  let name=value.replace(/[. ]+$/g,m=>'_'.repeat(m.length));
+  if(/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name))name='_'+name;
+  if(!name||name.length>180)throw Error('画像収録フォルダー名が不正です（空または180文字超）');
+  return name;
+ }
+ g.FRBVariableResolver={resolve,properties,pattern,storageName};
 })(globalThis);
