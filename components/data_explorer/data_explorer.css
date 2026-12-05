@@ -82,3 +82,5 @@
 
 /* Direct SQLite exploration also uses the shared multi-column result grid. */
 .frb-data-list .frb-json-result-row,.frb-data-list .frb-json-result-header{width:max-content;min-width:100%;box-sizing:border-box}
+
+.frb-property-choice-layer{position:fixed;inset:0;z-index:12000;pointer-events:none}.frb-property-choice-layer .studio-smart-search-suggestions{pointer-events:auto}

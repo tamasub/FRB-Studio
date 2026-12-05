@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFile,mkdir,realpath,lstat,writeFile} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 const configName='forger_image_roots.json';
 export async function imageConfig({systemRoot,userRoot}){
  let cfg;for(const dir of [userRoot,systemRoot]){try{cfg=JSON.parse(await readFile(path.join(dir,configName),'utf8'));break;}catch(e){if(e.code!=='ENOENT')throw e;}}
@@ -20,9 +20,18 @@ async function folder(cfg,root,storage,create){
  if(create)await mkdir(dest,{recursive:false}).catch(e=>{if(e.code!=='EEXIST')throw e;});
  const st=await lstat(dest);if(!st.isDirectory()||st.isSymbolicLink()||!equal(await realpath(dest),dest))throw Error('画像収録先が許可範囲外です');return dest;
 }
-export async function storeImage(cfg,{root,storage,data}){
+export async function storeImage(cfg,{root,storage,data,mode='folder'}){
  if(typeof data!=='string'||data.length>28*1024*1024||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw Error('PNGデータが不正です');
  const buf=Buffer.from(data,'base64');if(buf.length<33||!buf.subarray(0,8).equals(pngSig)||buf.toString('ascii',12,16)!=='IHDR')throw Error('PNG形式が必要です');
+ if(mode==='hash'){
+  const digest=createHash('sha256').update(buf).digest('hex');
+  const first=await folder(cfg,root,digest.slice(0,2),true);const dest=path.join(first,digest.slice(2,4));
+  await mkdir(dest).catch(e=>{if(e.code!=='EEXIST')throw e;});const st=await lstat(dest);if(!st.isDirectory()||st.isSymbolicLink()||!equal(await realpath(dest),dest))throw Error('画像収録先が許可範囲外です');
+  const name=digest+'.png',file=path.join(dest,name);
+  try{await writeFile(file,buf,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;const st=await lstat(file);if(!st.isFile()||st.isSymbolicLink()||!equal(await realpath(file),file)||!(await readFile(file)).equals(buf))throw Error('ハッシュ画像の実体が一致しません');}
+  return {name,relative:digest.slice(0,2)+'/'+digest.slice(2,4)+'/'+name};
+ }
+ if(mode!=='folder')throw Error('画像収録方式が不正です');
  const dest=await folder(cfg,root,storage,true);const name=new Date().toISOString().replace(/[-:TZ.]/g,'')+'_'+randomUUID()+'.png';await writeFile(path.join(dest,name),buf,{flag:'wx'});return {name};
 }
 export async function loadImage(cfg,{root,storage,name}){

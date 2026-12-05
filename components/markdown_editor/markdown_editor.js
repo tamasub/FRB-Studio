@@ -400,7 +400,8 @@
       try{
         const original=cm.getValue(),header=global.FRBDocumentProperties.parse(original),props=this._templateProperties(),added={};
         if(original.startsWith('---\n')&&!header)throw Error('プロパティの定義を確認してください');
-        for(const key of ['image_root','image_storage_id']){
+        const mode=props.image_storage_mode||'folder';if(!['folder','hash'].includes(mode))throw Error('image_storage_mode が不正です');
+        for(const key of mode==='hash'?['image_root']:['image_root','image_storage_id']){
           const entries=header?.properties.filter(p=>p.key===key)||[];
           if(entries.length&&(!entries[0].editable||typeof entries[0].value!=='string'||entries.length!==1))throw Error(key+' の定義が不正です');
           if(!props[key]){
@@ -411,15 +412,15 @@
         if(Object.keys(added).length&&header&&!header.canAdd)throw Error('プロパティを安全に追加できません');
         const from=selection?.from||cm.getCursor('from'),to=selection?.to||cm.getCursor('to');
         if(header&&from.line<=header.end&&!(from.line===header.end&&to.line===header.end&&from.ch===3&&to.ch===3&&header.end===cm.lastLine()))throw Error('本文の位置に画像を貼り付けてください');
-        const vars={...props,...added},root=this._resolveTemplate('%image_root%',true,vars).value,storage=global.FRBVariableResolver.storageName(vars.image_storage_id,this._templateVars(vars));
+        const vars={...props,...added},root=this._resolveTemplate('%image_root%',true,vars).value,storage=mode==='hash'?'':global.FRBVariableResolver.storageName(vars.image_storage_id,this._templateVars(vars));
         if(!blob.size||blob.size>30*1024*1024)throw Error('画像サイズが上限を超えています');
         const url=URL.createObjectURL(blob);let data;
         try{const image=new Image();image.src=url;await image.decode();if(image.width*image.height>40000000||!image.width||!image.height)throw Error('画像の画素数が上限を超えています');const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;canvas.getContext('2d').drawImage(image,0,0);data=canvas.toDataURL('image/png').split(',')[1];}finally{URL.revokeObjectURL(url);}
         if(this.cm!==cm||cm.getValue()!==original||this._readonly||!this._enabled)throw Error('編集中の文書が変わりました。再度貼り付けてください');
-        const {name}=await host.request('/api/images/store',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({root,storage,data})});
+        const {name,relative}=await host.request('/api/images/store',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({root,storage,data,mode})});
         if(this.cm!==cm||cm.getValue()!==original||this._readonly||!this._enabled)throw Error('画像は収録済みですが本文が変わったためリンクを挿入しませんでした');
         // Apply header and link in a single undoable operation, without resetting history.
-        const a=cm.indexFromPos(from),b=cm.indexFromPos(to),line='![画像](%image_root%/%image_storage_id%/'+name+')';
+        const a=cm.indexFromPos(from),b=cm.indexFromPos(to),line='![画像](%image_root%/'+(mode==='hash'?relative:'%image_storage_id%/'+name)+')';
         let prefix='',oldLength=0;
         if(Object.keys(added).length){
           if(header){const lines=header.lines.slice();for(const [key,value] of Object.entries(added)){const entry=header.properties.find(p=>p.key===key);if(entry)lines[entry.line]=key+': '+JSON.stringify(value);else lines.splice(lines.length-1,0,key+': '+JSON.stringify(value));}prefix=lines.join('\n');oldLength=header.lines.join('\n').length;}
@@ -533,6 +534,15 @@
         requestAnimationFrame(()=>{if(restore())requestAnimationFrame(()=>{restore();if(this._clickRestore===g)this._clickRestore=null;});});
       }
     }
+    getDocumentProperties(){return Object.fromEntries((global.FRBDocumentProperties.parse(this.getValue())?.properties||[]).filter(p=>p.editable).map(p=>[p.key,p.value]));}
+    updateDocumentProperties(values){
+      this.commitPendingEdits();const raw=this.getValue(),header=global.FRBDocumentProperties.parse(raw);
+      const next=global.FRBDocumentProperties.update(raw,values);
+      if(next===header.lines.join('\n'))return;
+      if(!this.cm)throw Error('文書が開かれていません');
+      // Same CodeMirror change event and undo history as manual property editing.
+      this.cm.replaceRange(next,pos(0,0),pos(header.end,header.lines.at(-1).length),'frb-properties');
+    }
     setValue(value) {
       if(typeof value!=='string') throw new TypeError('Markdown value must be string');
       this._raw=value;this._clickRestore=null;this._textGesture=null;this._detailsState.clear(); if(!this.cm)return;this._inlineEdit?.dispose();
@@ -557,7 +567,7 @@
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
     destroy(){if(this.cm){document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
-    _clearPaint(){this._propertyPopup?.destroy();this._propertyPopup=null;this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];}
+    _clearPaint(){this.root?.querySelectorAll('.frb-doc-properties').forEach(x=>x.disposePropertyCombo?.());this._propertyPopup?.destroy();this._propertyPopup=null;this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];}
     _line(i,cls){const name='frb-'+cls;const h=this.cm.addLineClass(i,'text',name);this._classes.push([h,name]);}
     _mark(i,a,b,options){if(a>=b)return;this._marks.push(this.cm.markText(pos(i,a),pos(i,b),options));}
     _syntax(i,a,b,active,replacement){
@@ -650,7 +660,7 @@
       if(pending){this._pendingTable=null;if(pending.restore){queueMicrotask(()=>{if(grid.root.isConnected)grid.focus();});}}
     }
     _paint(){
-      if(!this.cm||this._painting||this._composing||this._inlineEdit||this._textGesture||(!this._dirtyPaint&&(this._propertyPopup?.isOpen||this._contextPopup)))return;
+      if(!this.cm||this._painting||this._composing||this._inlineEdit||this._textGesture||(!this._dirtyPaint&&(this._propertyPopup?.isOpen||this._contextPopup||this.root?.querySelector('.frb-doc-properties')?.propertyComboOpen?.())))return;
       const cm=this.cm;
       // A nonempty selection is not an editing caret. Keep the rendered document
       // (including the heights of atomic widgets) stable until the range collapses.

@@ -30,7 +30,8 @@ for (let i=2;i<process.argv.length;i+=2) {
 const coreArgs={studioRoot:opts.studioroot,systemRoot:opts.systemroot,userRoot:opts.userroot};
 if (!Object.values(coreArgs).every(Boolean)) throw new Error('Usage: server.mjs --studio-root <dir> --system-root <dir> --user-root <dir>');
 for(const asset of [...markdownStyles,...markdownScripts])staticFiles.set(asset,path.join(coreArgs.studioRoot,asset.slice(1)));
-const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories}}:null;
+const actionRegistryPath=path.join(path.dirname(coreArgs.systemRoot),'defaults','forger_actions.json');
+const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories},actionRegistryPath}:null;
 const expRoots=Array.isArray(opts.exproots)?opts.exproots.filter(r=>r&&typeof r.path==='string'&&typeof r.label==='string'&&path.isAbsolute(r.path)):null;
 const jsonBrowser=createJSONBrowser([
   ...(expRoots||[]),

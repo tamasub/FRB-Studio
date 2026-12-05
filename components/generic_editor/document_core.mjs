@@ -2,14 +2,16 @@
 import path from 'node:path';
 import {portableFilePath,expandFilePath} from './file_path_contract.mjs';
 import { fieldReadonly, isLockable, documentActions } from './field_contract.mjs';
-import { realpath } from 'node:fs/promises';
+import '../document_properties/document_properties.js';
+import { createHash } from 'node:crypto';
+import { readFile, realpath } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { OptionSettingsError, jsonFile, pathParts, getPath, setPath, leaves, viewDefFields, checkValue, atomicSaveJson } from '../../tools/option_settings/options_core.mjs';
 const fail=(message,code='BAD_DOCUMENT')=>{throw new OptionSettingsError(message,code);};
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 // Avoid silently losing precision in unrelated fields during JSON reserialization.
 function checkNumbers(v){if(typeof v==='number'&&(!Number.isFinite(v)||(Number.isInteger(v)&&!Number.isSafeInteger(v))))fail('安全に保持できない数値があります');if(v&&typeof v==='object')for(const x of Object.values(v))checkNumbers(x);}
-async function load({documentFile,studioRoot,selectOptions={},userProfile=process.env.USERPROFILE}){
+async function load({documentFile,studioRoot,selectOptions={},actionRegistryPath,userProfile=process.env.USERPROFILE}){
   const file=await realpath(documentFile);
   if(file!==documentFile && path.resolve(documentFile)!==file)fail('文書の実体パスが変更されました。開き直してください。');
   if(path.extname(file).toLowerCase()!=='.json')fail('JSONファイルが必要です');
@@ -36,7 +38,12 @@ async function load({documentFile,studioRoot,selectOptions={},userProfile=proces
   if(fields.some(f=>f.field==='view_def'||f.field.startsWith('view_def.')))fail('view_defは編集対象にできません');
   checkNumbers(data);
   for(const field of fields){const parts=pathParts(field.field);const value=getPath(data,parts);if(!value.found)fail('DataJSONに項目がありません: '+field.field);checkValue(field,value.value,value.value);setPath(edited,parts,field.type==='file-select'?portableFilePath(value.value,userProfile):value.value);}
-  const revision=current.revision+':'+definition.revision;
+  let registry={},registryRevision='none';
+  if(actionRegistryPath){try{const raw=await readFile(actionRegistryPath);registry=JSON.parse(raw.toString('utf8').replace(/^\uFEFF/,'')).actions||{};registryRevision=createHash('sha256').update(raw).digest('hex');}catch(e){if(e.code!=='ENOENT')throw e;}}
+  // Never expose executable paths from installed definitions to the document.
+  delete viewDef.registered_actions;
+  if(registryRevision!=='none')viewDef.registered_actions=Object.entries(registry).map(([id,a])=>({id,action_ref:id,caption:a.caption,caption_rules:a.caption_rules,propertyDefinitions:a.propertyDefinitions||[],enabled:a.enabled!==false,show_progress:a.show_progress!==false,show_completion:a.show_completion!==false}));
+  const revision=current.revision+':'+definition.revision+(registryRevision==='none'?'':':'+registryRevision);
   return {file,data,fields,current,revision,viewDef,edited,id:'document',caption:path.basename(file),mode:'document'};
 }
 const publicDoc=({id,caption,viewDef,edited,revision,mode})=>({id,caption,viewDef,edited,revision,mode});
@@ -51,7 +58,12 @@ async function mergeDocument(args,{edited,revision}){
 }
 export async function prepareDocumentAction(args,body){
   const {d,result}=await mergeDocument(args,body);
-  const action=documentActions(d.viewDef).find(a=>a.id===body.action_id);
+  const header=globalThis.FRBDocumentProperties.parse(result.body);
+  const props=header?.properties.filter(p=>p.key==='actions')||[];
+  const selected=props.length===1&&props[0].editable&&Array.isArray(props[0].value)?props[0].value:[];
+  const registered=(d.viewDef.registered_actions||[]).find(a=>a.id===body.action_id&&selected.includes(a.id));
+  const legacy=documentActions(d.viewDef).find(a=>a.id===body.action_id);
+  const action=registered||legacy&&Object.fromEntries(Object.entries(legacy).filter(([key])=>key!=='action_ref'));
   if(!action?.enabled)fail('実行できないActionです');
   for(const field of d.fields)if(field.type==='file-select'){const parts=pathParts(field.field);setPath(result,parts,expandFilePath(getPath(result,parts).value,args.userProfile));}
   return {action, snapshot:result};

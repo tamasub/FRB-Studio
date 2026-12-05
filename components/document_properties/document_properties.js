@@ -18,7 +18,7 @@ function parse(value){const lines=String(value).replace(/\r\n?|\n/g,'\n').split(
  let lastLine=i;
  // A simple YAML tags block list is safe only when every continuation is a plain
  // string entry; comments, anchors, nested values and mixed syntax stay raw.
- if(m[1]==='tags'&&!raw&&continuation){const values=[];let j=i+1;for(;j<end;j++){const match=/^[ \t]*-[ \t]+(.+)$/.exec(lines[j]);if(!match)break;const item=scalar(match[1].trim());if(item?.type!=='text')break;values.push(item.value);}if(values.length&& (j===end||/^[\w-]+:/.test(lines[j])||lines.slice(j,end).every(x=>!x.trim()||/^#/.test(x)))){parsed={type:'list',value:values};lastLine=j-1;continuation=false;}}
+ if(['tags','actions'].includes(m[1])&&!raw&&continuation){const values=[];let j=i+1;for(;j<end;j++){const match=/^[ \t]*-[ \t]+(.+)$/.exec(lines[j]);if(!match)break;const item=scalar(match[1].trim());if(item?.type!=='text')break;values.push(item.value);}if(values.length&& (j===end||/^[\w-]+:/.test(lines[j])||lines.slice(j,end).every(x=>!x.trim()||/^#/.test(x)))){parsed={type:'list',value:values};lastLine=j-1;continuation=false;}}
  properties.push({key:m[1],line:i,lastLine,raw,value:parsed?.value??null,type:parsed?.type||'raw',editable:!!parsed&&!continuation});}
  for(const p of properties)if(properties.filter(x=>x.key===p.key).length!==1)p.editable=false;
  // Adding a new entry is safe only in an ordinary top-level mapping, not after
@@ -34,7 +34,7 @@ const glyphs={text:'<path d="M4 5h12M4 10h9M4 15h12"/>',number:'<path d="M7 3 5 
 function glyph(type){const node=document.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('viewBox','0 0 20 20');node.setAttribute('class','frb-doc-property-icon');node.setAttribute('fill','none');node.setAttribute('stroke','currentColor');node.setAttribute('stroke-width','1.5');node.setAttribute('stroke-linecap','round');node.setAttribute('stroke-linejoin','round');node.setAttribute('aria-hidden','true');node.innerHTML=glyphs[type]||glyphs.raw;return node;}
 // The host owns the supported property catalog. Unknown YAML remains untouched.
 function render(block,onEdit,opts={}){
- const el=make('span','frb-doc-properties'),body=make('span','frb-doc-properties-body');
+ let activeCombo=null;const el=make('span','frb-doc-properties'),body=make('span','frb-doc-properties-body');
  const head=button('', 'プロパティの折り畳み',()=>{if(el.querySelector('.frb-doc-property-edit'))return;body.hidden=!body.hidden;syncFold();opts.onFold?.(body.hidden);el.dispatchEvent(new Event('frb-diagram-resize'));});head.className='frb-doc-properties-head';body.hidden=!!opts.collapsed;function syncFold(){head.textContent=(body.hidden?'▸':'▾')+' プロパティ';head.setAttribute('aria-expanded',String(!body.hidden));}syncFold();el.append(head,body);
  const defs=Array.isArray(opts.definitions)?opts.definitions:[],writable=!!opts.start&&!opts.readOnly;
  const definition=k=>defs.find(d=>d.key===k);
@@ -42,6 +42,14 @@ function render(block,onEdit,opts={}){
  const change=(p,d,value,remove=false)=>{const lines=block.lines.slice();if(remove){lines.splice(p.line,(p.lastLine??p.line)-p.line+1);}else{const raw=p&&compatible(p,d)&&JSON.stringify(value)===JSON.stringify(p.value)?p.raw:serialize(d.type,value);const line=d.key+': '+raw;if(p&&p.line!=null){if(raw!==p.raw)lines.splice(p.line,(p.lastLine??p.line)-p.line+1,line);}else lines.splice(block.end,0,line);}return lines.join('\n');};
  const initial=d=>d.defaultValue??(d.type==='boolean'?false:d.type==='number'?0:d.type==='list'?[]:'');
  function begin(row,p,d,openCalendar=false){if(!writable||!d||p.line!=null&&(!p.editable||!compatible(p,d)))return;
+  if(d.editor==='combo'){
+   activeCombo?.destroy();const anchor=row.querySelector('.frb-doc-property-value');
+   const values=d.type==='list'?p.value??[]:null;
+   const choices=d.key==='image_storage_id'?[...new Set([...(d.choices||[]),...block.properties.filter(x=>x.editable&&x.key!==p.key&&['text','number','boolean','date'].includes(x.type)).map(x=>'%'+x.key+'%')])]:d.choices||[];
+   const done=()=>{activeCombo?.destroy();activeCombo=null;};el.disposePropertyCombo=done;el.propertyComboOpen=()=>activeCombo?.isOpen();
+   activeCombo=g.StudioSmartSearchEditor.setup({input:anchor,section:row,getChoices:()=> choices.filter(x=>!values||!values.includes(x)),allowCustom:!!d.allowCustom,onCancel:done,onChoose:value=>{done();opts.apply(change(p,d,values?[...values,value]:value));}});
+   activeCombo.showChoices();return;
+  }
   const v=row.querySelector('.frb-doc-property-value'),old=[...v.childNodes],height=v.getBoundingClientRect().height;
   const input=make(d.editor==='select'?'select':'input','frb-doc-property-input');input.setAttribute('aria-label','プロパティ値');
   if(d.editor==='select'){for(const x of [...new Set([...(d.choices||[]),p.value??initial(d)])]){const o=make('option','',x);o.value=x;input.append(o);}}else if(d.type==='date'){input.type='date';input.classList.add('frb-doc-date-input');}else if(d.type==='number')input.inputMode='decimal';
@@ -72,7 +80,7 @@ function render(block,onEdit,opts={}){
   }else if(p.editable&&(p.type==='date'||d?.type==='date'&&compatible(p,d))){
    const calendar=button('',p.key+' のカレンダー',()=>begin(row,p,d,true));calendar.className='frb-doc-date-button';calendar.append(glyph('date'));calendar.disabled=!canEdit;v.classList.add('frb-doc-date-value');v.replaceChildren(calendar,make('span','frb-doc-date-text',String(p.value??'')));
   }
-  if(d?.editor==='tags'&&p.editable&&Array.isArray(p.value)){v.classList.add('frb-doc-tags');v.replaceChildren();p.value.forEach((tag,i)=>{const chip=make('span','frb-doc-tag',tag);if(writable){const remove=button('×',tag+' を削除',()=>opts.apply(change(p,d,p.value.filter((_,j)=>i!==j))));chip.append(remove);}v.append(chip);});if(writable)v.append(make('span','frb-doc-tag-add','＋'));}row.append(k,v);
+  if((d?.editor==='tags'||d?.editor==='combo')&&p.editable&&Array.isArray(p.value)){v.classList.add('frb-doc-tags');v.replaceChildren();p.value.forEach((tag,i)=>{const chip=make('span','frb-doc-tag',tag);if(writable){const remove=button('×',tag+' を削除',()=>opts.apply(change(p,d,p.value.filter((_,j)=>i!==j))));chip.append(remove);}v.append(chip);});if(writable)v.append(make('span','frb-doc-tag-add','＋'));}row.append(k,v);
   const actions=make('span','frb-doc-property-row-actions');row.append(actions);
   if(canEdit){if(d.type!=='boolean'){v.tabIndex=0;v.title='クリックで編集';v.onmousedown=e=>{if(row.classList.contains('frb-doc-property-edit'))return;e.preventDefault();e.stopPropagation();};v.onclick=e=>{e.stopPropagation();if(!row.classList.contains('frb-doc-property-edit'))begin(row,p,d);};v.onkeydown=e=>{if(e.target===v&&e.key==='Enter'){e.preventDefault();e.stopPropagation();begin(row,p,d);}};}
    if(d.editor==='file-select'&&opts.pick){const browse=button('📂','JSONデータソースを選択',()=>{if(!row.classList.contains('frb-doc-property-edit'))begin(row,p,d);if(row.classList.contains('frb-doc-property-edit'))browse.onclick?.(new Event('click'));});browse.className='frb-doc-property-browse';actions.append(browse);}
@@ -83,5 +91,18 @@ function render(block,onEdit,opts={}){
  if(writable&&block.canAdd){const row=make('span','frb-doc-property frb-doc-property-add');const add=button('＋ プロパティを追加','プロパティを追加',()=>{const popup=g.FRBKeyboarderExWeb.createPopup(add,{width:230});const list=make('div','frb-kex-list');popup.panel.append(list);for(const d of available){const b=button(d.key,d.key,()=>{popup.close(false);opts.apply(change(null,d,initial(d)));});b.dataset.kexItem='1';list.append(b);}g.FRBKeyboarderExWeb.bindList(list,{next:b=>b.click(),back:()=>popup.close()});if(popup.show())popup.focus(list.firstElementChild);});if(!available.length){add.disabled=true;add.title="追加可能なプロパティはありません";}row.append(add);body.append(row);}
  return el;
 }
-g.FRBDocumentProperties={parse,source,render};
-})(window);
+function update(raw,values){
+ const header=parse(raw);if(!header)throw Error('文書プロパティがありません');
+ const lines=header.lines.slice(),patches=[];
+ for(const [key,value] of Object.entries(values)){
+  if(!keyPattern.test(key)||typeof value!=='string'||['__proto__','constructor','prototype'].includes(key))throw Error('プロパティ更新定義が不正です');
+  const found=header.properties.filter(p=>p.key===key);const p=found[0];
+  if(found.length>1||(p&&!p.editable)||(!p&&!header.canAdd))throw Error(key+': 原文を安全に変更できません');
+  if(p&&p.value===value)continue;
+  patches.push({line:p?.line??header.end,count:p?(p.lastLine-p.line+1):0,text:key+': '+serialize('text',value)});
+ }
+ for(const p of patches.sort((a,b)=>b.line-a.line))lines.splice(p.line,p.count,p.text);
+ return lines.join('\n');
+}
+g.FRBDocumentProperties={parse,source,render,update};
+})(globalThis);

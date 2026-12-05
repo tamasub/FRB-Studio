@@ -268,6 +268,22 @@
       "violation_action": "",
       "source_decision_log_ids": [],
       "notes": ""
+    },
+    {
+      "sort_order": 150,
+      "item_id": "decision_axis_no_2_coount_copy_1",
+      "item_type": "DECISION_AXIS",
+      "title": "同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則",
+      "statement": "同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則",
+      "reason": "",
+      "scope": "document",
+      "priority": "high",
+      "status": "DRAFT",
+      "evaluation_guidance": "",
+      "verification_method": "",
+      "violation_action": "",
+      "source_decision_log_ids": [],
+      "notes": ""
     }
   ],
   "rules": [

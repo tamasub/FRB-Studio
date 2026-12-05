@@ -136,7 +136,9 @@ var StudioSmartSearchEditor = (function () {
     popup.setAttribute('role','listbox');
     popup.setAttribute('aria-label','Smart Search 補完候補');
     popup.hidden = true;
-    section.appendChild(popup);
+    const choiceMode=typeof args.getChoices==='function';
+    const floating=choiceMode?document.createElement('div'):null;
+    if(floating){floating.className='frb-search-section frb-property-choice-layer';document.body.append(floating);floating.append(popup);}else section.appendChild(popup);
     input.setAttribute('aria-controls',popup.id);
     input.setAttribute('aria-autocomplete','list');
     let state=null;
@@ -165,6 +167,7 @@ var StudioSmartSearchEditor = (function () {
       if (!state) return;
       state.filter=filter.value;
       const matching=filterItems(state.allItems,state.filter);
+      if(choiceMode&&args.allowCustom&&state.filter.trim()&&!state.allItems.some(x=>x.value===state.filter.trim()))matching.push({label:state.filter.trim()+' を使用',value:state.filter.trim()});
       const page=valueCandidatePage(matching);
       state.items=page.items;
       state.total=page.total;
@@ -179,7 +182,7 @@ var StudioSmartSearchEditor = (function () {
     filter.addEventListener('input',updateCandidateFilter);
     filter.addEventListener('keydown',event=>{
       if (!state || event.isComposing || event.keyCode===229) return;
-      if (event.key==='Escape') {event.preventDefault();event.stopPropagation();close();input.focus();return;}
+      if (event.key==='Escape') {event.preventDefault();event.stopPropagation();close();if(choiceMode)args.onCancel?.();else input.focus();return;}
       if ((event.key==='ArrowDown'||event.key==='ArrowUp') && state.items.length) {
         event.preventDefault(); event.stopPropagation();
         state.index=(state.index+(event.key==='ArrowDown'?1:-1)+state.items.length)%state.items.length;
@@ -204,6 +207,7 @@ var StudioSmartSearchEditor = (function () {
     }
     function place() {
       const i=input.getBoundingClientRect(), s=section.getBoundingClientRect();
+      if(choiceMode){const width=Math.min(Math.max(i.width,300),520,window.innerWidth-16);popup.style.position='fixed';popup.style.width=width+'px';popup.style.left=Math.max(8,Math.min(i.left,window.innerWidth-width-8))+'px';popup.style.top=Math.max(8,Math.min(i.bottom+4,window.innerHeight-popup.offsetHeight-8))+'px';return;}
       const width=Math.min(Math.max(i.width,300),520);
       popup.style.width=`${width}px`;
       popup.style.left=`${Math.max(4,Math.min(i.left-s.left, s.width-width-4))}px`;
@@ -212,14 +216,14 @@ var StudioSmartSearchEditor = (function () {
     function draw() {
       if (!state) return;
       list.replaceChildren();
-      hint.textContent=state.mode==='field' ? '検索項目を選択  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる' :
+      hint.textContent=choiceMode?'候補  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる':state.mode==='field' ? '検索項目を選択  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる' :
         `${state.field.caption ?? state.field.field} の値  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる`;
       summary.hidden=state.mode!=='value' || !state.omitted;
       summary.textContent=summary.hidden ? '' :
         `候補は${state.items.length}件まで表示（該当${state.total}件、残り${state.omitted}件は省略）。候補検索で省略分も探せます。`;
       if (!state.items.length) {
         const empty=document.createElement('div');empty.className='studio-smart-search-empty';
-        empty.textContent='候補はありません（自由入力も可能）'; list.appendChild(empty);
+        empty.textContent=choiceMode&&!args.allowCustom?'候補はありません':'候補はありません（自由入力も可能）'; list.appendChild(empty);
       }
       state.items.forEach((item,i)=>{
         const button=document.createElement('div');
@@ -282,6 +286,7 @@ var StudioSmartSearchEditor = (function () {
     function choose(i) {
       if (!state || !state.items[i]) return;
       const chosen=state.items[i];
+      if(choiceMode){close();args.onChoose(chosen.value);return;}
       if (state.mode==='field') {
         const start=state.caret, end=state.selectionEnd;
         const needsSpace=start>0 && !/[\s(]/u.test(input.value[start-1]);
@@ -305,7 +310,7 @@ var StudioSmartSearchEditor = (function () {
     }
     function onKeydown(event) {
       if (event.isComposing || event.keyCode===229) return;
-      if (isSearchTrigger(event,input)) {
+      if (!choiceMode && isSearchTrigger(event,input)) {
         event.preventDefault(); event.stopImmediatePropagation(); args.onOpen?.(); showFieldList(); return;
       }
       if (!state) return;
@@ -325,7 +330,7 @@ var StudioSmartSearchEditor = (function () {
     }
     input.addEventListener('keydown',onKeydown,true); // capture before the existing Enter→Search handler
     input.addEventListener('input',()=>{
-      if (internalChange) return;
+      if (internalChange||choiceMode) return;
       if (state?.mode==='field') {close();return;}
       const ctx=valueContext(input.value.slice(0,input.selectionStart),getFields(),getRows());
       if (ctx) showValueList(ctx);
@@ -337,23 +342,28 @@ var StudioSmartSearchEditor = (function () {
     });
     // Right-click is the same explicit completion command as '/'. No slash is inserted.
     input.addEventListener('contextmenu',event=>{
-      if (input.disabled || input.readOnly) return;
+      if (choiceMode||input.disabled || input.readOnly) return;
       event.preventDefault();
       args.onOpen?.();
       showFieldList();
     });
     input.addEventListener('compositionstart',close);
     window.addEventListener('resize',()=>{if(state)place();},{signal:lifecycle.signal});
+    if(choiceMode)document.addEventListener('scroll',e=>{if(state&&!popup.contains(e.target)){if(!input.isConnected){close();args.onCancel?.();}else place();}},{capture:true,signal:lifecycle.signal});
     document.addEventListener('pointerdown',event=>{
-      if(state && event.target!==input && !popup.contains(event.target)){if(args.flowCompletion)outsidePointer=true;else close();}
+      if(state && event.target!==input && !popup.contains(event.target)){if(args.flowCompletion)outsidePointer=true;else {close();if(choiceMode)args.onCancel?.();}}
     },{signal:lifecycle.signal});
     if(args.flowCompletion){
       // In-flow completion must not move the clicked control between pointerdown and click.
       document.addEventListener('click',()=>{if(outsidePointer)close();},{capture:true,signal:lifecycle.signal});
       document.addEventListener('pointercancel',()=>{if(outsidePointer)close();},{signal:lifecycle.signal});
     }
+    function showChoices(){
+      if(!choiceMode)return;const allItems=args.getChoices().map(v=>typeof v==='string'?{label:v||'（自動）',value:v}:v);const page=valueCandidatePage(allItems);
+      state={mode:'choice',field:{caption:'候補'},allItems,items:page.items,total:page.total,omitted:page.omitted,index:0,filter:''};filter.value='';draw();filter.focus({preventScroll:true});
+    }
     close();
-    return Object.freeze({close,showFieldList,isOpen:()=>Boolean(state),destroy(){close();lifecycle.abort();popup.remove();}});
+    return Object.freeze({close,showFieldList,showChoices,isOpen:()=>Boolean(state),destroy(){close();lifecycle.abort();popup.remove();floating?.remove();}});
   }
   return Object.freeze({setup,isSearchTrigger,fieldChoices,valueChoices,dataValueChoices,valueCandidatePage,valueContext,quoteAtom,valueInsertion});
 })();

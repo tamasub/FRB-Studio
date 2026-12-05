@@ -32,6 +32,9 @@ export function matchesVisibility(condition, read) {
   let key;
   try { key=pathParts(source.startsWith('$.')?source.slice(2):source).join('.'); } catch { return false; }
   const actual=read(key);
+  const empty=actual==null||(typeof actual==='string'&&!actual.trim())||(Array.isArray(actual)&&actual.length===0);
+  if(condition.condition==='empty')return empty;
+  if(condition.condition==='not_empty')return !empty;
   if (actual===undefined) return false;
   if (Array.isArray(condition.in)) return condition.in.map(String).includes(String(actual??''));
   if (Array.isArray(condition.values)) return condition.values.map(String).includes(String(actual??''));
@@ -59,7 +62,15 @@ export function documentActions(def) {
     if(!a || typeof a.id!=='string'||!a.id||ids.has(a.id)||typeof a.caption!=='string') throw Error('Action定義が不正です');
     ids.add(a.id);
     for(const k of ['enabled','show_progress','show_completion']) if(a[k]!==undefined&&typeof a[k]!=='boolean')throw Error(k+' は真偽値です');
+    if(a.caption_rules!==undefined){
+      if(!Array.isArray(a.caption_rules))throw Error('caption_rules は配列です');
+      for(const r of a.caption_rules){if(!r||typeof r.property!=='string'||!r.property.trim()||!['empty','not_empty'].includes(r.condition)||typeof r.caption!=='string')throw Error('caption_rules の定義が不正です');pathParts(r.property);}
+    }
     if(a.script!==undefined && typeof a.script!=='string')throw Error('script は文字列です');
     return {...a,enabled:a.enabled!==false&&!!a.script?.trim(),show_progress:a.show_progress!==false,show_completion:a.show_completion!==false};
   });
+}
+
+export function actionCaption(action,read){
+ return action.caption_rules?.find(r=>matchesVisibility({...r,field:r.property},read))?.caption??action.caption;
 }

@@ -1,0 +1,44 @@
+"""Actual editor/Node server, simulated native Action results (no external writes)."""
+import json, tempfile, subprocess, pathlib, os, urllib.request, urllib.error, re
+from playwright.sync_api import sync_playwright
+root=pathlib.Path(__file__).resolve().parents[3]
+template=root.parent/'FRB_Launch/defaults/forger/Qiita Article Template.json'
+with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+ d=pathlib.Path(d);(d/'config').mkdir();(d/'defaults').mkdir();(d/'defaults/forger_actions.json').write_bytes((template.parents[1]/'forger_actions.json').read_bytes());(d/'config/forger_image_roots.json').write_text(json.dumps({'image_roots':{'images_Root_FRB_Images':str(d/'assets'),'other':str(d/'other')},'default_image_root':'images_Root_FRB_Images'}));doc=d/'doc.json';data=json.loads(template.read_text(encoding='utf8'));doc.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+ child=subprocess.Popen(['node',str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(d/'config'),'--user-root',str(d),'--document',str(doc)],stdout=subprocess.PIPE,text=True)
+ try:
+  info=json.loads(child.stdout.readline());origin=f'http://127.0.0.1:{info["port"]}'
+  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox']);page=browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  headers={'X-FRB-Option-Token':info['token'],'Content-Type':'application/json'}
+  def http(path,method='GET',body=None):
+   req=urllib.request.Request(origin+path,headers=headers,data=body.encode('utf8') if body else None,method=method)
+   try:res=urllib.request.urlopen(req,timeout=30)
+   except urllib.error.HTTPError as e:res=e
+   return {'status':res.code,'body':res.read().decode('utf8')}
+  page.expose_function('hostRequest',http)
+  source=http('/')['body'];source=re.sub(r'<script type="module" src="/editor.js"></script>','',source).replace('<link rel="stylesheet" href="/editor.css"/>','<style>'+http('/editor.css')['body']+'</style>');page.set_content(source)
+  page.evaluate("()=>{window.fetch=async(url,opts={})=>{const r=await window.hostRequest(url,opts.method||'GET',opts.body||null);return {ok:r.status<400,status:r.status,json:async()=>JSON.parse(r.body)}}}")
+  manifest=http('/markdown_assets.mjs')['body'];styles=json.loads(re.search(r'markdownStyles = (\[.*?\]);',manifest,re.S).group(1));scripts=json.loads(re.search(r'markdownScripts = (\[.*?\]);',manifest,re.S).group(1));assets={u:http(u)['body'] for u in styles+scripts if not u.endswith('/mermaid.min.js')}
+  page.evaluate("""assets=>{const append=document.head.append.bind(document.head);document.head.append=(node)=>{const url=node.getAttribute('src')||node.getAttribute('href');if(url?.startsWith('/')){if(!(url in assets)){node.onerror();return;}const isScript=node.tagName==='SCRIPT';const copy=document.createElement(isScript?'script':'style');copy.textContent=assets[url];append(copy);node.onload();}else append(node);};}""",assets)
+  combined='\n'.join(http(x)['body'] for x in ['/field_contract.mjs','/markdown_assets.mjs','/markdown_field.mjs','/editor.js']);combined=re.sub(r'^import .*?;\s*$', '',combined,flags=re.M).replace('export ','').replace("const qs = new URLSearchParams(location.search);","const qs = new URLSearchParams('native=1');").replace("const token = qs.get('token');",'const token = '+json.dumps(info['token'])+';');page.add_script_tag(content='(()=>{'+combined+'\n})();');page.wait_for_function("document.querySelector('#status').textContent==='文書を読み込みました'",timeout=15000)
+  action=page.locator('.forge-action');body=page.locator('#field_body .CodeMirror').first
+  def raw():return body.evaluate('e=>e.CodeMirror.getValue()')
+  def row(key):return page.locator('.frb-doc-property').filter(has=page.locator('.frb-doc-property-key-label',has_text=re.compile('^'+key+'$')))
+  assert action.inner_text()=='Qiita投稿'
+  def choose(key,search):
+   row(key).locator('.frb-doc-property-value').click();f=page.locator('.frb-property-choice-layer .studio-smart-search-candidate-filter');f.wait_for();f.fill(search);f.press('Enter');page.wait_for_timeout(100)
+  y=row('qiita_id').bounding_box()['y'];row('image_root').locator('.frb-doc-property-value').click();f=page.locator('.frb-property-choice-layer .studio-smart-search-candidate-filter');f.wait_for();assert row('qiita_id').bounding_box()['y']==y;f.fill('other');f.press('Enter');assert '%other%' in raw()
+  choose('image_root','images_Root_FRB_Images');assert '%images_Root_FRB_Images%' in raw()
+  row('actions').locator('.frb-doc-tag button').click();assert action.count()==0
+  choose('actions','qiita');assert action.inner_text()=='Qiita投稿'
+  row('qiita_id').locator('.frb-doc-property-value').click();inp=row('qiita_id').locator('input');inp.fill('');inp.press('0');assert inp.input_value()=='0';inp.fill('');inp.press('Enter')
+  action.click();page.wait_for_function("JSON.parse(window.frbTakeAction()).stage==='api.accepted'");page.evaluate("window.frbFinishAction({success:true,message:'投稿完了',property_updates:{qiita_id:'b'.repeat(20)}})");assert action.inner_text()=='Qiita記事更新'
+  # Paste same image twice through actual Node service; the PNG lives only once.
+  for i in range(2):
+   body.evaluate("""e=>{const c=e.CodeMirror;c.setCursor(c.lastLine(),c.getLine(c.lastLine()).length);c.focus();const canvas=document.createElement('canvas');canvas.width=20;canvas.height=15;canvas.getContext('2d').fillRect(0,0,20,15);return new Promise(resolve=>canvas.toBlob(blob=>{const d=new DataTransfer();d.items.add(new File([blob],'test.png',{type:'image/png'}));c.getInputField().dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));resolve();}));}""")
+   page.wait_for_function("n=>document.querySelector('#field_body .CodeMirror').CodeMirror.getValue().split('![画像]').length===n+1",arg=i+1,timeout=10000)
+  files=list((d/'assets').rglob('*.png'));assert len(files)==1,files;assert raw().count(files[0].name)==2;assert 'image_storage_id:' not in raw()
+  assert not errors,errors
+  print('PASS: production registry, combo overlay, selection/remove, numeric zero, caption/result, hash paste dedup')
+  browser.close()
+ finally:child.terminate();child.wait()

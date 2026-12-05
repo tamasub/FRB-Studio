@@ -1,4 +1,4 @@
-import { fieldsFromViewDef, matchesVisibility, isInformationField, isMarkdownField, fieldReadonly, isLockable, documentActions } from './field_contract.mjs';
+import { fieldsFromViewDef, matchesVisibility, isInformationField, isMarkdownField, fieldReadonly, isLockable, documentActions, actionCaption } from './field_contract.mjs';
 import { prepareMarkdownFields,mountMarkdownField } from './markdown_field.mjs';
 // ONE Generic Editor. Every option tab sends a different Studio ViewDef + JSON.
 const root = document;
@@ -21,8 +21,10 @@ const forgerProperties=Object.freeze([
  {key:"created_at",type:"date",editor:"date"},
  {key:"updated_at",type:"date",editor:"date"},
  {key:"type",type:"text",editor:"select",choices:["tech","idea"],defaultValue:"tech"},
- {key:"image_root",type:"text",editor:"text"},
- {key:"image_storage_id",type:"text",editor:"text"},
+ {key:"actions",type:"list",editor:"combo",choices:[]},
+ {key:"image_root",type:"text",editor:"combo",choices:[]},
+ {key:"image_storage_mode",type:"text",editor:"combo",choices:["folder","hash"],defaultValue:"folder"},
+ {key:"image_storage_id",type:"text",editor:"combo",allowCustom:true,choices:["%title%",""]},
  {key:"published",type:"boolean",editor:"checkbox"}
 ]);
 // Browser navigation menus are not document commands. Keep native input menus.
@@ -44,8 +46,8 @@ async function api(url,options={}) {
   return result;
 }
 class GenericEditor {
-  constructor(){this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;}
-  status(text,bad=false) { el('status').textContent=text; el('status').classList.toggle('error',bad); }
+  constructor(){this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;this.actionButtons=[];this.actionPropertySnapshot=null;}
+  status(text,bad=false) { el('status').textContent=text; el('status').title=text; el('status').classList.toggle('error',bad); }
   imagePending(){return [...this.inputs.values()].some(a=>a.component?._imagePending);}
   async open(id) {
     if(this.loading||this.saving||this.running||this.imagePending())return;
@@ -56,6 +58,7 @@ class GenericEditor {
       const doc=await api(`/api/compose?id=${encodeURIComponent(id)}`);
       this.documentMode=doc.mode==='document';
       this.imageConfig=this.documentMode?await api("/api/images/config"):null;
+      this.registeredActions=doc.viewDef.registered_actions||[];this.actionDefinitions=doc.viewDef;
       if(this.documentMode)editorHeights.clear(); // automatic layout supersedes legacy manual preferences
       root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
       if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';root.querySelector('.explain').textContent='ViewDefで公開された項目を元のJSONへ保存します。';el('file-notice').textContent='元のJSONファイルに保存';el('option-buttons').hidden=true;el('save').textContent='保存';}
@@ -66,7 +69,7 @@ class GenericEditor {
       if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={})=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params)));
       for(const adapter of this.inputs.values()){adapter.captureHeight?.();adapter.destroy?.();}
       this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
-      this.inputs.clear();this.helpFields=[];el('fields').replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
+      this.inputs.clear();this.helpFields=[];this.actionButtons=[];el('fields').replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
       for(const field of fields)this.buildField(field,atPath(doc.edited,field.field));
       this.configureActions(doc.viewDef);
       this.refreshConditionalVisibility();
@@ -85,11 +88,27 @@ class GenericEditor {
       ? this.inputs.get(source).getValue() : atPath(this.original,source);
     const visible=field=>matchesVisibility(field.visibleWhen??field.visible_when,read);
     for (const adapter of this.inputs.values()) {const was=adapter.wrap.hidden;adapter.wrap.hidden=!visible(adapter.field);if(was&&!adapter.wrap.hidden)adapter.refresh?.();if(adapter.wrap.hidden)adapter.closePicker?.();}
+    this.refreshActionCaptions();
     for (const help of this.helpFields) {
       const allowed=visible(help.field) && !help.anchor?.hidden;
       help.wrap.hidden=!allowed || !help.open;
       if(help.button) help.button.hidden=!allowed;
     }
+  }
+  documentPropertyEditor(){return this.inputs.get('body')?.component;}
+  documentProperties(){return this.documentPropertyEditor()?.getDocumentProperties()||{};}
+  refreshActionCaptions(){
+    if(!this.documentMode)return;
+    const props=this.documentProperties();
+    const selected=Array.isArray(props.actions)?props.actions:[];
+    const legacy=documentActions(this.actionDefinitions||{});
+    const active=[...legacy,...this.registeredActions.filter(a=>selected.includes(a.id)&&!legacy.some(x=>x.id===a.id))];
+    const footer=el('save').parentElement;
+    if(this.actionButtons.map(x=>x.action.id).join('\0')!==active.map(x=>x.id).join('\0')){
+      for(const {button} of this.actionButtons)button.remove();this.actionButtons=[];
+      for(const a of active){const b=root.createElement('button');b.type='button';b.className='forge-action';b.disabled=this.running||!a.enabled;b.dataset.enabled=String(a.enabled);b.onclick=()=>this.runAction(a.id);footer.append(b);this.actionButtons.push({action:a,button:b});}
+    }
+    for(const {action,button} of this.actionButtons)button.textContent=actionCaption(action,key=>Object.hasOwn(props,key)?props[key]:undefined);
   }
   buildField(field,value) {
     const wrap=root.createElement('div');wrap.className='field';
@@ -124,7 +143,7 @@ class GenericEditor {
     const isTitle=this.documentMode&&field.field==='title'&&field.type==='text',isBody=this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isTitle||isBody){wrap.classList.add(isTitle?'forge-document-title':'forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?forgerProperties:field.propertyDefinitions,autoHeight:this.documentMode,template:this.documentMode?{config:this.imageConfig,getHostProperties:()=>{const title=this.inputs.get("title")?.getValue()??this.original?.title;return typeof title==="string"?{title}:{};},request:api,onError:message=>this.status(message,true)}:null});
+      wrap.append(label);el('fields').append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%')}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,template:this.documentMode?{config:this.imageConfig,getHostProperties:()=>{const title=this.inputs.get("title")?.getValue()??this.original?.title;return typeof title==="string"?{title}:{};},request:api,onError:message=>this.status(message,true)}:null});
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     let input;
@@ -153,25 +172,39 @@ class GenericEditor {
   }
   configureActions(def){
     const footer=el('save').parentElement;
-    footer.querySelectorAll('.forge-action,.forge-lock').forEach(b=>b.remove());
+    footer.querySelectorAll('.forge-action,.forge-lock').forEach(b=>b.remove());this.actionButtons=[];
     this.canSave=!this.documentMode||!(def.standard_actions?.save?.visible===false||def.standard_actions?.save?.enabled===false);
     el('save').hidden=this.documentMode&&def.standard_actions?.save?.visible===false;el('save').disabled=!this.canSave;
     if(!this.documentMode)return;
     const fields=[...this.inputs.values()].filter(a=>isLockable(a.field));
     this.locked=fields.some(a=>fieldReadonly(a.field));
     if(fields.length){const b=root.createElement('button');b.type='button';b.className='forge-lock';const update=(apply=true)=>{b.textContent=this.locked?'🔒 ロック解除':'🔓 ロック';if(apply)for(const a of fields)a.setReadOnly?.(this.locked);};b.onclick=()=>{try{if(!this.locked)for(const a of fields)a.commit?.();this.locked=!this.locked;update();}catch(e){this.status(e.message,true);}};footer.insertBefore(b,el('reset'));update(false);}
-    for(const a of documentActions(def)){const b=root.createElement('button');b.type='button';b.className='forge-action';b.textContent=a.caption;b.disabled=!a.enabled;b.dataset.enabled=String(a.enabled);if(!a.enabled)b.title='準備中';b.onclick=()=>this.runAction(a.id);footer.append(b);}
+    for(const a of documentActions(def)){const b=root.createElement('button');b.type='button';b.className='forge-action';b.textContent=a.caption;b.disabled=!a.enabled;b.dataset.enabled=String(a.enabled);if(!a.enabled)b.title='準備中';b.onclick=()=>this.runAction(a.id);footer.append(b);this.actionButtons.push({action:a,button:b});}
   }
   async runAction(id){
-    if(this.running||this.loading||this.saving||this.imagePending())return;
+    if(this.running){this.status('処理実行中です');return;}
+    if(this.loading||this.saving||this.imagePending()){this.status('読み込み・保存・画像処理の完了後に実行してください',true);return;}
+    this.status('実行準備中…');
     this.running=true;this.actionStage='button.clicked';this.actionSequence++;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=true);
-    try{const edited=this.gather();this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision})});
+    try{const edited=this.gather();this.actionPropertySnapshot=this.documentProperties();this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision})});
       this.actionRequest=request;this.actionStage='api.accepted';this.status('実行確認待ち…');
       // Browser experiment cannot execute native programs. Host claims one request.
       if(!qs.has('native')){this.actionRequest=null;this.finishAction({success:false,message:'Launchから開いて実行してください'});}
     }catch(e){this.finishAction({success:false,message:e.message});this.actionStage='api.failed';}
   }
-  finishAction(result){this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');this.status(result.message||'処理終了',!result.success);}
+  finishAction(result){
+    const before=this.actionPropertySnapshot;this.actionPropertySnapshot=null;this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');
+    let message=result.message||'処理終了',bad=!result.success;
+    if(result.success&&result.property_updates){
+      try{
+        const component=this.documentPropertyEditor();if(!component||!before)throw Error('文書への書き戻し対象がありません');
+        component.commitPendingEdits();const current=this.documentProperties();
+        for(const key of Object.keys(result.property_updates))if(!Object.is(current[key],before[key])&&!Object.is(current[key],result.property_updates[key]))throw Error(key+' が処理中に変更されました');
+        component.updateDocumentProperties(result.property_updates);message+='（文書プロパティ反映済み・保存してください）';
+      }catch(e){bad=true;message+='（書き戻し未完了: '+e.message+' / '+JSON.stringify(result.property_updates)+'）';}
+    }
+    this.refreshActionCaptions();this.status(message,bad);
+  }
   mountFilePicker(field,wrap,input,changed){
     const button=root.createElement('button');button.type='button';button.textContent='📂';button.title='Keyboarder Ex — ファイル選択';button.setAttribute('aria-label',button.title);button.className='ge-file-pick';const row=root.createElement('div');row.className='ge-file-row';input.replaceWith(row);row.append(input,button);
     const popup=window.FRBKeyboarderExWeb.createPopup(button),panel=popup.panel;
