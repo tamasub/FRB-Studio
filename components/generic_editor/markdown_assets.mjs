@@ -15,6 +15,7 @@ export const markdownStyles = [
   "/components/document_properties/document_properties.css",
   "/components/slash_menu/slash_menu.css",
   "/components/data_explorer/data_explorer.css",
+  "/components/data_aggregation/aggregation_explorer.css",
   "/components/keyboarder_ex_web/keyboarder_ex_web.css"
 ];
 export const markdownScripts = [
@@ -39,6 +40,10 @@ export const markdownScripts = [
   "/components/data_source/data_source.js",
   "/wwwroot/js/responsibilities/smart_search_engine.js",
   "/wwwroot/js/ui/studio_smart_search_editor.js",
+  "/wwwroot/js/responsibilities/grid_aggregator.js",
+  "/components/data_aggregation/aggregation_core.js",
+  "/components/data_aggregation/aggregation_view.js",
+  "/components/data_aggregation/aggregation_explorer.js",
   "/components/data_explorer/data_explorer.js",
   "/components/keyboarder_ex_web/airgrid.js",
   "/components/markdown_editor/variable_resolver.js",

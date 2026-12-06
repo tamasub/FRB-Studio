@@ -57,7 +57,7 @@ var StudioSmartSearch = (function () {
       if (!value && !quoted) throw error('EMPTY_TOKEN', '空の検索語です', start);
       const type = !quoted && /^or$/i.test(value) ? 'OR'
         : !quoted && /^and$/i.test(value) ? 'AND' : 'TERM';
-      tokens.push({type, value, offset:start, literalQuoted:quoted && !operatorOutsideQuote});
+      tokens.push({type, value, offset:start, literalQuoted:quoted && !operatorOutsideQuote, raw:source.slice(start,i)});
     }
     return tokens;
   }
@@ -103,6 +103,24 @@ var StudioSmartSearch = (function () {
   function parseTerm(token, index, parseValue, dateOptions) {
     const text = token.value;
     if (token.literalQuoted) return {kind:'text', value:text.toLowerCase()};
+    // Typed scalar equality for lossless drill-down. Unlike ==, this compares
+    // the stored value (case/type sensitive), and groups null/missing together.
+    // Read the original token: the usual lexer intentionally strips quotes.
+    const strict = /^("(?:[^"\\]|\\.)*"|[^\s()"'!=<>]+)===(.*)$/u.exec(token.raw ?? '');
+    if (strict) {
+      const [, rawName, rawValue] = strict;
+      let name, value;
+      try { name=rawName.startsWith('"')?JSON.parse(rawName):rawName; }
+      catch { throw error('INVALID_VALUE','厳密一致の項目名が不正です',token.offset); }
+      if (!rawValue) throw error('MISSING_VALUE', `検索値を指定してください: ${name}`,token.offset);
+      try { value=JSON.parse(rawValue); }
+      catch { throw error('INVALID_VALUE','厳密一致（===）にはJSONのスカラー値を指定してください',token.offset); }
+      if (value!==null && !['string','boolean','number'].includes(typeof value) || typeof value==='number' && !Number.isFinite(value))
+        throw error('INVALID_VALUE','厳密一致（===）には有限のスカラー値を指定してください',token.offset);
+      const exactId=(index.get(String(name).trim().toLowerCase())??[]).find(f=>f.field===name);
+      const field=exactId??resolveField(name,index,token.offset);
+      return {kind:'scalar_exact',field:field.field,value};
+    }
     // Comparator belongs to a field-specific search. No comparator = cross-field search.
     const match = /^(.+?)(==|!=|=!|>=|=>|<=|=<|=|>|<)(.*)$/u.exec(text);
     if (!match) return {kind:'text', value:text.toLowerCase()};
@@ -384,6 +402,7 @@ var StudioSmartSearch = (function () {
       if (!cache.textValues) cache.textValues = collectStrings(row).map(v=>v.toLowerCase());
       return cache.textValues.some(value=>value.includes(ast.value));
     }
+    if (ast.kind==='scalar_exact') return (Object.hasOwn(row,ast.field)?row[ast.field]??null:null)===ast.value;
     if (ast.kind==='field' || ast.kind==='range') return matchesValue(row,ast);
     throw error('INVALID_AST','未対応の検索構文です');
   }

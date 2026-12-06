@@ -4,7 +4,7 @@
 // '/' is an editor command, never part of the query. The Parser remains independent.
 var StudioSmartSearchEditor = (function () {
   'use strict';
-  const OPERATORS = ['==', '!=', '=!', '>=', '=>', '<=', '=<', '=', '>', '<'];
+  const OPERATORS = ['===', '==', '!=', '=!', '>=', '=>', '<=', '=<', '=', '>', '<'];
   const VALUE_CANDIDATE_LIMIT = 50;
 
   function isSearchTrigger(event, input) {
@@ -99,6 +99,19 @@ var StudioSmartSearchEditor = (function () {
     return dataValueChoices(field,rows);
   }
 
+  // The strict operator compares actual scalar values, not display labels.
+  function strictValueChoices(field, rows=[]) {
+    const seen=new Set(), result=[];
+    for(const row of rows){
+      const raw=Object.hasOwn(row,field.field)?row[field.field]??null:null;
+      if(raw!==null&&!['string','number','boolean'].includes(typeof raw)||typeof raw==='number'&&!Number.isFinite(raw))continue;
+      const literal=JSON.stringify(raw);
+      if(seen.has(literal))continue;seen.add(literal);
+      result.push({label:literal,value:literal,insertValue:literal});
+    }
+    return result;
+  }
+
   // Filter against *all* distinct values first, then show the first 50.
   // Thus a value hidden in the initial 50 can still be found in the filter box.
   function valueCandidatePage(items, query='', limit=VALUE_CANDIDATE_LIMIT) {
@@ -111,7 +124,7 @@ var StudioSmartSearchEditor = (function () {
 
   // Detect a candidate value immediately before caret; no SQL parsing or changes to existing expressions.
   function valueContext(prefix, fields, rows=[]) {
-    const match = /(?:^|[\s(])("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s()=!<>]+)(==|!=|=!|>=|=>|<=|=<|=|>|<)([^\s()]*)$/u.exec(prefix);
+    const match = /(?:^|[\s(])("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s()=!<>]+)(===|==|!=|=!|>=|=>|<=|=<|=|>|<)([^\s()]*)$/u.exec(prefix);
     if (!match) return null;
     const name = match[1];
     const unquoted = ((name[0] === '"' && name.at(-1) === '"') || (name[0] === "'" && name.at(-1) === "'"))
@@ -119,8 +132,9 @@ var StudioSmartSearchEditor = (function () {
     const exactId = fields.find(f => String(f.field).toLowerCase()===unquoted.toLowerCase());
     const byCaption = fields.filter(f => String(f.caption ?? f.label ?? '').toLowerCase()===unquoted.toLowerCase());
     const field = exactId ?? (byCaption.length===1 ? byCaption[0] : null);
-    if (!field || !valueChoices(field, rows).length) return null;
-    return {field, valueStart:prefix.length - match[3].length, typed:match[3]};
+    const strict=match[2]==='===';
+    if (!field || !(strict?strictValueChoices(field,rows):valueChoices(field, rows)).length) return null;
+    return {field, valueStart:prefix.length - match[3].length, typed:match[3], ...(strict?{strict:true}:{})};
   }
 
   function setup(args={}) {
@@ -284,13 +298,13 @@ var StudioSmartSearchEditor = (function () {
       filter.focus();
     }
     function showValueList(ctx) {
-      const all=valueChoices(ctx.field,getRows());
+      const all=ctx.strict?strictValueChoices(ctx.field,getRows()):valueChoices(ctx.field,getRows());
       const needle=ctx.typed.toLocaleLowerCase();
       const matches=all.filter(x=>x.label.toLocaleLowerCase().includes(needle) || x.value.toLocaleLowerCase().includes(needle));
       if (!matches.length) {close();return;}
       const page=valueCandidatePage(matches);
       state={mode:'value',field:ctx.field, allItems:matches,items:page.items,total:page.total,
-        omitted:page.omitted,index:0,valueStart:ctx.valueStart,typed:ctx.typed,filter:''};
+        omitted:page.omitted,index:0,valueStart:ctx.valueStart,typed:ctx.typed,strict:ctx.strict,filter:''};
       filter.value='';
       draw();
     }
@@ -310,7 +324,8 @@ var StudioSmartSearchEditor = (function () {
         }
       } else {
         const end=input.selectionStart, start=state.valueStart;
-        const insertion=valueInsertion(chosen.insertValue ?? chosen.value,input.value.slice(end));
+        const following=input.value.slice(end);
+        const insertion=state.strict?{text:chosen.insertValue+(/^\s/u.test(following)?'':' '),reuseSeparator:/^\s/u.test(following)}:valueInsertion(chosen.insertValue ?? chosen.value,following);
         close(); replace(start,end,insertion.text);
         // Place the caret after an existing separator for the next '/' completion.
         if (insertion.reuseSeparator) {
@@ -376,5 +391,5 @@ var StudioSmartSearchEditor = (function () {
     close();
     return Object.freeze({close,showFieldList,showChoices,isOpen:()=>Boolean(state),destroy(){close();lifecycle.abort();popup.remove();floating?.remove();}});
   }
-  return Object.freeze({setup,isSearchTrigger,fieldChoices,valueChoices,dataValueChoices,valueCandidatePage,valueContext,quoteAtom,valueInsertion});
+  return Object.freeze({setup,isSearchTrigger,fieldChoices,valueChoices,dataValueChoices,strictValueChoices,valueCandidatePage,valueContext,quoteAtom,valueInsertion});
 })();
