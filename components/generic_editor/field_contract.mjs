@@ -27,7 +27,7 @@ export function matchesVisibility(condition, read) {
   if (Object.hasOwn(condition,'all')) {
     return Array.isArray(condition.all) && condition.all.length>0 && condition.all.every(c=>matchesVisibility(c,read));
   }
-  const source=condition.field??condition.sourceField??condition.source_field;
+  const source=condition.property??condition.field??condition.sourceField??condition.source_field;
   if (typeof source!=='string' || !source.trim()) return false;
   let key;
   try { key=pathParts(source.startsWith('$.')?source.slice(2):source).join('.'); } catch { return false; }
@@ -36,11 +36,46 @@ export function matchesVisibility(condition, read) {
   if(condition.condition==='empty')return empty;
   if(condition.condition==='not_empty')return !empty;
   if (actual===undefined) return false;
+  // The named vocabulary is shared by visibility, caption_rules and action_rules.
+  // Keep the old field/equals and in/values declaration shapes below.
+  if(condition.condition!==undefined){
+    const value=condition.value;
+    if(['in','not_in'].includes(condition.condition)){
+      if(!Array.isArray(value)||!value.length||!value.every(isConditionScalar))return false;
+      const matched=value.some(v=>String(v)===String(actual??''));
+      return condition.condition==='in'?matched:!matched;
+    }
+    if(['equals','not_equals'].includes(condition.condition)){
+      if(!isConditionScalar(value))return false;
+      const matched=String(actual??'')===String(value);
+      return condition.condition==='equals'?matched:!matched;
+    }
+    return false;
+  }
   if (Array.isArray(condition.in)) return condition.in.map(String).includes(String(actual??''));
   if (Array.isArray(condition.values)) return condition.values.map(String).includes(String(actual??''));
   if (condition.equals!=null) return String(actual??'')===String(condition.equals);
   if (condition.value!=null) return String(actual??'')===String(condition.value);
   return false;
+}
+
+
+function isConditionScalar(value){return typeof value==='string'||typeof value==='boolean'||(typeof value==='number'&&Number.isFinite(value));}
+function validRule(rule,resultKey){
+  if(!rule||typeof rule.property!=='string'||typeof rule[resultKey]!=='string'||(resultKey==='action_id'&&!rule[resultKey].trim()))return false;
+  try{pathParts(rule.property.startsWith('$.')?rule.property.slice(2):rule.property);}catch{return false;}
+  if(['empty','not_empty'].includes(rule.condition))return true;
+  if(['equals','not_equals'].includes(rule.condition))return isConditionScalar(rule.value);
+  if(['in','not_in'].includes(rule.condition))return Array.isArray(rule.value)&&rule.value.length>0&&rule.value.every(isConditionScalar);
+  return false;
+}
+function matchingRule(rules,read,resultKey){return Array.isArray(rules)?rules.find(r=>validRule(r,resultKey)&&matchesVisibility(r,read)):undefined;}
+// The definition is immutable; first matching rule wins, otherwise use the declared default.
+// Read only own root-relative record properties, including hidden grid columns.
+export function resolveRowAction(action,row){
+  const read=key=>key.split('.').reduce((v,k)=>v!=null&&Object.hasOwn(v,k)?v[k]:undefined,row);
+  const rule=matchingRule(action.action_rules,read,'action_id');
+  return rule?{...action,action_id:rule.action_id}:action;
 }
 
 // Legacy readonly help fields remain presentation-only; editable textarea is Markdown.
@@ -64,7 +99,7 @@ export function documentActions(def) {
     for(const k of ['enabled','show_progress','show_completion']) if(a[k]!==undefined&&typeof a[k]!=='boolean')throw Error(k+' は真偽値です');
     if(a.caption_rules!==undefined){
       if(!Array.isArray(a.caption_rules))throw Error('caption_rules は配列です');
-      for(const r of a.caption_rules){if(!r||typeof r.property!=='string'||!r.property.trim()||!['empty','not_empty'].includes(r.condition)||typeof r.caption!=='string')throw Error('caption_rules の定義が不正です');pathParts(r.property);}
+      for(const r of a.caption_rules)if(!validRule(r,'caption'))throw Error('caption_rules の定義が不正です');
     }
     if(a.script!==undefined && typeof a.script!=='string')throw Error('script は文字列です');
     return {...a,enabled:a.enabled!==false&&!!a.script?.trim(),show_progress:a.show_progress!==false,show_completion:a.show_completion!==false};
@@ -72,7 +107,7 @@ export function documentActions(def) {
 }
 
 export function actionCaption(action,read){
- return action.caption_rules?.find(r=>matchesVisibility({...r,field:r.property},read))?.caption??action.caption;
+ return matchingRule(action.caption_rules,read,'caption')?.caption??action.caption;
 }
 
 // A document owns a flat registry; each Object selects its own definition.

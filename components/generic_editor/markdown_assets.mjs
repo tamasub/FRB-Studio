@@ -44,5 +44,7 @@ export const markdownScripts = [
   "/components/markdown_editor/variable_resolver.js",
   "/components/markdown_editor/markdown_editor.js",
   "/components/markdown_editor/document_commands.js",
-  "/components/markdown_core/markdown_outline.js"
+  "/components/markdown_core/markdown_outline.js",
+  "/wwwroot/js/lib/purify.min.js",
+  "/components/data_explorer/html_preview.js"
 ];

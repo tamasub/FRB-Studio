@@ -44,8 +44,13 @@ function presentation({api,template,hostProperties={}}){
  const known=new WeakMap(),embedded=new Map();
  const register=(n,model)=>{known.set(n,model);for(const c of n.children||[])register(c,model);};
  const parseNode=raw=>{const model=parse(raw);register(model.root,model);return model.root;};
- return {loadingLabel:'Markdownを読み込み中…',parse:parseNode,registerMarkdown(path,raw){if(typeof raw==='string')embedded.set(path,{raw,node:null});},adapt(value,path){const entry=embedded.get(path);if(!entry||entry.raw!==value)return value;return entry.node??=parseNode(value);},size(n){if(!n||!known.has(n))return null;return n.kind==='document'?{width:380,height:Math.min(440,Math.max(280,120+n.children.length*24))}:{width:700,height:580};},
- show(air,f,n,path){if(!n||!known.has(n))return false;const model=known.get(n),d=f.doc,tools=make(d,'div','frb-airgrid-tools'),label=make(d,'div','frb-airgrid-path',path);label.title=path;const copy=make(d,'button','','この階層の原文をコピー');copy.type='button';copy.onclick=()=>air.onInsert({kind:'literal',text:model.rawOf(n)},d);tools.append(label,copy);f.content.append(tools);
+ const registerMarkdown=(path,raw)=>{if(typeof raw==='string'&&embedded.get(path)?.raw!==raw)embedded.set(path,{raw,node:null});};
+ // Relational data has no ViewDef. Use explicit format metadata or a general
+ // column convention, never an article-specific table/column list. Ordinary
+ // TEXT (including Markdown-looking content without a format hint) stays text.
+ const registerRecord=(row,path,fields)=>{for(const f of fields){const key=f.field,raw=row[key];if(typeof raw!=='string')continue;const explicit=f.content_format??row[key+'_format'];const isMarkdown=explicit!=null?['markdown','md','text/markdown'].includes(String(explicit).trim().toLowerCase()):/(?:^|_)markdown$/i.test(key);if(isMarkdown)registerMarkdown(path+'['+JSON.stringify(key)+']',raw);}};
+ return {loadingLabel:'Markdownを読み込み中…',parse:parseNode,registerMarkdown,registerRecord,adapt(value,path){const entry=embedded.get(path);if(!entry||entry.raw!==value)return value;return entry.node??=parseNode(value);},size(n){if(!n||!known.has(n))return null;return n.kind==='document'?{width:380,height:Math.min(440,Math.max(280,120+n.children.length*24))}:{width:700,height:580};},
+ show(air,f,n,path){if(!n||!known.has(n))return false;const model=known.get(n),d=f.doc,tools=make(d,'div','frb-airgrid-tools'),label=make(d,'div','frb-airgrid-path',path);label.title=path;const copy=make(d,'button','',(f.output?.copyMode??air.copyMode)?'この階層の原文をコピー':'この階層の原文を挿入');copy.type='button';copy.onclick=()=>(f.output?.onInsert||air.onInsert)({kind:'literal',text:model.rawOf(n)},d);tools.append(label,copy);f.content.append(tools);
   if(n.children.length){const items=n.children.map(c=>({label:c.label,info:c.kind==='property'?(Array.isArray(c.value)?`${c.value.length}件`:String(c.value??'null')):c.kind==='section'?'#'.repeat(c.level):'Markdown',value:c,searchText:c.kind==='property'?String(c.value):model.rawOf(c)}));
    air.choices(f,items,(item,b)=>{const child=item.value,v=child.kind==='property'?child.value:child;air.frame(f,b,'FRB ちょい掘り！ — '+child.label,air.nodeSize(v),next=>air.showNode(next,v,path+' / '+child.label));});
   }
@@ -58,4 +63,10 @@ function presentation({api,template,hostProperties={}}){
  }};
 }
 g.FRBMarkdownOutline={parse,presentation};
+// Browser-local registered capability, not a shell/Forger document action.
+// Resolve only own record fields, including fields hidden by the grid view.
+g.FRBDataExplorer?.rowActionHandlers.set('markdown.preview',{
+ enabled:({row,action})=>g.FRBDataExplorer.rowPreviewData(row,action).enabled,
+ run:({grid,row,action,anchor})=>{const p=grid.rowActionContext.presentation?.parse?grid.rowActionContext.presentation:presentation(grid.rowActionContext),{raw,label}=g.FRBDataExplorer.rowPreviewData(row,action),root=p.parse(raw);grid.openRowPreview({presentation:p,root:root.children.find(n=>n.kind==='body')||root,label,anchor});}
+});
 })(typeof window!=='undefined'?window:globalThis);

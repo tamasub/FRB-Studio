@@ -14,6 +14,13 @@ CAPTIONS = {'path':'ファイルパス','name':'ファイル名','name_fold':'�
 def quote_identifier(name):
     return '"' + name.replace('"', '""') + '"'
 
+def logical_type(declared):
+    kind = declared.upper().strip().split('(')[0].strip()
+    if kind in ('DATE',): return 'date'
+    if kind in ('DATETIME', 'TIMESTAMP'): return 'datetime'
+    if kind in ('BOOL', 'BOOLEAN'): return 'boolean'
+    return 'number' if any(k in kind for k in ('INT','REAL','FLOAT','DOUBLE','NUMERIC','DECIMAL')) else 'text'
+
 def read_table(db_path, table, *, generic=False):
     # Restrict this experiment to the explicitly approved Launch index table.
     if not generic and table != 'files':
@@ -26,7 +33,10 @@ def read_table(db_path, table, *, generic=False):
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=? AND substr(name,1,7) != 'sqlite_'", (table,)).fetchone():
             raise ValueError('テーブルが見つかりません。')
         schema = db.execute('PRAGMA table_info('+quote_identifier(table)+')').fetchall()
-        fields = [{'field': r[1], 'caption': CAPTIONS.get(r[1],r[1]), 'type': 'number' if any(k in r[2].upper() for k in ('INT','REAL','FLOAT','DOUBLE','NUMERIC','DECIMAL')) else 'text'} for r in schema]
+        fields = [{'field': r[1], 'caption': CAPTIONS.get(r[1],r[1]), 'type': logical_type(r[2])} for r in schema]
+        for field, column in zip(fields, schema):
+            if column[2].upper().strip() == 'MARKDOWN':
+                field['content_format'] = 'markdown'
         if not fields or len(fields)>64:
             raise ValueError('列数が実験範囲外です。')
         cur = db.execute('SELECT * FROM '+quote_identifier(table)+' LIMIT ?', (MAX_ROWS+1,))

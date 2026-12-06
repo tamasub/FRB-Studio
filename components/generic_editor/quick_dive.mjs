@@ -26,12 +26,32 @@ export async function startQuickDive(api){
  const finish=result=>{if(state.done)return;try{if(result)state.text=copyResult(result);}catch(e){state.error=e.message;}state.done=true;air?.destroy();};
  try{
   const {path,type}=await api('/api/quick-dive');await prepareMarkdownFields(api);
-  const adapter=new window.FRBDataSource.JSONAdapter({request:(endpoint,params)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params))});
-  const registry=new window.FRBDataSource.Registry().register('json',adapter);
+  const request=(endpoint,params)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params));
+  const jsonAdapter=new window.FRBDataSource.JSONAdapter({request});
+  const registry=new window.FRBDataSource.Registry().register('json',jsonAdapter).register('sqlite',new window.FRBDataSource.SQLiteAdapter({request}));
+  const adapter=registry.get(type==='sqlite'?'sqlite':'json');
   const presentation=window.FRBMarkdownOutline.presentation({api});
   if(type==='markdown')adapter.readDescriptor=async()=>presentation.parse((await api('/api/quick-dive/markdown')).raw);
-  else{const read=adapter.readDescriptor.bind(adapter);adapter.readDescriptor=async descriptor=>{const root=await read(descriptor);registerDocumentMarkdown(root,presentation);return root;};}
+  else if(type!=='sqlite'){const read=adapter.readDescriptor.bind(adapter);adapter.readDescriptor=async descriptor=>{const root=await read(descriptor);registerDocumentMarkdown(root,presentation);return root;};}
   air=new window.FRBAirGrid({registry,adapter,descriptor:{type:type||'json',direct:true,path},presentation,copyMode:true,onInsert:finish,onClose:()=>finish(),onDismiss:()=>finish()});
   air.open();state.fallback=!air.frames[0]?.win;if(state.fallback)air.native=false;state.ready=true;
+ }catch(e){state.error=e.message;finish();}
+}
+
+// Launch folder entry point. Same Treasure Box, same output template, native clipboard exit.
+export async function startTreasureExplore(api){
+ const state=window.frbQuickDiveState={done:false};
+ document.querySelector('.container').style.display='none';
+ document.documentElement.dataset.treasureExplore='true';
+ const finish=result=>{if(state.done)return;try{if(result)state.text=copyResult(result);}catch(e){state.error=e.message;}state.done=true;};
+ try{
+  await api('/api/treasure-context');
+  await prepareMarkdownFields(api);
+  const request=(endpoint,params)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params));
+  const registry=new window.FRBDataSource.Registry().register('treasure',new window.FRBDataSource.TreasureAdapter({request}));
+  const explorer=new window.FRBDataExplorer.DataExplorer(registry,{copyMode:true,rowActionContext:{api}});
+  const loading=explorer.openTreasure(finish,()=>finish());
+  state.ready=true;
+  await loading;
  }catch(e){state.error=e.message;finish();}
 }

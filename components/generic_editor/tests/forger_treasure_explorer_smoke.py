@@ -66,6 +66,13 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   result=dialog.locator('.frb-json-result-row');result.first.wait_for()
   def titles():return result.locator('span:nth-child(2)').all_text_contents()
   assert titles()==['新記事','旧記事','閲覧数なし'],titles()
+  result.nth(1).click(button='right');page.get_by_role('menuitem',name='記事参照',exact=True).click()
+  preview=page.locator('.frb-airgrid-window').first;preview.locator('.CodeMirror').wait_for(timeout=15000)
+  assert '旧記事' in preview.locator('.frb-airgrid-head').inner_text() and '検索の対象' in preview.inner_text()
+  assert preview.locator('.CodeMirror').evaluate('e=>e.CodeMirror.getOption("readOnly")') is True
+  preview.get_by_role('button',name='この階層を閉じる').click();assert not page.locator('.frb-airgrid-window').count()
+  assert dialog.is_visible() and text(page)==before and '0件選択' in dialog.inner_text()
+  print('PASS: Forger Treasure row preview leaves edit text and selections intact',flush=True)
   assert result.nth(2).locator('.frb-data-number').inner_text()==''
   assert '2026/12/05 12:00' in result.first.inner_text()
   assert result.nth(1).locator('span:nth-child(3)').inner_text()=='2026/12/03 10:00'

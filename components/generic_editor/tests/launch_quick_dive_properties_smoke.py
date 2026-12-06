@@ -1,5 +1,5 @@
 """Read-only Launch quick dive and per-document properties UI (Node + Chromium)."""
-import tempfile, pathlib, json, subprocess, os, urllib.request, urllib.error, re, shutil
+import tempfile, pathlib, json, subprocess, os, urllib.request, urllib.error, re, shutil, sqlite3
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[3]
 def mount(browser,child,query):
@@ -165,5 +165,30 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   cm.locator('.CodeMirror-line').first.click(button='right');assert page.get_by_role('menuitem',name='ちょい掘り！',exact=True).count()==1;assert page.get_by_role('menuitem',name='このMarkdownをちょい掘り！',exact=True).count()==1
   page.get_by_role('menuitem',name='ちょい掘り！',exact=True).click();frames.last.get_by_text('items',exact=True).wait_for();frames.last.get_by_role('button',name='この階層を閉じる').click();assert not errors,errors
   print('PASS Forger Markdown current text, compact readonly, variable context, chapter/property/table copy, outside dismiss and path menu',flush=True)
+  db=base/'frb_articles.db'
+  with sqlite3.connect(db) as conn:
+   conn.execute('CREATE TABLE articles(id INTEGER, title TEXT, published_at TEXT)')
+   conn.executemany('INSERT INTO articles VALUES(?,?,?)',[(1,'12月の記事','2026-12-01T00:30:00+09:00'),(2,'11月の記事','2026-11-30T23:30:00+09:00')])
+   conn.execute('ALTER TABLE articles ADD COLUMN body TEXT');conn.execute('ALTER TABLE articles ADD COLUMN body_format TEXT');conn.execute('ALTER TABLE articles ADD COLUMN body_markdown TEXT');conn.execute('ALTER TABLE articles ADD COLUMN notes MARKDOWN');conn.execute('ALTER TABLE articles ADD COLUMN plain TEXT')
+   markdown='# 章\n\n## 節A\n\n**原文**\n\n## 節B\n本文B\n';conn.execute('UPDATE articles SET body=?,body_format=?,body_markdown=?,notes=?,plain=? WHERE id=1',(markdown,'markdown',markdown,'見出しなしの文書',markdown))
+  db_before=db.read_bytes();path=str(db)
+  cm.evaluate('(e,path)=>{e.CodeMirror.setValue(path);e.CodeMirror.focus();e.CodeMirror.setSelection({line:0,ch:0},{line:0,ch:path.length})}',path)
+  cm.locator('.CodeMirror-line').first.click(button='right');page.get_by_role('menuitem',name='ちょい掘り！',exact=True).click()
+  frames.last.get_by_text('articles',exact=True).click();grid=frames.last;query=grid.get_by_role('textbox',name='超わがまま検索');query.wait_for()
+  query.fill('published_at=202612');query.press('Enter');assert '1 / 2件ヒット' in grid.inner_text()
+  grid.locator('.frb-data-row').first.click();grid.get_by_role('button',name='表として挿入').click();page.wait_for_function("document.querySelector('#field_body .CodeMirror').CodeMirror.getValue().includes('12月の記事')")
+  assert frames.count()==0 and db.read_bytes()==db_before and doc.read_bytes()==before and not errors,errors
+  print('PASS Forger selected SQLite path, shared AirGrid month search and table insertion',flush=True)
+  cm.evaluate('(e,path)=>{e.CodeMirror.setValue(path);e.CodeMirror.focus();e.CodeMirror.setSelection({line:0,ch:0},{line:0,ch:path.length})}',path)
+  cm.locator('.CodeMirror-line').first.click(button='right');page.get_by_role('menuitem',name='ちょい掘り！',exact=True).click()
+  frames.last.get_by_text('articles',exact=True).click();grid=frames.last;grid.get_by_role('textbox',name='超わがまま検索').wait_for()
+  grid.locator('.frb-data-row').first.focus();page.keyboard.press('ArrowRight')
+  def item(name):return frames.last.locator('.frb-data-choices button').filter(has=page.locator('.frb-json-key',has_text=re.compile('^'+re.escape(name)+'$'))).first
+  for field in ['body','body_markdown','notes']:assert item(field).locator('.frb-json-summary').inner_text()=='Markdown',field
+  item('plain').click();assert frames.last.locator('.frb-json-preview').inner_text()==markdown;frames.last.get_by_role('button',name='この階層を閉じる').click()
+  item('body_markdown').click();item('本文').click();item('章').click();item('節A').click();frames.last.locator('.CodeMirror').wait_for();assert frames.last.locator('.CodeMirror').evaluate('e=>e.CodeMirror.getOption("readOnly")') is True
+  frames.last.get_by_role('button',name='この階層の原文を挿入').click();assert cm.evaluate('e=>e.CodeMirror.getValue()')==path+'\n## 節A\n\n**原文**\n\n'
+  assert frames.count()==0 and db.read_bytes()==db_before and doc.read_bytes()==before and not errors,errors
+  print('PASS Forger SQLite Markdown metadata, plain TEXT, chapter preview and exact insertion',flush=True)
  finally:page.close();child.terminate();child.wait(timeout=5)
  browser.close()

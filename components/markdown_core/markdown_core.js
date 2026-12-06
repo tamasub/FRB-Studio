@@ -49,7 +49,7 @@
     const win=doc.defaultView;
       let ok=false;
       try{if(!win.navigator.clipboard?.writeText)throw Error('Clipboard unavailable');await win.navigator.clipboard.writeText(text);ok=true;}
-      catch{const active=doc.activeElement,selection=win.getSelection(),ranges=selection?Array.from({length:selection.rangeCount},(_,i)=>selection.getRangeAt(i).cloneRange()):[];const tmp=doc.createElement('textarea');tmp.value=text;tmp.setAttribute('readonly','');Object.assign(tmp.style,{position:'fixed',left:'-10000px',top:'0'});doc.body.append(tmp);try{tmp.select();ok=doc.execCommand('copy');}catch{}finally{tmp.remove();active?.focus?.({preventScroll:true});if(selection&&ranges.length){selection.removeAllRanges();for(const r of ranges)if(r.startContainer.isConnected&&r.endContainer.isConnected)selection.addRange(r);}}}
+      catch{const active=doc.activeElement,selection=win.getSelection(),ranges=selection?Array.from({length:selection.rangeCount},(_,i)=>selection.getRangeAt(i).cloneRange()):[];const tmp=doc.createElement('textarea');tmp.value=text;tmp.setAttribute('readonly','');Object.assign(tmp.style,{position:'fixed',left:'-10000px',top:'0'});(active?.closest?.('dialog[open]')||doc.querySelector('dialog[open]')||doc.body).append(tmp);try{tmp.select();ok=doc.execCommand('copy');}catch{}finally{tmp.remove();active?.focus?.({preventScroll:true});if(selection&&ranges.length){selection.removeAllRanges();for(const r of ranges)if(r.startContainer.isConnected&&r.endContainer.isConnected)selection.addRange(r);}}}
     return ok;
   }
   // Copy the canonical source without changing editor selection or undo history.

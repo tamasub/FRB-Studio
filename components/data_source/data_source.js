@@ -1,4 +1,8 @@
 (function(g){'use strict';
+const infer=values=>g.StudioSmartSearch.inferFieldType(values);
+function normalizeSnapshot(snap){
+ return {...snap,fields:snap.fields.map(f=>{const inferred=f.type==='text'?infer(snap.rows.map(r=>r[f.field])):f.type;return {...f,type:['date','datetime'].includes(inferred)?inferred:f.type};})};
+}
 // An adapter returns source descriptors, collection descriptors and a snapshot
 // {fields:[{field,caption,type}],rows:[object]}. Search and UI do not know SQLite.
 class SQLiteAdapter{
@@ -6,7 +10,7 @@ class SQLiteAdapter{
  async sources(){return this.request('sources');}
  async resolve(descriptor){return {...await this.request('sqlite/resolve',{path:descriptor.path}),direct:true};}
  async collections(source){return this.request(source.direct?'sqlite/tables':'tables',{source:source.id});}
- async snapshot(source,collection){return this.request(source.direct?'sqlite/rows':'rows',{source:source.id,table:collection.id});}
+ async snapshot(source,collection){return normalizeSnapshot(await this.request(source.direct?'sqlite/rows':'rows',{source:source.id,table:collection.id}));}
 }
 // Host-owned, read-only JSON resolution within approved roots.
 class JSONAdapter{
@@ -22,7 +26,7 @@ class JSONAdapter{
   const keys=objects?[...new Set(array.flatMap(Object.keys))]:['value'];
   if(keys.length>64)throw Error('64項目を超えるArrayは検索できません。階層探索は可能です。');
   const rows=array.map(v=>{const row=Object.create(null);if(objects){for(const k of keys)if(Object.hasOwn(v,k))row[k]=v[k];}else row.value=v;return row;});
-  const fields=keys.map(k=>{const values=rows.filter(r=>Object.hasOwn(r,k)&&r[k]!=null).map(r=>r[k]);return {field:k,caption:k||'（空のキー）',type:values.length&&values.every(v=>typeof v==='number')?'number':values.length&&values.every(v=>typeof v==='boolean')?'boolean':'text'};});
+  const fields=keys.map(k=>{const values=rows.filter(r=>Object.hasOwn(r,k)&&r[k]!=null).map(r=>r[k]);return {field:k,caption:k||'（空のキー）',type:infer(values)};});
   return {fields,rows};
  }
 }
@@ -31,8 +35,9 @@ class TreasureAdapter{
  constructor({request}={}){this.request=request;}
  async sources(){return this.request('treasure/sources');}
  async snapshot(source){
-  const rawRows=await this.request('treasure/rows',{id:source.id,url:source.url});
-  const rawKeys=new Set(rawRows.flatMap(Object.keys)),columns=Array.isArray(source.columns)?source.columns:[];
+  const data=await this.request('treasure/rows',{id:source.id,url:source.url});
+  const snap=Array.isArray(data)?{rows:data,fields:[]}:normalizeSnapshot(data);
+  const rawRows=snap.rows,rawKeys=new Set([...snap.fields.map(f=>f.field),...rawRows.flatMap(Object.keys)]),columns=Array.isArray(source.columns)?source.columns:[];
   const derived=columns.filter(c=>c.value!==undefined&&c.value!==null&&c.value!=='');
   const ids=new Set();for(const c of columns){if(typeof c.field!=='string'||!c.field.trim()||ids.has(c.field))throw Error('表示列の項目IDが不正または重複しています: '+c.field);ids.add(c.field);}
   // Only raw fields may be referenced in v0.1; no derived-column cycles or overwrite.
@@ -47,7 +52,7 @@ class TreasureAdapter{
    return {...row,...calculated};
   }):rawRows;
   const keys=[...new Set([...rawKeys,...columns.map(c=>c.field)])];
-  const fields=keys.map(field=>{const c=columns.find(c=>c.field===field)||{},values=rows.map(r=>r[field]).filter(v=>v!=null);return {...c,field,caption:c.caption||field,type:c.type||(values.length&&values.every(v=>typeof v==='number')?'number':'text')};});
+  const fields=keys.map(field=>{const c=columns.find(c=>c.field===field)||{},values=rows.map(r=>r[field]).filter(v=>v!=null);const declared=snap.fields.find(f=>f.field===field)||{};return {...declared,...c,field,caption:c.caption||declared.caption||field,type:c.type||declared.type||infer(values)};});
   return {rows,fields,visibleFields:columns.length?columns.map(c=>fields.find(f=>f.field===c.field)):fields.slice(0,3)};
  }
 }

@@ -16,7 +16,7 @@ export async function treasureSources({userRoot,systemRoot},trace=()=>{}){
  if(!file)throw Error('宝箱が見つかりません: '+candidates.join(' / '));
  trace('treasure.box.loaded',{path:file});
  if(!Array.isArray(data.data_sources))throw Error('宝箱に data_sources がありません: '+file);
- return data.data_sources.map((s,i)=>{if(!object(s)||typeof s.caption!=='string'||typeof s.data_type!=='string'||typeof s.url!=='string')throw Error('宝箱のデータソース定義が不正です: '+(i+1));return {id:String(i),name:s.caption,label:s.caption,type:s.data_type,url:s.url,columns:s.columns,sort:s.sort,output_template:s.output_template};});
+ return data.data_sources.map((s,i)=>{if(!object(s)||typeof s.caption!=='string'||typeof s.data_type!=='string'||typeof s.url!=='string')throw Error('宝箱のデータソース定義が不正です: '+(i+1));return {id:String(i),name:s.caption,label:s.caption,type:s.data_type,url:s.url,table:s.table,columns:s.columns,sort:s.sort,row_actions:s.row_actions,output_template:s.output_template};});
 }
 // Same CLI default credential convention as Launch's publication adapter.
 // Keep the token server-side; anonymous public reads remain available without login.

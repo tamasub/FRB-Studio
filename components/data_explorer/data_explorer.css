@@ -145,7 +145,7 @@
 .frb-treasure-explorer .studio-smart-search-candidate-filter{padding:4px 6px;min-height:24px;margin:4px 6px}
 
 
-/* Shared compact explorer presentation. Keep SQLite's separate dialog layout intact. */
+/* Shared compact explorer presentation for Treasure and all AirGrid data sources. */
 .frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window){
   --explorer-row-height:24px;--explorer-radius:12px;--explorer-header:#f1f3f8;
   font:12px/1.4 "Yu Gothic UI","Segoe UI",Meiryo,system-ui,sans-serif;
@@ -232,3 +232,11 @@
 .frb-airgrid-resize-se::after{content:"";position:absolute;bottom:3px;right:3px;width:8px;height:8px;background:repeating-linear-gradient(135deg,transparent 0 2px,#80a693 2px 3px,transparent 3px 5px);clip-path:polygon(100% 0,100% 100%,0 100%);pointer-events:none}
 .frb-airgrid-window.is-resizing{user-select:none}
 .frb-airgrid-markdown-status{padding-right:8px}
+
+/* Standalone Launch Treasure Box uses its native window as the viewport. */
+:root[data-treasure-explore="true"] .frb-data-explorer.frb-treasure-explorer[open]{
+  width:calc(100vw - 12px);max-width:none;height:calc(100vh - 12px);max-height:none;
+  margin:auto;box-sizing:border-box;box-shadow:none;
+}
+/* HTML is a separate read-only presentation inside the same AirGrid frame. */
+.frb-airgrid-html-preview{display:block;width:100%;flex:1 1 0;min-height:0;min-width:0;border:1px solid var(--line,#dce1eb);border-radius:5px;box-sizing:border-box;background:transparent}

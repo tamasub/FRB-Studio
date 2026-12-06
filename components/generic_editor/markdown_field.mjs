@@ -1,9 +1,10 @@
-import {fieldReadonly} from './field_contract.mjs';
+import {fieldReadonly,resolveRowAction} from './field_contract.mjs';
 import {markdownStyles,markdownScripts} from './markdown_assets.mjs';
 let loading,commands;
 function asset(url,style){return new Promise((resolve,reject)=>{const node=document.createElement(style?'link':'script');if(style){node.rel='stylesheet';node.href=url;}else node.src=url;node.onload=resolve;node.onerror=()=>reject(Error('Markdown部品の読込失敗: '+url));document.head.append(node);});}
 export function prepareMarkdownFields(request){
  if(!loading)loading=(async()=>{await Promise.all(markdownStyles.map(url=>asset(url,true)));for(const url of markdownScripts){if(url.endsWith('/mermaid.min.js')){try{await asset(url,false);}catch{/* existing Diagram adapter preserves original when Mermaid absent */}}else await asset(url,false);}
+  window.FRBDataExplorer.resolveRowAction=resolveRowAction;
   const registry=new window.FRBDataSource.Registry().register('sqlite',new window.FRBDataSource.SQLiteAdapter({request})).register('json',new window.FRBDataSource.JSONAdapter({request})).register('treasure',new window.FRBDataSource.TreasureAdapter({request}));commands=new window.FRBDocumentCommands(registry,{api:request});
  })();return loading;
 }

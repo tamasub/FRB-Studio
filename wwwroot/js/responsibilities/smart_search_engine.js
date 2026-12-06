@@ -289,6 +289,19 @@ var StudioSmartSearch = (function () {
     return null;
   }
 
+  // Undeclared source fields: infer only homogeneous, unambiguous values.
+  // Compact numeric-looking strings are not inferred as dates (IDs stay text).
+  function inferFieldType(values) {
+    const present=values.filter(v=>v!=null&&v!=='');
+    if(!present.length)return 'text';
+    if(present.every(v=>typeof v==='number'))return 'number';
+    if(present.every(v=>typeof v==='boolean'))return 'boolean';
+    if(present.every(v=>typeof v==='string'&&/^\d{4}[-/.]\d{2}[-/.]\d{2}(?:$|[T_ ])/.test(v)&&comparable(v,'datetime')!=null)){
+      return present.every(v=>comparable(v,'date')!=null)?'date':'datetime';
+    }
+    return 'text';
+  }
+
   function boolValue(raw) {
     if (raw === true || raw === 1) return true;
     if (raw === false || raw === 0) return false;
@@ -375,5 +388,5 @@ var StudioSmartSearch = (function () {
     throw error('INVALID_AST','未対応の検索構文です');
   }
 
-  return Object.freeze({parse, evaluate, tokenize, familyFor, parseDatePeriod, error});
+  return Object.freeze({parse, evaluate, tokenize, familyFor, parseDatePeriod, inferFieldType, error});
 })();

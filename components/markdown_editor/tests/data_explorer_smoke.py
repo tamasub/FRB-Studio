@@ -48,12 +48,12 @@ with tempfile.TemporaryDirectory() as td:
                 print('PASS: frontmatter display + source descriptor + no source mutation')
                 page.keyboard.press('/');page.locator('.frb-popup-main').wait_for();page.locator('.frb-popup-item').filter(has_text='データソースを探索').click()
                 page.locator('.frb-data-choices button').filter(has_text='Launch Index').wait_for();page.keyboard.press('ArrowRight');page.locator('.frb-data-choices button').filter(has_text='files').wait_for();page.keyboard.press('ArrowRight')
-                query=page.get_by_role('textbox',name='超わがまま検索');query.wait_for();page.wait_for_function("explorer.rows.length===10476")
+                query=page.get_by_role('textbox',name='超わがまま検索');query.wait_for();page.wait_for_function("explorer.airgrid.frames.at(-1).grid.rows.length===10476")
                 assert page.locator('.frb-data-list .frb-data-row').count()==100
-                query.fill('FRBLaunch ');query.press('/');page.locator('.studio-smart-search-suggestions').wait_for();page.locator('.studio-smart-search-option').filter(has_text='拡張子').click();page.locator('.studio-smart-search-option').filter(has_text='.md').click()
-                page.wait_for_function('explorer.hits.length===2');assert '10,476' in page.locator('.frb-data-controls').inner_text()
+                query.fill('FRBLaunch ');query.press('/');page.locator('.frb-airgrid-window .studio-smart-search-suggestions').wait_for();page.locator('.frb-airgrid-window .studio-smart-search-option').filter(has_text='拡張子').click();page.locator('.frb-airgrid-window .studio-smart-search-option').filter(has_text='.md').click()
+                page.wait_for_function('explorer.airgrid.frames.at(-1).grid.hits.length===2');assert '10,476' in page.locator('.frb-airgrid-window .frb-data-controls').inner_text()
                 assert '拡張子=.md' in query.input_value();print('PASS: keyboard hierarchy + 10,476-row snapshot + actual Studio search and value completion')
-                page.get_by_role('button',name='全件選択',exact=True).click();page.locator('.frb-data-col-items label').filter(has_text='フォルダー').click();assert page.evaluate('explorer.selected.size===2 && explorer.columns.size===2')
+                page.get_by_role('button',name='全件選択',exact=True).click();page.locator('.frb-data-col-items label').filter(has_text='フォルダー').click();assert page.evaluate('explorer.airgrid.frames.at(-1).grid.selected.size===2 && explorer.airgrid.frames.at(-1).grid.columns.size===2')
                 if os.environ.get('FRB_SCREENSHOT'):page.screenshot(path=os.environ['FRB_SCREENSHOT'])
                 page.get_by_role('button',name='表として挿入').click();page.wait_for_function("editor.getValue().includes('```frb-table')")
                 actual=page.evaluate('editor.getValue()');model=json.loads(actual.split('```frb-table\n')[1].split('\n```')[0]);assert model['rows']==[['ファイル名','拡張子'],['FRBLaunch_引継ぎ.md','.md'],['FRBLaunch_Handoff.md','.md']],model

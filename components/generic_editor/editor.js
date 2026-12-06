@@ -1,6 +1,6 @@
 import { fieldsFromViewDef, matchesVisibility, isInformationField, isMarkdownField, fieldReadonly, isLockable, documentActions, actionCaption, objectArrayDefinition, resolveObjectArrayItem } from './field_contract.mjs';
 import { prepareMarkdownFields,mountMarkdownField } from './markdown_field.mjs';
-import { startQuickDive } from './quick_dive.mjs';
+import { startQuickDive,startTreasureExplore } from './quick_dive.mjs';
 // ONE Generic Editor. Every option tab sends a different Studio ViewDef + JSON.
 const root = document;
 const qs = new URLSearchParams(location.search);
@@ -374,6 +374,7 @@ window.addEventListener('beforeunload',event=>{if(editor.dirty||childEditors.len
   try{
     if(!token)throw new Error('起動トークンがありません');
     if(qs.get('quick_dive')==='1'){await startQuickDive(api);return;}
+    if(qs.get('treasure_explore')==='1'){await startTreasureExplore(api);return;}
     const catalog=await api('/api/options');
     for(const option of catalog){
       const button=root.createElement('button');button.type='button';button.textContent=option.caption;button.dataset.id=option.id;
