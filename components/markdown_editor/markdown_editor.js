@@ -140,7 +140,7 @@
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
       this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
-      this._detailsState=new Map();this._propertiesCollapsed=false;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
+      this._codeFences=new Map();this._detailsState=new Map();this._propertiesCollapsed=false;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
     }
     mount(container) {
@@ -177,6 +177,10 @@
         }
         change.cancel();
       });
+      // Fenced code stays native CodeMirror text; floating controls are DOM-only.
+      this.cm.on('renderLine',(cm,handle,pre)=>this._renderFenceControls(cm,handle,pre));
+      this.root.addEventListener('mouseover',e=>this._hoverFence(e.target));
+      this.root.addEventListener('mouseout',e=>{if(!this.root.contains(e.relatedTarget))this._hoverFence(null);});
       this.cm.on('changes',()=>{this._dirtyPaint=true;this._paint();if(!this._silent)this._emit('change',this.getValue());});
       this.cm.on('cursorActivity',()=>this._paint());
       this.cm.on('focus',()=>{this._paint();this._emit('focus');});
@@ -445,8 +449,34 @@
     }
     // Explicit source is a local overlay, never an uncollapsed CodeMirror block.
     // The preview remains in flow; its measured border box is locked until close.
+    _addSourceCopy(wrap,getSource){
+      const copy=global.FRBMarkdownCore.sourceCopyButton(document.createElement('button'),getSource);wrap.append(copy);return copy;
+    }
+    _renderFenceControls(cm,handle,pre){
+      const line=cm.getLineNumber(handle),block=this._codeFences.get(line);
+      const existing=pre.querySelector(':scope > .frb-fence-controls');
+      if(!block||this._mode!=='live-preview'){existing?.remove();delete pre.dataset.frbFence;pre.classList.remove('frb-fence-controls-visible');return;}
+      if(existing&&pre.dataset.frbFence===String(block.start)){existing.querySelector('.frb-source-button').disabled=!this._enabled||this._readonly;return;}
+      existing?.remove();pre.dataset.frbFence=String(block.start);
+      const controls=document.createElement('span');controls.className='frb-fence-controls';controls.setAttribute('cm-ignore-events','true');controls.setAttribute('cm-not-content','true');controls.contentEditable='false';
+      const current=()=>this.cm===cm&&this._mode==='live-preview'?this._codeFences.get(cm.getLineNumber(handle)):null;
+      const raw=()=>{const b=current();return b?cm.getRange(pos(b.start,0),pos(b.end,cm.getLine(b.end).length)):null;};
+      this._addSourceCopy(controls,raw);
+      const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),'コードの原文を編集');edit.disabled=!this._enabled||this._readonly;controls.append(edit);
+      edit.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});edit.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const b=current();if(!b||!this._enabled||this._readonly)return;cm.setCursor(pos(b.start,0));cm.focus();});
+      pre.append(controls);
+    }
+    _hoverFence(target){
+      const pre=target?.closest?.('pre[data-frb-fence]');const own=pre?.closest('.frb-markdown-editor')===this.root;const key=own?pre.dataset.frbFence:null;
+      const shown=Array.from(this.root.querySelectorAll('pre.frb-fence-controls-visible')).find(p=>p.closest('.frb-markdown-editor')===this.root);if(shown?.dataset.frbFence===key&&shown.isConnected)return;
+      shown?.classList.remove('frb-fence-controls-visible');if(!own)return;
+      const top=this.cm.getScrollerElement().getBoundingClientRect().top;
+      const first=Array.from(this.root.querySelectorAll('pre[data-frb-fence]')).find(p=>p.closest('.frb-markdown-editor')===this.root&&p.dataset.frbFence===key&&p.getBoundingClientRect().top>=top-1);
+      (first||pre).classList.add('frb-fence-controls-visible');
+    }
     _bindBlockSource(wrap,edit,{original,canEdit,apply,label='部品のMarkdown原文',readOnly=false,validate}){
       const cm=this.cm;
+      this._addSourceCopy(wrap,()=>wrap.isConnected?original:null);
       const stop=e=>{e.preventDefault();e.stopPropagation();};
       edit.addEventListener('mousedown',stop);
       edit.addEventListener('click',e=>{stop(e);
@@ -770,6 +800,7 @@
         onSource:source,onUndo:(redo,selection)=>{if(this._readonly||!this._enabled)return;this._pendingTable={start:block.start,selection,restore:true};redo?cm.redo():cm.undo();this._pendingTable=null;},onExit:()=>{cm.focus();},onFocus:()=>{this._gridFocusIntent=true;queueMicrotask(()=>{this._gridFocusIntent=false;});}});
       grid.mount(wrap);this._grids.push(grid);
       const edit=document.createElement('button');edit.className='frb-table-source-toggle';global.FRBMarkdownCore.sourceButton(edit,'表の原文を編集');edit.disabled=!this._enabled;wrap.append(edit);
+      this._addSourceCopy(wrap,()=>current()?original:null);
       edit.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});edit.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();grid.showSource(grid.active);});
       this._markWidget(block,lines,wrap);
       if(pending){this._pendingTable=null;if(pending.restore){queueMicrotask(()=>{if(grid.root.isConnected)grid.focus();});}}
@@ -790,7 +821,7 @@
       if(!this._dirtyPaint&&key===this._lastKey)return;
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
-        this._clearPaint();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();return;}
+        this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();return;}
         const lines=cm.getValue('\n').split('\n'),fences=fenceInfo(lines),tables=this.options.allowTables===false||this.depth>=MAX_TABLE_DEPTH?new Map():tableInfo(lines,fences),notes=noteInfo(lines,fences),html=htmlBlocks(lines,fences),layouts=new Map([...(global.FRBDiagramComponent?.fenceBlocks(lines,fences)||[]),...(global.FRBLayoutCore?.info(lines,fences)||[])]),blocks=new Set();
         const properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
         // Existing image marks survive caret changes and unrelated text edits.
@@ -814,7 +845,7 @@
           const h=html.get(i);if(h){if(i===h.start)this._htmlPreview(h,lines);continue;}
           const table=tables.get(i);
           if(table?.rich){if(i===table.start)this._tablePreview(table,lines);continue;}
-          if(f){this._line(i,'fenced');if(f.fence){this._line(i,'fence');if(!blocks.has(f.block))this._mark(i,0,s.length,{className:'frb-invisible-fence'});else this._mark(i,0,s.length,{className:'frb-syntax'});}continue;}
+          if(f){this._line(i,'fenced');this._codeFences.set(i,f.block);if(i===f.block.start)this._line(i,'fenced-start');if(i===f.block.end)this._line(i,'fenced-end');if(f.fence){this._line(i,'fence');if(!blocks.has(f.block))this._mark(i,0,s.length,{className:'frb-invisible-fence'});else this._mark(i,0,s.length,{className:'frb-syntax'});}continue;}
           if(h){this._line(i,'table-source');continue;}
           if(table){if(i===table.start)this._tablePreview(table,lines);continue;}
           const note=notes.get(i);
@@ -849,6 +880,9 @@
           }
         }
       });}finally{this._painting=false;}
+      // CodeMirror can update line classes without rebuilding their DOM. Reconcile
+      // existing visible lines as well as the renderLine path for new viewport lines.
+      for(const view of cm.display.view)if(view.text)this._renderFenceControls(cm,view.line,view.text);
       if(this._findBar&&!this._findBar.hidden)this._paintFind();
     }
   }

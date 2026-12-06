@@ -44,6 +44,20 @@
   function sourceButton(button,label='原文'){
     button.type='button';button.classList.add('frb-source-button');button.innerHTML=sourceIcon;button.title=label;button.setAttribute('aria-label',label);return button;
   }
+  // Copy the canonical source without changing editor selection or undo history.
+  function sourceCopyButton(button,getSource){
+    button.type='button';button.classList.add('frb-source-copy');button.title='原文をコピー';button.setAttribute('aria-label','原文をコピー');
+    button.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+    button.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
+    button.addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();const text=getSource();if(typeof text!=='string')return;
+      let ok=false;
+      try{if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');await navigator.clipboard.writeText(text);ok=true;}
+      catch{const active=document.activeElement,selection=global.getSelection(),ranges=selection?Array.from({length:selection.rangeCount},(_,i)=>selection.getRangeAt(i).cloneRange()):[];const tmp=document.createElement('textarea');tmp.value=text;tmp.setAttribute('readonly','');Object.assign(tmp.style,{position:'fixed',left:'-10000px',top:'0'});document.body.append(tmp);try{tmp.select();ok=document.execCommand('copy');}catch{}finally{tmp.remove();active?.focus?.({preventScroll:true});if(selection&&ranges.length){selection.removeAllRanges();for(const r of ranges)if(r.startContainer.isConnected&&r.endContainer.isConnected)selection.addRange(r);}}}
+      button.title=ok?'コピーしました':'コピーできませんでした';button.dataset.copyStatus=ok?'success':'error';
+      if(!ok)global.alert('原文をクリップボードにコピーできませんでした。');
+      setTimeout(()=>{button.title='原文をコピー';delete button.dataset.copyStatus;},1200);
+    });return button;
+  }
   function externalUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&u.hostname&&!u.username&&!u.password?u.href:null;}catch{return null;}}
   function linkAttributes(value){const url=externalUrl(value);return url?{title:'Ctrl＋クリックで外部ブラウザを開く: '+url,'data-frb-link':url}:{title:value};}
   function openLink(url){const safe=externalUrl(url);if(safe)global.open(safe,'_blank','noopener,noreferrer');}
@@ -85,5 +99,5 @@
       if(body){if(line.classList.contains('frb-md-list')){const content=document.createElement('span');content.className='frb-md-list-body';appendInline(content,body);line.append(content);}else appendInline(line,body);}
     });return root;
   }
-  global.FRBMarkdownCore={fenceInfo,escaped,inlineTokens,horizontalRule,render,sourceButton,linkAttributes,openLink};
+  global.FRBMarkdownCore={fenceInfo,escaped,inlineTokens,horizontalRule,render,sourceButton,sourceCopyButton,linkAttributes,openLink};
 })(typeof window!=="undefined"?window:globalThis);
