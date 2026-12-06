@@ -1,11 +1,13 @@
 import { fieldsFromViewDef, matchesVisibility, isInformationField, isMarkdownField, fieldReadonly, isLockable, documentActions, actionCaption, objectArrayDefinition, resolveObjectArrayItem } from './field_contract.mjs';
 import { prepareMarkdownFields,mountMarkdownField } from './markdown_field.mjs';
+import { startQuickDive } from './quick_dive.mjs';
 // ONE Generic Editor. Every option tab sends a different Studio ViewDef + JSON.
 const root = document;
 const qs = new URLSearchParams(location.search);
 const token = qs.get('token');
 // Per-document presentation preferences supplied by the native host, never DataJSON.
 const editorHeights=new Map();
+let propertiesCollapsed=false;try{propertiesCollapsed=JSON.parse(qs.get('editor_heights')||'{}').propertiesCollapsed===true;}catch{}
 try{for(const [key,height] of Object.entries(JSON.parse(qs.get('editor_heights')||'{}')))if(Number.isInteger(height)&&height>=80&&height<=20000)editorHeights.set(key,height);}catch{}
 // Presentation-only: the native workspace supplies its own document tabs.
 if(qs.get('workspace_tabs')==='1')root.documentElement.dataset.workspaceTabs='true';
@@ -147,7 +149,7 @@ class GenericEditor {
     const isBody=!this.child&&this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isBody){wrap.classList.add('forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);this.fieldsHost.append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%')}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
+      wrap.append(label);this.fieldsHost.append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%')}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,allowAddProperties:isBody,propertiesCollapsed:isBody?propertiesCollapsed:false,onPropertiesFold:isBody?value=>{propertiesCollapsed=value;}:null,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     if(field.type==='objectArray'){
@@ -345,7 +347,7 @@ window.frbTakeAction=()=>JSON.stringify({stage:editor.actionStage,sequence:edito
 window.frbFinishAction=result=>editor.finishAction(result);
 // Read-only tab indicator; never gather/commit a pending editor just to update chrome.
 window.frbEditorTabState=()=>JSON.stringify({dirty:editor.dirty});
-window.frbEditorCloseState=()=>{if(childEditors.length)return {dirty:editor.dirty,saving:true,editorHeights:{}};if(!editor.id&&!editor.loading)return null;try{if(editor.id&&!editor.loading&&!editor.saving){const current=editor.gather();if(JSON.stringify(current)!==JSON.stringify(editor.original))editor.dirty=true;}}catch{editor.dirty=true;}for(const adapter of editor.inputs.values())adapter.captureHeight?.();return {dirty:editor.dirty,saving:editor.saving||editor.running||editor.loading||editor.imagePending(),editorHeights:Object.fromEntries(editorHeights)};};
+window.frbEditorCloseState=()=>{if(childEditors.length)return {dirty:editor.dirty,saving:true,editorHeights:{}};if(!editor.id&&!editor.loading)return null;try{if(editor.id&&!editor.loading&&!editor.saving){const current=editor.gather();if(JSON.stringify(current)!==JSON.stringify(editor.original))editor.dirty=true;}}catch{editor.dirty=true;}for(const adapter of editor.inputs.values())adapter.captureHeight?.();return {dirty:editor.dirty,saving:editor.saving||editor.running||editor.loading||editor.imagePending(),editorHeights:{...Object.fromEntries(editorHeights),...(editor.documentMode?{propertiesCollapsed}:{})}};};
 // Single save entry point for toolbar, browser and Qt host.
 window.frbEditorSave=()=>{if(childEditors.length){childEditors.at(-1).accept();return;}void editor.save();};
 // Native shortcut routes only to the active document's visible Markdown field.
@@ -371,6 +373,7 @@ window.addEventListener('beforeunload',event=>{if(editor.dirty||childEditors.len
 (async()=>{
   try{
     if(!token)throw new Error('起動トークンがありません');
+    if(qs.get('quick_dive')==='1'){await startQuickDive(api);return;}
     const catalog=await api('/api/options');
     for(const option of catalog){
       const button=root.createElement('button');button.type='button';button.textContent=option.caption;button.dataset.id=option.id;

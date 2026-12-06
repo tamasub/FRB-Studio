@@ -147,3 +147,6 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 .forge-save-details{max-height:42vh;overflow:auto;overflow-wrap:anywhere;}
 .forge-save-details li{margin-bottom:6px;line-height:1.5;}
 .forge-save-confirm-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:12px;}
+
+.ge-markdown-bar .ge-add-properties{display:block;width:auto;min-width:0;white-space:nowrap;padding:2px 7px;font:inherit;border:1px solid var(--line);border-radius:5px;}
+.ge-markdown-bar .ge-add-properties[hidden]{display:none!important;}

@@ -20,12 +20,12 @@ const editorRoot = path.resolve(here, '../../components/generic_editor');
 const staticFiles = new Map([
   ['/', path.join(here, 'web', 'index.html')],
   ['/index.html', path.join(here, 'web', 'index.html')],
-  ...['editor.js','editor.css','field_contract.mjs','markdown_assets.mjs','markdown_field.mjs'].map(name => ['/'+name, path.join(editorRoot, name)]),
+  ...['editor.js','editor.css','field_contract.mjs','markdown_assets.mjs','markdown_field.mjs','quick_dive.mjs'].map(name => ['/'+name, path.join(editorRoot, name)]),
 ]);
 const opts = {};
 for (let i=2;i<process.argv.length;i+=2) {
   const key=process.argv[i],value=process.argv[i+1];
-  if (!['--studio-root','--system-root','--user-root','--data-source-db','--document','--downloads','--git-repositories','--json-root','--exp-roots'].includes(key) || !value) throw new Error('Bad argument: '+key);
+  if (!['--studio-root','--system-root','--user-root','--data-source-db','--document','--downloads','--git-repositories','--json-root','--exp-roots','--quick-dive'].includes(key) || !value) throw new Error('Bad argument: '+key);
   opts[key.slice(2).replace(/-/g,'')] = ['--git-repositories','--exp-roots'].includes(key)?JSON.parse(value):path.resolve(value);
 }
 const coreArgs={studioRoot:opts.studioroot,systemRoot:opts.systemroot,userRoot:opts.userroot};
@@ -43,6 +43,10 @@ const jsonBrowser=createJSONBrowser([
   {label:'User設定',path:opts.userroot},
   {label:'追加許可フォルダー',path:opts.jsonroot}
 ],opts.document&&path.dirname(opts.document),expRoots);
+const quickFile=opts.quickdive;
+const quickMarkdown=quickFile&&path.extname(quickFile).toLowerCase()==='.md';
+let quickForger=false;
+const quickBrowser=quickFile?createJSONBrowser([{label:'選択したファイル',path:path.dirname(quickFile)}]):null;
 const token=randomBytes(24).toString('hex');
 const json=(res,status,body)=>{
   const bytes=Buffer.from(JSON.stringify(body));
@@ -72,6 +76,21 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(quickFile){
+      if(req.method==='GET'&&u.pathname==='/api/quick-dive')return json(res,200,{path:quickFile,type:quickMarkdown?'markdown':'json'});
+      if(quickMarkdown&&req.method==='GET'&&u.pathname==='/api/quick-dive/markdown'){
+        const st=await stat(quickFile);if(!st.isFile()||st.size>20*1024*1024)throw Error('Markdownファイルを読み込めません（20MB上限）');
+        const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await readFile(quickFile));return json(res,200,{raw});
+      }
+      // Only image bytes in the selected document folder; no general file read or write.
+      if((quickMarkdown||quickForger)&&req.method==='GET'&&u.pathname==='/api/images/reference')return json(res,200,await loadImageReference({image_roots:{}},quickFile,u.searchParams.get('path')));
+      if(!quickMarkdown&&req.method==='GET'&&u.pathname==='/api/data/json/resolve'&&u.searchParams.get('path')===quickFile){
+        const result=await quickBrowser.resolve(quickFile),root=result.root;
+        const def=root?.view_def_id!==undefined?(root.view_defs&&Object.hasOwn(root.view_defs,root.view_def_id)?root.view_defs[root.view_def_id]:null):root?.view_def;
+        quickForger=def?.editor==='generic_editor';return json(res,200,result);
+      }
+      return json(res,403,{error:'QUICK_DIVE_READ_ONLY'});
+    }
     if(req.method==='GET' && u.pathname==='/api/data/treasure/sources' && documentArgs)return json(res,200,await treasureSources(coreArgs,treasureTrace));
     if(req.method==='GET' && u.pathname==='/api/data/treasure/rows' && documentArgs){
       const source=(await treasureSources(coreArgs,treasureTrace)).find(s=>s.id===u.searchParams.get('id')&&s.url===u.searchParams.get('url'));

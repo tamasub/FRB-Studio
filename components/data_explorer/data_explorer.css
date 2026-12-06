@@ -107,3 +107,128 @@
 .frb-data-message.error{flex:none;max-width:100%;min-height:0;max-height:24vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;padding:7px 9px;border:1px solid #bc6b62;border-radius:5px;background:#fff0ed;color:#922d22;user-select:text;}
 .frb-treasure-explorer>.frb-data-message.error{max-height:24vh;}
 .dark .frb-data-message.error,:root[data-theme="dark"] .frb-data-message.error{background:#462b29;color:#ffb7ac;border-color:#bc6b62;}
+
+/* Treasure Box density: match Launch Files List's 12px UI typography.
+   Keep the shared SQLite/AirGrid and document editor styles unchanged. */
+.frb-data-explorer.frb-treasure-explorer{
+  font:12px/1.4 "Yu Gothic UI","Segoe UI",Meiryo,system-ui,sans-serif;
+  padding:10px 14px;
+}
+.frb-treasure-explorer .frb-data-title{gap:6px;margin-bottom:3px}
+.frb-treasure-explorer .frb-data-title strong{font-size:14px;line-height:1.4}
+.frb-treasure-explorer .frb-data-title small,
+.frb-treasure-explorer .frb-data-footer small,
+.frb-treasure-explorer .frb-data-pager small,
+.frb-treasure-explorer .frb-data-controls>span,
+.frb-treasure-explorer .frb-data-stage>small{font-size:11px}
+.frb-data-explorer.frb-treasure-explorer button{font:inherit;padding:3px 7px;border-radius:4px;min-height:24px}
+.frb-treasure-explorer .frb-data-crumb{padding:5px 0}
+.frb-treasure-explorer .frb-data-nav{padding:4px 0}
+/* The result view contains just a back button, not a scrollable source list. */
+.frb-treasure-explorer:has(>.frb-data-results:not([hidden]))>.frb-data-nav{flex:0 0 auto;overflow:visible}
+.frb-treasure-explorer .frb-data-stage>small{margin-bottom:3px}
+.frb-treasure-explorer .frb-data-choices{gap:3px;margin-bottom:4px}
+.frb-data-explorer.frb-treasure-explorer .frb-data-choices button{padding:4px 7px}
+.frb-treasure-explorer .frb-data-message:empty{display:none}
+.frb-treasure-explorer .frb-data-search{gap:4px;margin:3px 0 5px}
+.frb-treasure-explorer .frb-data-search>input{font:inherit;padding:4px 7px;border-radius:5px}
+.frb-treasure-explorer .frb-data-controls,.frb-treasure-explorer .frb-data-pager{gap:5px}
+.frb-treasure-explorer .frb-data-list{margin:4px 0;border-radius:4px}
+.frb-treasure-explorer .frb-json-result-header,
+.frb-treasure-explorer .frb-data-list .frb-json-result-row{padding:3px 6px;gap:5px;min-height:24px}
+.frb-data-explorer.frb-treasure-explorer .frb-sort-header{font:inherit;font-weight:600;padding:1px 2px;min-height:0}
+.frb-treasure-explorer .frb-data-check{box-sizing:border-box;width:14px;height:14px;line-height:12px;font-size:11px}
+.frb-treasure-explorer .frb-data-list p{padding:6px}
+.frb-treasure-explorer .frb-data-footer{gap:5px;margin-top:5px;padding-top:5px}
+.frb-treasure-explorer .frb-data-footer .frb-data-primary{font-weight:600}
+.frb-treasure-explorer .studio-smart-search-option{padding:4px 6px;font-size:12px;line-height:1.4}
+.frb-treasure-explorer .studio-smart-search-candidate-filter{padding:4px 6px;min-height:24px;margin:4px 6px}
+
+
+/* Shared compact explorer presentation. Keep SQLite's separate dialog layout intact. */
+.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window){
+  --explorer-row-height:24px;--explorer-radius:12px;--explorer-header:#f1f3f8;
+  font:12px/1.4 "Yu Gothic UI","Segoe UI",Meiryo,system-ui,sans-serif;
+  border-radius:var(--explorer-radius);
+}
+.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window) .frb-data-list :is(.frb-json-result-header,.frb-json-result-row){
+  box-sizing:border-box;height:var(--explorer-row-height);min-height:var(--explorer-row-height);padding:2px 6px;gap:5px;
+}
+.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window) .frb-json-result-header{background:var(--explorer-header);z-index:2}
+.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window) .frb-data-check{box-sizing:border-box;width:14px;height:14px;line-height:12px;font-size:11px}
+.dark .frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window),:root[data-theme="dark"] .frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window){--explorer-header:#30323c}
+/* A cascade keeps its own window; only the lists inside it may scroll. */
+.frb-airgrid-window.frb-data-explorer{display:flex;flex-direction:column;overflow:hidden;padding:7px 9px;gap:3px;box-shadow:0 7px 23px #13223635;}
+.frb-airgrid-native .frb-airgrid-window.frb-data-explorer{border-radius:var(--explorer-radius);box-shadow:none}
+.frb-airgrid-head{flex:none;position:static;margin:0;padding:0 0 3px;border-bottom:1px solid #dfe3ec;gap:5px;background:transparent}
+.frb-airgrid-head strong{min-width:0;font-size:14px;line-height:1.3;font-weight:600}
+.frb-airgrid-head button{flex:none;width:24px;height:24px;padding:0;display:grid;place-items:center}
+.frb-airgrid-content,.frb-airgrid-search-body,.frb-airgrid-search-body>.frb-data-results{display:flex;flex-direction:column;min-height:0;min-width:0;flex:1 1 auto;gap:3px;overflow:hidden}
+.frb-airgrid-content>.frb-airgrid-tools{flex:none;display:flex;align-items:center;gap:5px;min-width:0}
+.frb-airgrid-tools .frb-airgrid-path{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0;font-size:11px}
+.frb-airgrid-tools button{flex:none}
+.frb-airgrid-window button{font:inherit;line-height:1.3;padding:2px 6px;border-radius:4px;min-height:24px;box-sizing:border-box}
+.frb-airgrid-window .frb-kex-search,.frb-airgrid-window .frb-data-search>input{font:inherit;line-height:1.4;min-height:24px;padding:3px 7px;box-sizing:border-box;border-radius:5px}
+.frb-airgrid-content>.frb-kex-search{flex:none}
+.frb-airgrid-window .frb-json-choices{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;max-height:none;margin:0;overflow:auto;overscroll-behavior:contain}
+.frb-airgrid-window .frb-json-choices button{flex:none;width:100%;padding:2px 6px;height:var(--explorer-row-height);min-height:var(--explorer-row-height);gap:5px}
+.frb-airgrid-window .frb-json-preview{flex:1 1 auto;min-height:0;max-height:none;margin:0;overflow:auto}
+.frb-airgrid-search-body>.frb-data-message{flex:0 1 auto;max-height:20%;margin:0;overflow:auto}
+.frb-airgrid-search-body>.frb-data-results>:not(.frb-data-list):not(.frb-data-cols){flex:none}
+.frb-airgrid-window .frb-data-search{margin:0;gap:4px}
+.frb-airgrid-window .frb-data-list{flex:1 1 220px;height:auto;min-height:0;max-height:none;margin:0;border-radius:4px;overflow:auto;overscroll-behavior:contain;scroll-padding-top:var(--explorer-row-height)}
+.frb-airgrid-window .frb-data-controls{gap:4px}
+.frb-airgrid-window .frb-air-cell,.frb-airgrid-window .frb-json-drill{min-height:0;height:19px;padding:0 3px;line-height:16px;align-self:center}
+.frb-airgrid-window .frb-data-pager{gap:4px}
+.frb-airgrid-window .frb-data-cols{display:flex;flex-direction:column;flex:0 1 74px;min-height:30px;margin:0;padding:3px 0 0;overflow:hidden}
+.frb-airgrid-window .frb-data-cols>strong{flex:none}
+.frb-airgrid-window .frb-data-col-items{flex:1 1 auto;min-height:0;max-height:none;margin:2px 0 0;gap:1px 6px;overflow:auto;overscroll-behavior:contain}
+.frb-airgrid-window .frb-data-footer{margin:0;padding-top:3px;border-top:1px solid #dfe3ec;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.frb-airgrid-window .frb-data-footer small{font-size:11px}
+.frb-airgrid-window :is(#searchSection,.frb-search-section) .studio-smart-search-suggestions{max-height:110px;min-height:0}
+.frb-airgrid-window :is(#searchSection,.frb-search-section) .studio-smart-search-option-list{min-height:0;max-height:70px}
+.dark .frb-airgrid-head,.dark .frb-airgrid-window .frb-data-footer{border-color:var(--line)}
+
+.frb-airgrid-window .frb-json-summary{max-width:52%}
+.frb-airgrid-window :is(#searchSection,.frb-search-section) .studio-smart-search-candidate-filter{min-height:24px;margin:3px 4px;padding:2px 5px;width:calc(100% - 8px)}
+.frb-airgrid-window :is(#searchSection,.frb-search-section) .studio-smart-search-hint{padding:2px 4px;font-size:10px}
+.frb-airgrid-window :is(#searchSection,.frb-search-section) .studio-smart-search-candidate-summary{padding:2px 4px;font-size:10px}
+.frb-airgrid-window :is(#searchSection,.frb-search-section) .studio-smart-search-option{padding:3px 5px}
+
+/* Cascade title bar: fixed geometry shared with the Qt native drag hit area.
+   Header is 28px high; the final 24px button is excluded from dragging. */
+.frb-airgrid-window.frb-data-explorer{box-sizing:border-box}
+.frb-airgrid-window .frb-airgrid-head{box-sizing:border-box;height:28px;min-height:28px;padding:1px 3px 1px 7px;border:1px solid #a6c9b5;border-radius:7px;background:#e5f2e9;color:#285d46;cursor:move;user-select:none;touch-action:none}
+.frb-airgrid-window .frb-airgrid-head strong{cursor:inherit}
+.frb-airgrid-window .frb-airgrid-head button{width:24px;height:24px;min-height:24px;border-color:#b8d4c3;background:#f7fbf8;cursor:pointer}
+.frb-airgrid-window .frb-airgrid-head.is-dragging{cursor:grabbing}
+.dark .frb-airgrid-window .frb-airgrid-head,:root[data-theme="dark"] .frb-airgrid-window .frb-airgrid-head{background:#28473b;color:#d6e9de;border-color:#527a65}
+.dark .frb-airgrid-window .frb-airgrid-head button,:root[data-theme="dark"] .frb-airgrid-window .frb-airgrid-head button{background:#314f42;color:#e2f1e7;border-color:#527a65}
+
+/* Markdown outline uses the same cascade and a bounded read-only Forger surface. */
+.frb-airgrid-markdown-content>.frb-json-choices{flex:0 1 auto;max-height:120px;min-height:26px}
+.frb-airgrid-markdown-preview{flex:1 1 0;min-height:0;min-width:0;overflow:hidden;border:1px solid #dce1eb;border-radius:5px}
+.frb-airgrid-markdown-preview>.frb-markdown-editor{height:100%;min-height:0}
+.frb-airgrid-markdown-preview .CodeMirror{height:100%;min-height:0}
+.frb-airgrid-markdown-status{flex:none;color:#758198;text-align:right}
+.dark .frb-airgrid-markdown-preview{border-color:var(--line)}
+
+/* A read-only exploration is denser than a document editing surface. */
+.frb-airgrid-markdown-preview .frb-markdown-editor>.CodeMirror{font-size:13px;line-height:1.6}
+.frb-airgrid-markdown-preview .frb-markdown-editor>.CodeMirror .CodeMirror-lines{padding:9px 11px 14px}
+
+/* Independent cascade window resize zones. Keep them inside the rounded
+   surface, above scrollbars but outside the normal content padding. */
+.frb-airgrid-resize{position:absolute;z-index:8;touch-action:none;user-select:none}
+.frb-airgrid-resize-n,.frb-airgrid-resize-s{left:14px;right:14px;height:6px;cursor:ns-resize}
+.frb-airgrid-resize-n{top:0}.frb-airgrid-resize-s{bottom:0}
+.frb-airgrid-resize-e,.frb-airgrid-resize-w{top:14px;bottom:14px;width:6px;cursor:ew-resize}
+.frb-airgrid-resize-e{right:0}.frb-airgrid-resize-w{left:0}
+.frb-airgrid-resize-ne,.frb-airgrid-resize-nw,.frb-airgrid-resize-se,.frb-airgrid-resize-sw{width:14px;height:14px}
+.frb-airgrid-resize-ne{top:0;right:0;cursor:nesw-resize}
+.frb-airgrid-resize-nw{top:0;left:0;cursor:nwse-resize}
+.frb-airgrid-resize-sw{bottom:0;left:0;cursor:nesw-resize}
+.frb-airgrid-resize-se{bottom:0;right:0;cursor:nwse-resize}
+.frb-airgrid-resize-se::after{content:"";position:absolute;bottom:3px;right:3px;width:8px;height:8px;background:repeating-linear-gradient(135deg,transparent 0 2px,#80a693 2px 3px,transparent 3px 5px);clip-path:polygon(100% 0,100% 100%,0 100%);pointer-events:none}
+.frb-airgrid-window.is-resizing{user-select:none}
+.frb-airgrid-markdown-status{padding-right:8px}

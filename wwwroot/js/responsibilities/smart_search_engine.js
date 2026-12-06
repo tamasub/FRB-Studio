@@ -212,7 +212,13 @@ var StudioSmartSearch = (function () {
   // arithmetic is used ONLY to avoid host timezone/DST dependence); the data is
   // never mutated. "instant" remains a distinct timezone-aware exact value type.
   function parseDatePeriod(raw, family, settings={}) {
-    const text = String(raw ?? '').trim();
+    let text = String(raw ?? '').trim();
+    // Completion can return an ISO datetime directly from the row. Use the
+    // same wall-clock semantics as comparable(datetime), not UTC conversion.
+    if (family === 'datetime' && /[T_ ]\d{2}:\d{2}.*(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) {
+      if (comparable(text, family) == null) return null;
+      text = text.replace(/(?:Z|[+-]\d{2}:\d{2})$/i, '');
+    }
     const config = settings && typeof settings === 'object' ? settings : {};
     const mode = config.year_mode ?? config.yearMode ?? 'fiscal';
     const fiscalMonth = config.fiscal_year_start_month ?? config.fiscalYearStartMonth ?? 4;

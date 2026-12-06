@@ -70,6 +70,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   assert '2026/12/05 12:00' in result.first.inner_text()
   assert result.nth(1).locator('span:nth-child(3)').inner_text()=='2026/12/03 10:00'
   assert dialog.get_by_role('button',name='投稿日 ソート').inner_text()=='投稿日 ▼'
+  # Match Files List typography and compact controls without changing column definitions.
+  density=dialog.evaluate("""e=>{const measure=s=>{const n=e.querySelector(s),c=getComputedStyle(n);return {font:parseFloat(c.fontSize),height:n.getBoundingClientRect().height}};return {title:measure('.frb-data-title strong'),row:measure('.frb-json-result-row'),header:measure('.frb-json-result-header'),search:measure('.frb-data-search>input'),button:measure('.frb-data-footer .frb-data-primary:not([hidden])'),meta:measure('.frb-data-controls>span'),nav:measure('.frb-data-nav'),back:measure('.frb-data-nav>button')}}""")
+  assert density['title']['font']==14 and density['row']['font']==12 and density['search']['font']==12 and density['button']['font']==12 and density['meta']['font']==11,density
+  assert 22<=density['row']['height']<=26 and density['header']['height']<=28 and density['search']['height']<=28 and 24<=density['button']['height']<=28,density
+  assert density['nav']['height']>=density['back']['height']+8,density
+  print('PASS: compact Treasure Box geometry',density,flush=True)
   # Resize down: the outer dialog must not scroll, while the footer remains visible.
   for height in [700,480,360]:
    page.set_viewport_size({'width':850,'height':height})

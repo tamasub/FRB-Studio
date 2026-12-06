@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
         page.wait_for_function("editor.getValue().includes('wrong.json')");assert not chooser.count() and not frames.count();assert page.evaluate('FRBDocumentProperties.source(editor.getValue()).path').endswith('wrong.json')
         page.evaluate('editor.cm.undo()');assert page.evaluate('editor.getValue()')==initial
         print('PASS: property datasource chooser, capability path, explicit selection and Undo',flush=True)
-        start();g=grid();assert frames.first.bounding_box()['width']<=305 and frames.first.bounding_box()['height']<300;assert g.bounding_box()['width']<=650 and g.bounding_box()['height']<480;assert g.locator('.frb-data-pager').is_hidden();assert not page.get_by_text('超わがままサーチ・表取り込み',exact=True).count();assert g.locator('.frb-json-result-header').inner_text().split()==['id','title','status','score','decision_log','note'];assert frames.count()==2
+        start();g=grid();assert frames.first.bounding_box()['width']>=320 and frames.first.bounding_box()['height']>=280;assert g.bounding_box()['width']<=650 and 440<=g.bounding_box()['height']<=560;assert g.locator('.frb-data-pager').is_hidden();assert not page.get_by_text('超わがままサーチ・表取り込み',exact=True).count();assert g.locator('.frb-json-result-header').inner_text().split()==['id','title','status','score','decision_log','note'];assert frames.count()==2
         q=g.get_by_role('textbox',name='超わがまま検索');q.fill('score>=10 status=完了');g.get_by_text('1 / 2件ヒット',exact=False).wait_for();q.fill('status=');q.press('/');g.locator('.studio-smart-search-suggestions').wait_for();q.press('Escape');q.fill('score>=10');g.get_by_text('1 / 2件ヒット',exact=False).wait_for()
         g.get_by_role('button',name='全件選択',exact=True).click();g.get_by_role('button',name='表として挿入').click();model=json.loads(page.evaluate('editor.getValue()').split('```frb-table\n')[1].split('\n```')[0]);assert model['rows']==[['id','title','status'],['001','Markdown Editor改修','完了']],model
         page.evaluate('editor.cm.undo()');assert page.evaluate('editor.getValue()')==initial;assert frames.count()==0
@@ -59,13 +59,12 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
         start();choose(frames.nth(0),'flag');frames.nth(1).get_by_role('button',name='値として挿入').click();assert page.evaluate('editor.getValue()').rstrip().endswith('false')
         assert f.read_bytes()==before and not errors,errors
         print('PASS: scalar, original JSON unchanged, no browser errors',flush=True)
-        # Transient lifetime: moving between panels is safe; departure closes
-        # the entire session without inserting or stealing focus.
+        # Hover never dismisses; an outside click dismisses the entire cascade.
         start();g=grid();q=g.get_by_role('textbox',name='超わがまま検索');q.fill('id==001');g.get_by_text('1 / 2件ヒット',exact=False).wait_for();cell=g.locator('[data-field=decision_log]');cell.click();child=frames.nth(2);child.wait_for();box=child.bounding_box();page.mouse.move(box['x']+15,box['y']+15);page.mouse.move(1,1);page.wait_for_timeout(100);page.mouse.move(box['x']+15,box['y']+15);page.wait_for_timeout(550);assert frames.count()==3
         child.get_by_role('textbox',name='超わがまま検索').press('a');page.mouse.move(1,1);page.wait_for_timeout(550);assert frames.count()==3, 'keyboard mode must survive a stationary/outside pointer'
-        page.mouse.move(box['x']+15,box['y']+15);page.mouse.move(box['x']+20,box['y']+20);page.mouse.move(1,1);frames.first.wait_for(state='detached');assert frames.count()==0 and page.evaluate('editor.getValue()')==initial and not page.locator('.frb-airgrid-overlay').count()
+        page.mouse.move(box['x']+15,box['y']+15);page.mouse.move(box['x']+20,box['y']+20);page.mouse.move(1,1);page.wait_for_timeout(650);assert frames.count()==3;page.mouse.click(1,1);frames.first.wait_for(state='detached');assert frames.count()==0 and page.evaluate('editor.getValue()')==initial and not page.locator('.frb-airgrid-overlay').count()
         start();page.mouse.click(1,1);frames.first.wait_for(state='detached');assert page.evaluate('editor.getValue()')==initial
-        print('PASS: mouse grace/re-entry, keyboard idle, outside hover/click dismiss entire cascade, no insertion',flush=True)
+        print('PASS: hover/re-entry and keyboard idle preserve cascade; outside click dismisses, no insertion',flush=True)
         # Test the actual separate-window renderer (Chromium popup, not Qt).
         page.evaluate("()=>{const Base=FRBAirGrid;window.FRBAirGrid=class extends Base{constructor(args){super(args);this.native=true;}}}")
         page.evaluate('(text)=>{loadSample(text);editor.cm.setCursor(editor.cm.lastLine(),0);editor.focus()}',initial)
