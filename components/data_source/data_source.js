@@ -11,6 +11,7 @@ class SQLiteAdapter{
  async resolve(descriptor){return {...await this.request('sqlite/resolve',{path:descriptor.path}),direct:true};}
  async collections(source){return this.request(source.direct?'sqlite/tables':'tables',{source:source.id});}
  async snapshot(source,collection){return normalizeSnapshot(await this.request(source.direct?'sqlite/rows':'rows',{source:source.id,table:collection.id}));}
+ saveProfile(profile,mode,fields){return this.request('explorer/viewdef',{id:profile.id},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,fields})});}
 }
 // Host-owned, read-only JSON resolution within approved roots.
 class JSONAdapter{
@@ -34,8 +35,10 @@ class JSONAdapter{
 class TreasureAdapter{
  constructor({request}={}){this.request=request;}
  async sources(){return this.request('treasure/sources');}
+ async collections(source){return this.request('treasure/tables',{id:source.id,url:source.url});}
+ saveProfile(profile,mode,fields){return this.request('explorer/viewdef',{id:profile.id},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,fields})});}
  async snapshot(source){
-  const data=await this.request('treasure/rows',{id:source.id,url:source.url});
+  const data=await this.request('treasure/rows',{id:source.id,url:source.url,...(source.table?{table:source.table}:{})});
   const snap=Array.isArray(data)?{rows:data,fields:[]}:normalizeSnapshot(data);
   const rawRows=snap.rows,rawKeys=new Set([...snap.fields.map(f=>f.field),...rawRows.flatMap(Object.keys)]),columns=Array.isArray(source.columns)?source.columns:[];
   const derived=columns.filter(c=>c.value!==undefined&&c.value!==null&&c.value!=='');
@@ -52,8 +55,8 @@ class TreasureAdapter{
    return {...row,...calculated};
   }):rawRows;
   const keys=[...new Set([...rawKeys,...columns.map(c=>c.field)])];
-  const fields=keys.map(field=>{const c=columns.find(c=>c.field===field)||{},values=rows.map(r=>r[field]).filter(v=>v!=null);const declared=snap.fields.find(f=>f.field===field)||{};return {...declared,...c,field,caption:c.caption||declared.caption||field,type:c.type||declared.type||infer(values)};});
-  return {rows,fields,visibleFields:columns.length?columns.map(c=>fields.find(f=>f.field===c.field)):fields.slice(0,3)};
+  const fields=keys.map(field=>{const c=columns.find(c=>c.field===field)||{},values=rows.map(r=>r[field]).filter(v=>v!=null);const declared=snap.fields.find(f=>f.field===field)||{};return {...declared,...c,field,caption:c.caption||declared.caption||field,type:c.type||declared.type||infer(values),format_type:c.type&&c.type!==declared.type?undefined:declared.format_type};});
+  return {rows,fields,profile:snap.profile,visibleFields:columns.length?columns.map(c=>fields.find(f=>f.field===c.field)):fields};
  }
 }
 class Registry{

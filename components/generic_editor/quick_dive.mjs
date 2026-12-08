@@ -23,10 +23,10 @@ export async function startQuickDive(api){
  const state=window.frbQuickDiveState={done:false};
  document.querySelector('.container').style.display='none';
  let air;
- const finish=result=>{if(state.done)return;try{if(result)state.text=copyResult(result);}catch(e){state.error=e.message;}state.done=true;air?.destroy();};
+ let finishing=false;const finish=result=>{if(state.done||finishing)return;finishing=true;try{if(result)state.text=copyResult(result);}catch(e){state.error=e.message;}const done=()=>{state.done=true;air?.destroy();};const pending=window.FRBExplorerViewDef?.flush();if(pending)pending.then(results=>{if(results.some(r=>r.status==='rejected'))state.error='ViewDef 保存失敗';done();});else done();};
  try{
   const {path,type}=await api('/api/quick-dive');await prepareMarkdownFields(api);
-  const request=(endpoint,params)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params));
+  const request=(endpoint,params,options)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params),options);
   const jsonAdapter=new window.FRBDataSource.JSONAdapter({request});
   const registry=new window.FRBDataSource.Registry().register('json',jsonAdapter).register('sqlite',new window.FRBDataSource.SQLiteAdapter({request}));
   const adapter=registry.get(type==='sqlite'?'sqlite':'json');
@@ -43,11 +43,11 @@ export async function startTreasureExplore(api){
  const state=window.frbQuickDiveState={done:false};
  document.querySelector('.container').style.display='none';
  document.documentElement.dataset.treasureExplore='true';
- const finish=result=>{if(state.done)return;try{if(result)state.text=copyResult(result);}catch(e){state.error=e.message;}state.done=true;};
+ let finishing=false;const finish=result=>{if(state.done||finishing)return;finishing=true;try{if(result)state.text=copyResult(result);}catch(e){state.error=e.message;}const done=()=>{state.done=true;};const pending=window.FRBExplorerViewDef?.flush();if(pending)pending.then(results=>{if(results.some(r=>r.status==='rejected'))state.error='ViewDef 保存失敗';done();});else done();};
  try{
   await api('/api/treasure-context');
   await prepareMarkdownFields(api);
-  const request=(endpoint,params)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params));
+  const request=(endpoint,params,options)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params),options);
   const registry=new window.FRBDataSource.Registry().register('treasure',new window.FRBDataSource.TreasureAdapter({request}));
   const explorer=new window.FRBDataExplorer.DataExplorer(registry,{copyMode:true,rowActionContext:{api}});
   const loading=explorer.openTreasure(finish,()=>finish());

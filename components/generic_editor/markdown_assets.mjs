@@ -44,6 +44,8 @@ export const markdownScripts = [
   "/components/data_aggregation/aggregation_core.js",
   "/components/data_aggregation/aggregation_view.js",
   "/components/data_aggregation/aggregation_explorer.js",
+  "/components/value_formatter/value_formatter.js",
+  "/components/explorer_viewdef/explorer_viewdef.js",
   "/components/data_explorer/data_explorer.js",
   "/components/keyboarder_ex_web/airgrid.js",
   "/components/markdown_editor/variable_resolver.js",

@@ -12,6 +12,7 @@ import { createJSONBrowser } from './json_browse.mjs';
 import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
+import {explorerProfile} from './explorer_viewdef.mjs';
 import {treasureSources,qiitaArticles,qiitaReadToken} from './treasure_box.mjs';
 import {imageConfig,storeImage,loadImage,loadImageReference} from './image_storage.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -48,10 +49,12 @@ const treasureFolder=opts.treasurefolder;
 if(treasureFolder&&(quickFile||documentArgs))throw Error('Treasure Explorer is a separate read-only mode');
 const quickMarkdown=quickFile&&path.extname(quickFile).toLowerCase()==='.md';
 const quickSQLite=quickFile&&/\.(db|sqlite|sqlite3)$/i.test(quickFile);
-async function sqliteSnapshot(db,action,table){
+const profileHandles=new Map();
+async function sqliteSnapshot(db,action,table,explicit){
  if(action==='rows'&&!table)throw Error('テーブルを指定してください。');
  const args=[path.join(coreArgs.studioRoot,'components/data_source/read_snapshot.py'),db,action,...(action==='rows'?[table]:[])];
- const {stdout}=await promisify(execFile)(process.env.FRB_DATA_PYTHON||'python',args,{encoding:'utf8',maxBuffer:40*1024*1024,timeout:15000,windowsHide:true});return JSON.parse(stdout);
+ const {stdout}=await promisify(execFile)(process.env.FRB_DATA_PYTHON||'python',args,{encoding:'utf8',maxBuffer:40*1024*1024,timeout:15000,windowsHide:true});const result=JSON.parse(stdout);
+ if(action==='rows'){const profile=await explorerProfile(coreArgs,db,table,result.fields,explicit);if(profile){const id=randomBytes(24).toString('hex');profileHandles.set(id,profile.save);if(profileHandles.size>256)profileHandles.delete(profileHandles.keys().next().value);result.profile={...profile.publicData,id};}}return result;
 }
 let quickForger=false;
 const quickBrowser=quickFile?createJSONBrowser([{label:'選択したファイル',path:path.dirname(quickFile)}]):null;
@@ -84,6 +87,12 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(req.method==='POST'&&u.pathname==='/api/data/explorer/viewdef'){
+      const save=profileHandles.get(u.searchParams.get('id'));if(!save)return json(res,403,{error:'VIEWDEF_SCOPE_DENIED'});
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
+      const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>128*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}
+      return json(res,200,await save(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+    }
     if(quickFile){
       if(req.method==='GET'&&u.pathname==='/api/quick-dive')return json(res,200,{path:quickFile,type:quickMarkdown?'markdown':quickSQLite?'sqlite':'json'});
       if(quickMarkdown&&req.method==='GET'&&u.pathname==='/api/quick-dive/markdown'){
@@ -105,14 +114,17 @@ const server=http.createServer(async (req,res)=>{
     }
     if(treasureFolder&&req.method==='GET'&&u.pathname==='/api/treasure-context'){if(!(await stat(treasureFolder)).isDirectory())throw Error('フォルダーを指定してください');return json(res,200,{folder:treasureFolder});}
     if(req.method==='GET' && u.pathname==='/api/data/treasure/sources' && (documentArgs||treasureFolder))return json(res,200,await treasureSources(coreArgs,treasureTrace));
-    if(req.method==='GET' && u.pathname==='/api/data/treasure/rows' && (documentArgs||treasureFolder)){
+    if(req.method==='GET' && ['/api/data/treasure/rows','/api/data/treasure/tables'].includes(u.pathname) && (documentArgs||treasureFolder)){
       const source=(await treasureSources(coreArgs,treasureTrace)).find(s=>s.id===u.searchParams.get('id')&&s.url===u.searchParams.get('url'));
       if(!source)throw Error('未登録のデータソースです');
       if(source.type==='sqlite_table'){
-        if(!path.isAbsolute(source.url)||typeof source.table!=='string'||!source.table)throw Error('DBのフルパスとテーブルを指定してください。');
-        const browser=createJSONBrowser([{label:'宝箱登録済みDB',path:path.dirname(source.url)}]);const item=await browser.resolveSQLite(source.url);return json(res,200,await sqliteSnapshot(await browser.sqlitePath(item.id),'rows',source.table));
+        if(!path.isAbsolute(source.url))throw Error('DBのフルパスを指定してください。');
+        const browser=createJSONBrowser([{label:'宝箱登録済みDB',path:path.dirname(source.url)}]);const item=await browser.resolveSQLite(source.url),db=await browser.sqlitePath(item.id);
+        const tables=u.pathname.endsWith('/tables');if(tables&&source.table)throw Error('指定済みテーブルのみ探索できます');
+        const requested=u.searchParams.get('table');if(source.table&&requested&&source.table!==requested)throw Error('指定済みテーブルのみ探索できます');
+        return json(res,200,await sqliteSnapshot(db,tables?'tables':'rows',source.table||requested,source.table?source.explorer_view_def_id:undefined));
       }
-      if(source.type!=='qiita_articles')throw Error('未対応のデータソースです');
+      if(u.pathname.endsWith('/tables')||source.type!=='qiita_articles')throw Error('未対応のデータソースです');
       try{return json(res,200,await qiitaArticles(source,{token:await qiitaReadToken(coreArgs),trace:treasureTrace}));}
       catch(error){treasureTrace('treasure.qiita.error',{kind:error?.name||'Error'});throw error;}
     }

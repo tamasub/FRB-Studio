@@ -72,7 +72,7 @@ class GenericEditor {
       this.legacyTitleField=this.documentMode&&fields.some(f=>f.field==='body'&&isMarkdownField(f))?fields.find(f=>f.field==='title'&&f.type==='text'&&!isLockable(f)):null;
       const visibleFields=fields.filter(f=>f!==this.legacyTitleField);
       root.documentElement.dataset.documentLayout=this.documentMode&&visibleFields.length===1&&visibleFields[0].field==='body'&&isMarkdownField(visibleFields[0])?'single-body':'fields';
-      if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={})=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params)));
+      if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={},options)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params),options));
       for(const adapter of this.inputs.values()){adapter.captureHeight?.();adapter.destroy?.();}
       this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
       this.inputs.clear();this.helpFields=[];this.actionButtons=[];this.fieldsHost.replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');

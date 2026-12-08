@@ -39,16 +39,16 @@ class AggregationExplorer{
  constructor(grid){
   this.grid=grid;this.stack=[];
   this.entry=button('超わがまま集計',()=>this.enter(),'frb-agg-entry');this.entry.hidden=true;
-  grid.title.insertBefore(this.entry,grid.title.lastElementChild);
+  if(grid.surface)grid.panel.insertBefore(this.entry,grid.searchSection);else grid.title.insertBefore(this.entry,grid.title.lastElementChild);
   this.searchLabel=el('div','frb-agg-search-label','集計母体の抽出条件');this.searchLabel.hidden=true;grid.panel.insertBefore(this.searchLabel,grid.searchSection);
   this.area=el('section','frb-agg-area');this.area.hidden=true;grid.searchSection.after(this.area);
  }
- reset(){this.stack=[];this.session=null;this.dragId=null;this.drillButton=null;this.summary=null;this.searchLabel.hidden=true;this.active=false;this.entry.hidden=true;this.area.hidden=true;this.area.replaceChildren();this.grid.drill=null;}
+ reset(){this.stack=[];this.session=null;this.dragId=null;this.drillButton=null;this.summary=null;this.searchLabel.hidden=true;this.active=false;this.entry.hidden=true;this.area.hidden=true;this.area.replaceChildren();this.grid.drill=this.grid.baseDrill||null;}
  ready(){this.active=true;this.sync();}
  sync(){const v=this.grid;this.entry.hidden=!this.active||!!this.session;this.entry.disabled=!v.valid;this.searchLabel.hidden=!this.session;if(this.summary&&this.session){const s=this.session;this.summary.textContent=v.valid?`集計母体：${s.filteredCount.toLocaleString()} / ${s.rows.length.toLocaleString()} 件`:'集計母体：検索条件未確定';}if(this.drillButton)this.drillButton.disabled=!v.valid||!v.selected.size;}
- capture(){const v=this.grid;return {rows:v.rows,fields:v.fields,visibleFields:v.visibleFields,source:v.source,rowActions:v.rowActions,sort:v.sort,query:v.input.value,selected:new Set(v.selected),columns:new Set(v.columns),page:v.page,scroll:[v.list.scrollLeft,v.list.scrollTop],crumb:v.crumb.textContent,session:this.session,drill:v.drill,table:!v.insert.hidden};}
- restore(s){const v=this.grid;clearTimeout(v.timer);v.completion.close();v.closeRowAction();Object.assign(v,{rows:s.rows,fields:s.fields,visibleFields:s.visibleFields,source:s.source,rowActions:s.rowActions,sort:s.sort,selected:new Set(s.selected),columns:new Set(s.columns),drill:s.drill});this.session=s.session;v.crumb.textContent=s.crumb;v.input.value=s.query;this.output(s.table);v.search();v.selected=new Set(s.selected);v.page=Math.min(s.page,Math.max(0,Math.ceil(v.hits.length/100)-1));v.drawRows();[v.list.scrollLeft,v.list.scrollTop]=s.scroll;this.paint();}
- output(table){const v=this.grid;v.insert.hidden=!table;v.value.hidden=true;v.cols.hidden=true;v.templateInsert.hidden=table;}
+ capture(){const v=this.grid;return {rows:v.rows,fields:v.fields,visibleFields:v.visibleFields,source:v.source,rowActions:v.rowActions,sort:v.sort,query:v.input.value,selected:new Set(v.selected),columns:new Set(v.columns),page:v.page,scroll:[v.list.scrollLeft,v.list.scrollTop],crumb:v.crumb.textContent,session:this.session,drill:v.drill,table:!v.insert.hidden,cols:!v.cols.hidden,value:!v.value.hidden,template:!v.templateInsert.hidden};}
+ restore(s){const v=this.grid;clearTimeout(v.timer);v.completion.close();v.closeRowAction();Object.assign(v,{rows:s.rows,fields:s.fields,visibleFields:s.visibleFields,source:s.source,rowActions:s.rowActions,sort:s.sort,selected:new Set(s.selected),columns:new Set(s.columns),drill:s.drill});this.session=s.session;v.crumb.textContent=s.crumb;v.input.value=s.query;this.output(s.table,s);v.drawColumns();v.search();v.selected=new Set(s.selected);v.page=Math.min(s.page,Math.max(0,Math.ceil(v.hits.length/100)-1));v.drawRows();[v.list.scrollLeft,v.list.scrollTop]=s.scroll;this.paint();}
+ output(table,state){const v=this.grid;v.insert.hidden=!table;v.value.hidden=state?!state.value:true;v.cols.hidden=state?!state.cols:true;v.templateInsert.hidden=state?!state.template:table;}
  back(){const s=this.stack.pop();if(s)this.restore(s);}
  commit(){const v=this.grid;if(v.input.value!==v.lastQuery||!v.valid)v.search();return v.valid;}
  enter(){const v=this.grid;if(!this.active||this.session||!this.commit())return;const parent=this.capture();const rows=v.rows;const fields=v.fields;const visible=v.visibleFields||fields;
@@ -65,7 +65,7 @@ class AggregationExplorer{
   const result=g.FRBDataAggregation.aggregate({rows:filteredRows,fields:s.fields,dimensions:s.axes,metrics:def.metrics});
   const changed=s.appliedQuery!==v.input.value||s.appliedAxes!==s.axes||s.appliedMetrics!==s.metricKeys;
   s.result=result;s.definition=def;s.filteredCount=filteredRows.length;s.appliedQuery=v.input.value;s.appliedAxes=s.axes;s.appliedMetrics=s.metricKeys;
-  v.rows=result.rows;v.fields=def.columns;v.visibleFields=def.columns;v.rowActions=[];
+  if(s.presentation)for(const f of def.columns)Object.assign(f,s.presentation.get(f.field)||{});v.rows=result.rows;v.fields=def.columns;v.visibleFields=def.columns;v.rowActions=[];
   v.hits=result.rows.map((r,i)=>({r,i}));
   if(changed){v.selected.clear();v.list.scrollTop=0;v.list.scrollLeft=0;}
   if(v.sort&&!def.columns.some(f=>f.field===v.sort.field))v.sort=null;
@@ -75,7 +75,7 @@ class AggregationExplorer{
  drill(indexes){const s=this.session,v=this.grid;if(!s||!indexes.length)return;
   // A click on a stale rendered row cannot address a freshly rebuilt result.
   if(v.input.value!==s.appliedQuery||!v.valid){this.commit();return;}
-  if(!this.commit())return;try{const query=buildDrillQuery({rows:s.rows,fields:s.fields,query:v.input.value,axes:s.axes,result:s.result,indexes});const saved=this.capture();this.stack.push(saved);this.session=null;v.completion.close();v.closeRowAction();v.rows=s.rows;v.fields=s.parent.fields;v.visibleFields=s.parent.visibleFields;v.source=s.parent.source;v.rowActions=s.parent.rowActions;v.sort=s.parent.sort;v.selected.clear();v.columns=new Set(s.parent.columns);v.input.value=query;v.drill=null;v.crumb.textContent=saved.crumb+' › 素データ';this.output(s.parent.table);v.search();v.list.scrollTop=0;v.list.scrollLeft=0;this.paint();}catch(e){v.showError(e);}}
+  if(!this.commit())return;try{const query=buildDrillQuery({rows:s.rows,fields:s.fields,query:v.input.value,axes:s.axes,result:s.result,indexes});const saved=this.capture();this.stack.push(saved);this.session=null;v.completion.close();v.closeRowAction();v.rows=s.rows;v.fields=s.parent.fields;v.visibleFields=s.parent.visibleFields;v.source=s.parent.source;v.rowActions=s.parent.rowActions;v.sort=s.parent.sort;v.selected.clear();v.columns=new Set(s.parent.columns);v.input.value=query;v.drill=s.parent.drill;v.crumb.textContent=saved.crumb+' › 素データ';this.output(s.parent.table,s.parent);v.drawColumns();v.search();v.list.scrollTop=0;v.list.scrollLeft=0;this.paint();}catch(e){v.showError(e);}}
  paint(){const v=this.grid,s=this.session;this.drillButton=null;this.summary=null;this.area.replaceChildren();this.area.hidden=!s&&!this.stack.length;
   if(this.stack.length){const bar=el('div','frb-agg-bar');bar.append(button('‹ 前の一覧へ',()=>this.back()));if(s){this.summary=el('span','frb-agg-summary');bar.append(this.summary);bar.append(button(s.expanded?'条件を折り畳む':'集計条件を表示',()=>{s.expanded=!s.expanded;this.paint();}));this.drillButton=button('選択行の素データを掘る',()=>{if(this.commit())this.drill([...v.selected]);});bar.append(this.drillButton);}else bar.append(el('span','frb-agg-summary','集計元の素データ・検索条件を変更して再集計できます'));this.area.append(bar);}
   if(s&&s.expanded){const layout=el('div','frb-agg-layout');const left=el('div','frb-agg-group'),right=el('div','frb-agg-group'),metrics=el('div','frb-agg-group');left.append(el('strong','','集計軸候補'));right.append(el('strong','','集計軸・順序'));metrics.append(el('strong','','集計対象'));

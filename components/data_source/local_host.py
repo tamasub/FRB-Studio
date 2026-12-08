@@ -35,6 +35,10 @@ def read_table(db_path, table, *, generic=False):
         schema = db.execute('PRAGMA table_info('+quote_identifier(table)+')').fetchall()
         fields = [{'field': r[1], 'caption': CAPTIONS.get(r[1],r[1]), 'type': logical_type(r[2])} for r in schema]
         for field, column in zip(fields, schema):
+            if field['type'] == 'number':
+                field['format_type'] = 'integer' if 'INT' in column[2].upper() else 'decimal'
+            if column[2].upper().strip() == 'TIME':
+                field['format_type'] = 'time'
             if column[2].upper().strip() == 'MARKDOWN':
                 field['content_format'] = 'markdown'
         if not fields or len(fields)>64:
