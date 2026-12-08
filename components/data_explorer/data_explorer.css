@@ -248,3 +248,12 @@
 .frb-explorer-column-grip{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize;touch-action:none;border-right:1px solid var(--line,#dce1eb)}
 .frb-data-number{text-align:right}
 .frb-airgrid-window .frb-agg-area{max-height:45%;overflow:auto;min-height:0;flex:0 1 auto!important}
+
+/* Shared search help: a scrollable modal works in both the Treasure dialog and
+   independently hosted AirGrid windows, without shrinking the result grid. */
+.frb-data-explorer .frb-search-help-trigger{flex:0 0 auto;min-width:26px;font-weight:600}
+.frb-airgrid-window .frb-data-search.studio-smart-search-popup-open{grid-template-columns:minmax(0,1fr) auto auto}
+.frb-data-explorer .frb-search-help-dialog{box-sizing:border-box;width:min(620px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:12px;border:1px solid var(--line,#cdd4df);border-radius:9px;background:var(--panel,#fff);color:var(--text,#243147);font:13px/1.5 system-ui,"Yu Gothic UI",sans-serif;overflow:auto;box-shadow:0 12px 40px #14233b40}
+.frb-search-help-dialog::backdrop{background:#14233b44}.frb-search-help-dialog header{position:sticky;top:-12px;background:inherit;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line,#dfe3ec)}
+.frb-search-help-content h3{font-size:14px;margin:12px 0 5px}.frb-search-help-content p{margin:6px 0}.frb-search-help-content table{width:100%;border-collapse:collapse;min-width:0!important;table-layout:auto}.frb-search-help-content th,.frb-search-help-content td{padding:4px 6px;text-align:left;border:1px solid var(--line,#dfe3ec);overflow-wrap:anywhere}.frb-search-help-content code{font-size:12px;white-space:normal}
+.frb-data-nav-search{box-sizing:border-box;width:100%;padding:5px 8px;border:1px solid var(--line,#c9d1df);border-radius:5px;background:transparent;color:inherit;font:inherit;margin:0 0 3px}.frb-data-nav-count{display:block;margin:0 0 5px;color:inherit;opacity:.75}

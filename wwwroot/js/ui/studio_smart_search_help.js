@@ -21,6 +21,12 @@ var StudioSmartSearchHelp = (function () {
     '| --- | --- | --- |',
     '| `A=2` | ― | 標準検索（数値・選択肢は一致、文字列は部分一致） |',
     '| `A==2` | ― | 完全一致 |',
+    '| `A=""` | `A==""` | 空文字のみ（NULL・未定義は除外） |',
+    '| `A!=""` | `A=!""` | 値あり（NULL・未定義・空文字を除外。0・false・空白文字は含む） |',
+    '| `A===null` | ― | NULL・未定義（厳密一致） |',
+    '| `A!==null` | ― | NULL・未定義以外（空文字も含む） |',
+    '| `A==="null"` | ― | 文字列の null に厳密一致 |',
+    '| `A===""` | ― | 空文字に厳密一致 |',
     '| `A!=2` | `A=!2` | 不一致 |',
     '| `A>=2` | `A=>2` | 2以上 |',
     '| `A<=2` | `A=<2` | 2以下 |',
@@ -128,7 +134,41 @@ var StudioSmartSearchHelp = (function () {
     document.addEventListener('pointerdown',event=>{if(opened&&!holder.contains(event.target))close();});
     return Object.freeze({open,close,isOpen:()=>opened});
   }
-  return Object.freeze({setup,markdown});
+  // Shared explorer help uses the same Markdown source. A small DOM renderer
+  // covers the static help's headings, paragraphs and tables without requiring
+  // Studio's renderer or inserting untrusted HTML into another window.
+  function renderHelp(target) {
+    const doc=target.ownerDocument;
+    const add=(parent,tag,text)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;parent.append(el);return el;};
+    const inline=(parent,text)=>{for(const part of text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)) {
+      if(part.startsWith('`')&&part.endsWith('`'))add(parent,'code',part.slice(1,-1));
+      else if(part.startsWith('**')&&part.endsWith('**'))add(parent,'strong',part.slice(2,-2));
+      else parent.append(doc.createTextNode(part));
+    }};
+    let table=null;
+    for(const line of markdown.split('\n')) {
+      if(line.startsWith('|')) {
+        if(/^\|[ :|-]+\|$/.test(line))continue;
+        const head=!table;if(head)table=add(target,'table');
+        const row=add(table,'tr');for(const cell of line.slice(1,-1).split('|'))inline(add(row,head?'th':'td'),cell.trim());
+      }else{table=null;if(line.startsWith('### '))add(target,'h3',line.slice(4));else if(line)inline(add(target,'p'),line);}
+    }
+  }
+  function mountExplorer(section) {
+    const doc=section.ownerDocument, button=doc.createElement('button'),panel=doc.createElement('dialog');
+    button.type='button';button.textContent='?';button.className='frb-search-help-trigger';button.title='超わがままサーチの検索構文ヘルプ';button.setAttribute('aria-label',button.title);button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');
+    panel.className='frb-search-help-dialog';panel.setAttribute('aria-label','超わがままサーチ — 構文ヘルプ');
+    const header=doc.createElement('header'),title=doc.createElement('strong'),exit=doc.createElement('button'),body=doc.createElement('div');
+    title.textContent='超わがままサーチ — 構文ヘルプ';exit.type='button';exit.textContent='閉じる';exit.setAttribute('aria-label','検索ヘルプを閉じる');header.append(title,exit);body.className='frb-search-help-content';panel.append(header,body);renderHelp(body);section.append(button,panel);
+    function close(){if(panel.open)panel.close();button.setAttribute('aria-expanded','false');}
+    button.onclick=()=>{if(!panel.open){panel.showModal();button.setAttribute('aria-expanded','true');exit.focus();}};
+    exit.onclick=close;
+    panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();close();button.focus();}});
+    panel.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();close();});
+    panel.addEventListener('close',()=>button.setAttribute('aria-expanded','false'));
+    return {close,isOpen:()=>panel.open};
+  }
+  return Object.freeze({setup,markdown,mountExplorer});
 })();
 
 document.addEventListener('DOMContentLoaded', () => {

@@ -121,6 +121,20 @@ var StudioSmartSearch = (function () {
       const field=exactId??resolveField(name,index,token.offset);
       return {kind:'scalar_exact',field:field.field,value};
     }
+    // Quoted empty strings are intentional values, not unfinished input.
+    // Preserve this distinction before the ordinary lexer loses the quotes.
+    const empty = /^("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s()"'!=<>]+)(==|!=|=!|=)(["'])\3$/u.exec(token.raw ?? '');
+    if (empty) {
+      const name=token.value.slice(0,-empty[2].length);
+      const field=resolveField(name,index,token.offset);
+      return {kind:'empty_value',field:field.field,negated:empty[2]==='!='||empty[2]==='=!'};
+    }
+    const notNull = /^("(?:[^"\\]|\\.)*"|[^\s()"'!=<>]+)!==null$/u.exec(token.raw ?? '');
+    if (notNull) {
+      const name=notNull[1].startsWith('"')?JSON.parse(notNull[1]):notNull[1];
+      const field=resolveField(name,index,token.offset);
+      return {kind:'not_null',field:field.field};
+    }
     // Comparator belongs to a field-specific search. No comparator = cross-field search.
     const match = /^(.+?)(==|!=|=!|>=|=>|<=|=<|=|>|<)(.*)$/u.exec(text);
     if (!match) return {kind:'text', value:text.toLowerCase()};
@@ -132,7 +146,10 @@ var StudioSmartSearch = (function () {
     if (!value) {
       const next = parseValue();
       if (!next) throw error('MISSING_VALUE', `検索値を指定してください: ${name}`, token.offset);
-      value = next;
+      if (next.literalQuoted && next.value==='' && ['default','exact','not_default'].includes(operator))
+        return {kind:'empty_value',field:field.field,negated:operator==='not_default'};
+      if (!next.value) throw error('MISSING_VALUE', `検索値を指定してください: ${name}`, token.offset);
+      value = next.value;
     }
     const node = {kind:'field', field:field.field, family, operator, value, fieldDef:field};
     const asPeriod = text => PERIOD_FAMILIES.has(family) ? parseDatePeriod(text, family, dateOptions) : null;
@@ -190,7 +207,7 @@ var StudioSmartSearch = (function () {
         const next = tokens[pos];
         if (!next || next.type !== 'TERM') return null;
         pos++;
-        return next.value;
+        return next;
       }, options.date_search ?? options.dateSearch ?? options);
     }
     function andExpression() {
@@ -402,6 +419,8 @@ var StudioSmartSearch = (function () {
       if (!cache.textValues) cache.textValues = collectStrings(row).map(v=>v.toLowerCase());
       return cache.textValues.some(value=>value.includes(ast.value));
     }
+    if (ast.kind==='empty_value') {const value=getByField(row,ast.field);return ast.negated?value!=null&&value!=='':value==='';}
+    if (ast.kind==='not_null') return (Object.hasOwn(row,ast.field)?row[ast.field]??null:null)!==null;
     if (ast.kind==='scalar_exact') return (Object.hasOwn(row,ast.field)?row[ast.field]??null:null)===ast.value;
     if (ast.kind==='field' || ast.kind==='range') return matchesValue(row,ast);
     throw error('INVALID_AST','未対応の検索構文です');

@@ -40,6 +40,7 @@ export const markdownScripts = [
   "/components/data_source/data_source.js",
   "/wwwroot/js/responsibilities/smart_search_engine.js",
   "/wwwroot/js/ui/studio_smart_search_editor.js",
+  "/wwwroot/js/ui/studio_smart_search_help.js",
   "/wwwroot/js/responsibilities/grid_aggregator.js",
   "/components/data_aggregation/aggregation_core.js",
   "/components/data_aggregation/aggregation_view.js",

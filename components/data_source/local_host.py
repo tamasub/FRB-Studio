@@ -8,7 +8,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 ROOT = Path(__file__).resolve().parents[2]
 MAX_ROWS = 20000
 MAX_BYTES = 32 * 1024 * 1024
-SCRIPTS = {'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js'}
+SCRIPTS = {'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js'}
 CAPTIONS = {'path':'ファイルパス','name':'ファイル名','name_fold':'ファイル名（検索用）','directory':'フォルダー','extension':'拡張子','root_key':'ルートキー'}
 
 def quote_identifier(name):
