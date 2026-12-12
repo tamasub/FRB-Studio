@@ -955,7 +955,17 @@
           if(table){if(i===table.start)this._tablePreview(table,lines);continue;}
           const note=notes.get(i);
           if(note){this._line(i,'note-'+note.block.kind);if(i===note.block.start+1&&!note.boundary)this._line(i,'note-first-body');if(i===note.block.start)this._line(i,'note-start');if(i===note.block.end)this._line(i,'note-end');if(note.boundary){this._line(i,'note-boundary');if(a)this._mark(i,0,s.length,{className:'frb-syntax'});else{this._line(i,'note-hidden-boundary');this._mark(i,0,s.length,{className:'frb-invisible-fence'});}continue;}}
-          if(horizontalRule(s)){this._line(i,'rule');if(!a)this._mark(i,0,s.length,{className:'frb-invisible-fence'});else this._mark(i,0,s.length,{className:'frb-syntax'});continue;}
+          const rule=lists.get(i);
+          if(rule?.kind==='rule'||rule?.kind==='setext-underline'){
+            if(rule.owner){this._line(i,'structured-continuation');this._line(i,'list-depth-'+Math.min(24,rule.depth));}
+            if(rule.prefix)this._mark(i,0,rule.prefix,{collapsed:true,clearOnEnter:true});
+            if(rule.kind==='rule'){
+              this._line(i,'rule');if(rule.owner)this._line(i,'nested-rule');
+              if(a)this._line(i,'rule-active');
+              this._mark(i,rule.prefix,s.length,{className:a?'frb-syntax':'frb-invisible-fence'});
+            }
+            continue;
+          }
           let start=0;let m=/^( {0,3})(#{1,6})([ \t]+)(?=\S)/.exec(s);
           if(m){this._line(i,'heading-'+m[2].length);this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
           else if((m=/^([ \t]*)(>)([ \t]?)/.exec(s))){this._line(i,'quote');if(this.options.compact)this._syntax(i,m[1].length,m[1].length+1,a,'│');else this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
@@ -964,7 +974,7 @@
               this._line(i,'indented-code');
               if(lists.get(i-1)?.kind!=='code')this._line(i,'indented-code-start');
               if(lists.get(i+1)?.kind!=='code')this._line(i,'indented-code-end');
-              if(!this.options.compact&&!a){const ws=/^[ \t]*/.exec(s)[0];const target=(li.owner?.contentCol||0)+4;let n=0;while(n<ws.length&&columns(ws.slice(0,n))<target)n++;if(n)this._mark(i,0,n,{collapsed:true,clearOnEnter:true});}
+              if(!this.options.compact&&!a){const ws=/^[ \t]*/.exec(s)[0];const target=(li.owner?.contentCol||0)+(li.literalFence?0:4);let n=0;while(n<ws.length&&columns(ws.slice(0,n))<target)n++;if(n)this._mark(i,0,n,{collapsed:true,clearOnEnter:true});}
               continue;}
             if(li?.kind==='paragraph'){start=li.prefix;if(!a)this._mark(i,0,start,{collapsed:true,clearOnEnter:true});}
             if(li?.kind==='continuation'){start=li.prefix;this._line(i,'structured-continuation');this._line(i,'list-depth-'+Math.min(24,li.depth));if(start)this._mark(i,0,start,{collapsed:true,clearOnEnter:true});}

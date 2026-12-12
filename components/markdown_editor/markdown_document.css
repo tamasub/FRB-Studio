@@ -115,3 +115,7 @@
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror {
     font-family: "Noto Sans JP", sans-serif;
 }
+/* Thematic breaks inside lists share the owning item's body position. */
+.frb-markdown-editor .CodeMirror pre.frb-nested-rule{background-origin:content-box;background-size:100% 1px;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule.frb-nested-rule{background-origin:content-box;background-size:100% 1px;}
+.frb-markdown-editor .CodeMirror pre.frb-rule.frb-rule-active,.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule.frb-rule-active{background-image:none;}

@@ -60,14 +60,43 @@
   const listSymbols=['●','○','▪'];
   const listSymbol=(depth,symbols=listSymbols)=>Array.isArray(symbols)&&symbols.length?symbols[Math.min(depth,symbols.length-1)]||listSymbols[Math.min(depth,2)]:listSymbols[Math.min(depth,2)];
   function listInfo(lines,fences=fenceInfo(lines),excluded=new Set()){
-    const result=new Map(),stack=[];let blank=true,paragraph=false;
+    const result=new Map(),stack=[];let blank=true,paragraph=false,nestedFence=null;
     for(let i=0;i<lines.length;i++){
-      const s=lines[i];if(fences.has(i)||excluded.has(i)){stack.length=0;blank=true;paragraph=false;continue;}
+      const s=lines[i];
+      if(excluded.has(i)){stack.length=0;blank=true;paragraph=false;nestedFence=null;continue;}
+      // fenceInfo handles ordinary fences. A fence deeper than three columns
+      // can also belong to a list; protect its literal contents from rule parsing.
+      if(nestedFence){
+        const ws=/^[ \t]*/.exec(s)[0],indent=columns(ws),owner=nestedFence.owner;
+        if(indent>=owner.contentCol||/^[ \t]*$/.test(s)){
+          result.set(i,{kind:'code',depth:owner.depth,owner,prefix:ws.length,literalFence:true});
+          const close=/^(`{3,}|~{3,})[ \t]*$/.exec(s.slice(ws.length));
+          if(close&&indent-owner.contentCol<=3&&close[1][0]===nestedFence.char&&close[1].length>=nestedFence.length)nestedFence=null;
+          blank=false;paragraph=false;continue;
+        }
+        nestedFence=null;
+      }
+      if(fences.has(i)){stack.length=0;blank=true;paragraph=false;continue;}
       if(/^[ \t]*$/.test(s)){blank=true;paragraph=false;continue;}
       const ws=/^[ \t]*/.exec(s)[0],indent=columns(ws),m=listMarker(s);
-      const isRule=horizontalRule(s),heading=/^ {0,3}#{1,6}(?:[ \t]|$)/.test(s);
+      const heading=/^ {0,3}#{1,6}(?:[ \t]|$)/.test(s);
       let parent=stack.length-1;while(parent>=0&&indent<stack[parent].contentCol)parent--;
       const base=parent<0?0:stack[parent].contentCol;
+      const owner=parent<0?null:stack[parent],relative=indent-base;
+      const isRule=relative<=3&&horizontalRule(s.slice(ws.length));
+      if(isRule){
+        // A contiguous hyphen underline after a paragraph in the same container
+        // is Setext syntax, not a thematic break. Keep the underline literal
+        // (the existing renderer has no Setext heading support).
+        const setext=paragraph&&!blank&&(stack.at(-1)||null)===owner&&/^-+[ \t]*$/.test(s.slice(ws.length));
+        result.set(i,{kind:setext?'setext-underline':'rule',depth:parent,owner,prefix:ws.length});
+        stack.length=parent+1;blank=false;paragraph=false;continue;
+      }
+      const fence=owner&&relative<=3&&/^(`{3,}|~{3,})(.*)$/.exec(s.slice(ws.length));
+      if(fence&&!(fence[1][0]==='`'&&fence[2].includes('`'))){
+        nestedFence={owner,char:fence[1][0],length:fence[1].length};stack.length=parent+1;
+        result.set(i,{kind:'code',depth:parent,owner,prefix:ws.length,literalFence:true});blank=false;paragraph=false;continue;
+      }
       // A marker at up to three extra columns may open a list, not a fake level.
       if(m&&!isRule&&indent-base<=3&&!(paragraph&&!blank&&parent<0&&stack.length===0&&(/^\d/.test(m[2])&&parseInt(m[2],10)!==1||!s.slice(m[0].length)))){
         const depth=parent+1, markerEnd=m[1].length+m[2].length;
@@ -80,7 +109,7 @@
         item.delimiter=kind;if(ordered&&prev?.delimiter===kind)item.number=prev.number+1;
         stack.length=depth;stack.push(item);result.set(i,item);blank=false;paragraph=Boolean(s.slice(item.prefix));continue;
       }
-      if(isRule||heading){stack.length=0;blank=false;paragraph=false;continue;}
+      if(heading){stack.length=0;blank=false;paragraph=false;continue;}
       if(parent>=0){const item=stack[parent];stack.length=parent+1;
         const code=indent-item.contentCol>=4&&(blank||!paragraph);
         result.set(i,{kind:code?'code':'continuation',depth:parent,owner:item,prefix:ws.length});blank=false;paragraph=!code;continue;}
@@ -145,7 +174,9 @@
       if(f){if(f.fence){if(i===f.block.start){pre=document.createElement('pre');pre.className='frb-md-fence';root.append(pre);}else pre=null;}else if(pre){if(i!==f.block.start+1)pre.append('\n');pre.append(s);}return;}
       const line=document.createElement('span');line.className='frb-md-line';root.append(line);
       let body=s,m;
-      if(horizontalRule(s)){line.classList.add('frb-md-rule');return;}
+      const structure=lists.get(i);
+      if(structure?.kind==='rule'){line.classList.add('frb-md-rule');if(structure.owner)line.style.marginInlineStart=((structure.depth+1)*1.6)+'em';return;}
+      if(structure?.kind==='setext-underline'){if(structure.owner)line.style.paddingInlineStart=((structure.depth+1)*1.6)+'em';line.textContent=s.slice(structure.prefix);return;}
       if((m=/^ {0,3}(#{1,6})[ \t]+(?=\S)/.exec(s))){line.classList.add('frb-md-heading','frb-md-h'+m[1].length);body=s.slice(m[0].length);}
       else if((m=/^[ \t]*>[ \t]?/.exec(s))){line.classList.add('frb-md-quote');body=s.slice(m[0].length);}
       else {const li=lists.get(i);
