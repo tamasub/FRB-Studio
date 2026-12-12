@@ -130,7 +130,7 @@ var StudioSmartSearchEditor = (function () {
     const unquoted = ((name[0] === '"' && name.at(-1) === '"') || (name[0] === "'" && name.at(-1) === "'"))
       ? name.slice(1,-1).replace(/\\([\\"'])/g,'$1') : name;
     const exactId = fields.find(f => String(f.field).toLowerCase()===unquoted.toLowerCase());
-    const byCaption = fields.filter(f => String(f.caption ?? f.label ?? '').toLowerCase()===unquoted.toLowerCase());
+    const byCaption = fields.filter(f => [f.caption,f.label].some(label=>label!=null&&String(label).toLowerCase()===unquoted.toLowerCase()));
     const field = exactId ?? (byCaption.length===1 ? byCaption[0] : null);
     const strict=match[2]==='===';
     if (!field || !(strict?strictValueChoices(field,rows):valueChoices(field, rows)).length) return null;
@@ -336,6 +336,8 @@ var StudioSmartSearchEditor = (function () {
     }
     function onKeydown(event) {
       if (event.isComposing || event.keyCode===229) return;
+      // The shared multiline search reserves Shift+Enter for a literal newline.
+      if(input.tagName==='TEXTAREA'&&event.key==='Enter'&&event.shiftKey){close();return;}
       if (!choiceMode && isSearchTrigger(event,input)) {
         event.preventDefault(); event.stopImmediatePropagation(); args.onOpen?.(); showFieldList(); return;
       }

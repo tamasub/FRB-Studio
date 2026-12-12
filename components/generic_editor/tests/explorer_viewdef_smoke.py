@@ -25,6 +25,13 @@ def mount(browser,child,query):
  page.add_script_tag(content='(()=>{'+combined+'\n})();');return page,errors,http
 
 
+def choose_definition(grid,label,name):
+ trigger=grid.get_by_role('button',name=label,exact=True)
+ trigger.click()
+ popup=grid.locator('.frb-wls-history-popup')
+ popup.get_by_role('button',name=name,exact=True).click()
+ assert not popup.count()
+
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  base=pathlib.Path(tmp);config=base/'config';user=base/'UserConfig';data=base/'UserData';folder=base/'folder'
  for x in [config,user,data,folder]:x.mkdir()
@@ -51,11 +58,46 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   page.get_by_text('analytics',exact=True).click();grid=page.locator('.frb-airgrid-window').last;row=grid.locator('.frb-data-row').first;row.wait_for();assert grid.locator('.frb-explorer-header-cell').count()==5;assert '1,025' in row.inner_text() and '2026/12/08' in row.inner_text(),row.inner_text();print('PASS all columns, standard numeric/date format',flush=True)
   grid.get_by_label('engagement 表示形式').select_option('duration_hms');assert '09:36:48' in row.inner_text();v=wait_file('engagement','format_ref','duration_hms');assert len(v['fields'])==5
   grip=grid.get_by_label('engagement 列幅変更');grip.scroll_into_view_if_needed();r=grip.bounding_box();page.mouse.move(r['x']+2,r['y']+5);page.mouse.down();page.mouse.move(r['x']+42,r['y']+5,steps=5);page.mouse.up();page.wait_for_timeout(300);v=json.loads(next((data/'ViewDefs').glob('*.json')).read_text());f=next(f for f in v['fields'] if f['field']=='engagement');assert f['width_source']=='user',f;w=f['width'];print('PASS UI format + drag persistence',w,flush=True)
-  grid.get_by_role('button',name='超わがまま集計',exact=True).click();assert '11:25:06' in row.inner_text(),row.inner_text();assert '1,227' in row.inner_text();grid.get_by_label('engagement 表示形式').select_option('duration_hours');assert '11.42 h' in row.inner_text();grid.get_by_role('button',name='platform ＋').click();assert '9.61 h' in row.inner_text();grid.locator('.frb-data-row').first.click();grid.get_by_role('button',name='選択行の素データを掘る').click();assert '09:36:48' in row.inner_text();grid.get_by_role('button',name='‹ 前の一覧へ').click();assert '9.61 h' in row.inner_text();grid.get_by_role('button',name='‹ 前の一覧へ').click();assert '09:36:48' in row.inner_text();assert grid.get_by_role('button',name='値をコピー').is_visible();assert grid.locator('.frb-data-cols').is_visible();assert not errors,errors;print('PASS quick-dive aggregation, raw drill, back, distinct aggregate formats',flush=True)
+  q=grid.get_by_role('textbox',name='超わがまま検索');q.fill('platform=Qiita');q.press('Enter')
+  grid.get_by_role('button',name='検索履歴を保存').click();dialog=grid.get_by_role('dialog',name='検索履歴の保存');dialog.get_by_role('textbox',name='定義名称').fill('Qiitaだけ');dialog.get_by_role('button',name='保存',exact=True).click();dialog.wait_for(state='detached')
+  q.fill('');q.press('Enter');choose_definition(grid,'検索履歴を選択','Qiitaだけ');assert q.input_value().strip()=='platform=Qiita' and grid.locator('.frb-data-row').count()==1,(q.input_value(),grid.locator('.frb-data-row').count(),grid.locator('.frb-data-message').inner_text(),errors)
+  q.fill('');q.press('Enter');assert grid.locator('.frb-data-row').count()==2
+  print('PASS search definition save and reuse',flush=True)
+  grid.get_by_role('button',name='超わがまま集計',exact=True).click();assert '11:25:06' in row.inner_text(),row.inner_text();assert '1,227' in row.inner_text();grid.get_by_label('engagement 表示形式').select_option('duration_hours');assert '11.42 h' in row.inner_text();grid.get_by_role('button',name='platform ＋').click();assert '9.61 h' in row.inner_text()
+  grid.get_by_role('button',name='集計定義を保存').click();dialog=grid.get_by_role('dialog',name='集計定義の保存');dialog.get_by_role('textbox',name='定義名称').fill('サービス別時間');dialog.get_by_role('button',name='保存',exact=True).click();dialog.wait_for(state='detached')
+  # Change axes, selected metrics and format, then restore all of them.
+  grid.get_by_role('button',name='platform を削除').click();grid.get_by_label('engagement 表示形式').select_option('integer');grid.get_by_text('pv（SUM）',exact=True).click();choose_definition(grid,'集計定義を選択','サービス別時間');assert '9.61 h' in row.inner_text() and '1,025' in row.inner_text()
+  grid.locator('.frb-data-row').first.click();grid.locator('.frb-data-row').first.locator('.frb-json-drill').click();assert '09:36:48' in row.inner_text();grid.get_by_role('button',name='戻る',exact=True).click();assert '9.61 h' in row.inner_text();grid.get_by_role('button',name='戻る',exact=True).click();assert '09:36:48' in row.inner_text();assert grid.get_by_role('button',name='値をコピー').is_visible();assert grid.locator('.frb-data-cols').is_visible();assert not errors,errors;print('PASS quick-dive aggregation, raw drill, back, distinct aggregate formats',flush=True)
  finally:stop(child,page)
  child,page,errors,info=start('treasure_explore')
  try:
-  page.get_by_role('button',name='DB 全体').click();page.get_by_role('button',name='analytics').click();grid=page.locator('dialog.frb-treasure-explorer');row=grid.locator('.frb-data-row').first;row.wait_for();assert grid.locator('.frb-explorer-header-cell').count()==5;assert grid.get_by_label('engagement 表示形式').input_value()=='duration_hms';actual=grid.get_by_label('engagement 列幅変更').evaluate('e=>e.parentElement.getBoundingClientRect().width');assert abs(actual-w)<2,(actual,w);assert '09:36:48' in row.inner_text();row.click();grid.get_by_role('button',name='表としてコピー').click();page.wait_for_function('frbQuickDiveState.done');assert '34608' in page.evaluate('frbQuickDiveState.text');assert not errors,errors;print('PASS treasure DB-only, shared ViewDef, raw copy',flush=True)
+  page.get_by_role('button',name='DB 全体').click();page.get_by_role('button',name='analytics').click();grid=page.locator('dialog.frb-treasure-explorer');row=grid.locator('.frb-data-row').first;row.wait_for();assert grid.locator('.frb-explorer-header-cell').count()==5;assert grid.get_by_label('engagement 表示形式').input_value()=='duration_hms';actual=grid.get_by_label('engagement 列幅変更').evaluate('e=>e.parentElement.getBoundingClientRect().width');assert abs(actual-w)<2,(actual,w);assert '09:36:48' in row.inner_text()
+  q=grid.get_by_role('textbox',name='超わがまま検索');choose_definition(grid,'検索履歴を選択','Qiitaだけ');assert q.input_value().strip()=='platform=Qiita'
+  grid.get_by_role('button',name='超わがまま集計',exact=True).click();choose_definition(grid,'集計定義を選択','サービス別時間');assert q.input_value().strip()=='platform=Qiita' and '9.61 h' in row.inner_text();assert grid.get_by_label('engagement 表示形式').input_value()=='duration_hours'
+  q.fill('platform=Zenn');q.press('Enter');row.get_by_text('1.81 h',exact=True).wait_for();assert '1.81 h' in row.inner_text();choose_definition(grid,'検索履歴を選択','Qiitaだけ');assert '9.61 h' in row.inner_text();assert grid.get_by_label('engagement 表示形式').input_value()=='duration_hours'
+  grid.get_by_role('button',name='戻る',exact=True).click();assert '09:36:48' in row.inner_text();print('PASS named search and aggregate definitions persisted across host restart; independent selection, formats restored',flush=True)
+  row.click();grid.get_by_role('button',name='表としてコピー').click();page.wait_for_function('frbQuickDiveState.done');assert '34608' in page.evaluate('frbQuickDiveState.text');assert not errors,errors;print('PASS treasure DB-only, shared ViewDef, raw copy',flush=True)
+ finally:stop(child,page)
+ # The new option must use registered captions without inheriting the Treasure projection.
+ (data/'frb_treasure_box.json').write_text(json.dumps({'data_sources':[
+  {'caption':'指定テーブル','data_type':'sqlite_table','url':str(db),'table':'analytics','columns':[{'field':'platform','caption':'サービス'},{'field':'pv','caption':'閲覧数'},{'field':'engagement','caption':'ENG時間'}]},
+  {'caption':'別テーブル','data_type':'sqlite_table','url':str(db),'table':'empty','columns':[{'field':'platform','caption':'誤った名称'}]}
+ ]},ensure_ascii=False),encoding='utf-8')
+ child,page,errors,info=start('quick_dive')
+ try:
+  page.get_by_text('analytics',exact=True).click();grid=page.locator('.frb-airgrid-window').last;row=grid.locator('.frb-data-row').first;row.wait_for()
+  toggle=grid.get_by_role('button',name='項目名表示切替');assert toggle.inner_text()=='field';assert grid.get_by_label('platform ソート').count()==1
+  q=grid.get_by_role('textbox',name='超わがまま検索');q.fill('サービス=Qiita');q.press('Enter');page.wait_for_function("document.querySelectorAll('.frb-airgrid-window:last-of-type .frb-data-row').length===1");assert grid.locator('.frb-data-row').count()==1
+  row.click();toggle.click();assert toggle.inner_text()=='caption';assert grid.get_by_label('サービス ソート').count()==1;assert grid.get_by_label('notes ソート').count()==1;assert grid.locator('.frb-explorer-header-cell').count()==5;assert row.get_attribute('aria-pressed')=='true';assert q.input_value().strip()=='サービス=Qiita'
+  toggle.click();assert grid.get_by_label('platform ソート').count()==1;assert row.get_attribute('aria-pressed')=='true'
+  q.fill('platform=Qiita');q.press('Enter');toggle.click();grid.get_by_role('button',name='超わがまま集計',exact=True).click();grid.get_by_role('button',name='サービス ＋').click();assert grid.get_by_label('ENG時間 表示形式').input_value()=='duration_hms'
+  grid.get_by_label('ENG時間 表示形式').select_option('duration_hours');toggle.click();assert grid.get_by_label('platform ソート').count()==1;assert grid.get_by_label('engagement 表示形式').input_value()=='duration_hours';assert '9.61 h' in row.inner_text();assert q.input_value().strip()=='platform=Qiita'
+  row.click();grid.locator('.frb-data-row').first.locator('.frb-json-drill').click();assert grid.get_by_label('platform ソート').count()==1;toggle.click();assert grid.get_by_label('サービス ソート').count()==1;grid.get_by_role('button',name='戻る',exact=True).click();assert grid.get_by_label('ENG時間 表示形式').input_value()=='duration_hours';grid.get_by_role('button',name='戻る',exact=True).click();assert grid.get_by_label('サービス ソート').count()==1;assert not errors,errors
+  print('PASS field/caption toggle, alias searches, selection, raw columns, aggregation formats and drill/back',flush=True)
+ finally:stop(child,page)
+ child,page,errors,info=start('treasure_explore')
+ try:
+  page.get_by_role('button',name='指定テーブル').click();grid=page.locator('dialog.frb-treasure-explorer');grid.locator('.frb-data-row').first.wait_for();assert grid.get_by_label('サービス ソート').count()==1;assert grid.get_by_role('button',name='項目名表示切替').count()==0;assert not errors,errors;print('PASS Treasure caption and projection unchanged',flush=True)
  finally:stop(child,page)
  assert db.read_bytes()==before;print('PASS DB bytes unchanged',flush=True)
  browser.close()

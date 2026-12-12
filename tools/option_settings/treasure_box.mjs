@@ -1,6 +1,6 @@
 import path from 'node:path';
 import {homedir} from 'node:os';
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,stat,realpath} from 'node:fs/promises';
 export const TREASURE_BOX_NAME='frb_treasure_box.json';
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 async function readJson(file){if((await stat(file)).size>8*1024*1024)throw Error('宝箱のJSONが大きすぎます');return JSON.parse((await readFile(file,'utf8')).replace(/^\uFEFF/,''));}
@@ -17,6 +17,23 @@ export async function treasureSources({userRoot,systemRoot},trace=()=>{}){
  trace('treasure.box.loaded',{path:file});
  if(!Array.isArray(data.data_sources))throw Error('宝箱に data_sources がありません: '+file);
  return data.data_sources.map((s,i)=>{if(!object(s)||typeof s.caption!=='string'||typeof s.data_type!=='string'||typeof s.url!=='string')throw Error('宝箱のデータソース定義が不正です: '+(i+1));return {id:String(i),name:s.caption,label:s.caption,type:s.data_type,url:s.url,table:s.table,explorer_view_def_id:s.explorer_view_def_id,columns:s.columns,sort:s.sort,row_actions:s.row_actions,output_template:s.output_template};});
+}
+// Caption metadata only: never import a Treasure Box projection or computed fields.
+// The caller has already authorized the DB. Match canonical DB + table, and
+// never choose between conflicting labels from equally specific registrations.
+export async function sqliteFieldCaptions(args,db,table,fields){
+ const canonical=p=>process.platform==='win32'?p.toLowerCase():p;
+ let sources;try{sources=await treasureSources(args);}catch{return new Map();}
+ const target=canonical(await realpath(db)),allowed=new Set(fields.map(f=>f.field)),exact=new Map(),generic=new Map();
+ for(const s of sources){
+  if(s.type!=='sqlite_table'||(s.table&&s.table!==table)||!path.isAbsolute(s.url)||!Array.isArray(s.columns))continue;
+  let source;try{source=canonical(await realpath(s.url));}catch{continue;}if(source!==target)continue;
+  const map=s.table?exact:generic;
+  for(const c of s.columns){if(!c||!allowed.has(c.field)||c.value!=null&&c.value!==''||typeof c.caption!=='string'||!c.caption.trim()||c.caption===c.field)continue;
+   if(!map.has(c.field))map.set(c.field,new Set());map.get(c.field).add(c.caption);
+  }
+ }
+ const result=new Map();for(const field of allowed){const choices=exact.get(field)||generic.get(field);if(choices?.size===1)result.set(field,[...choices][0]);}return result;
 }
 // Same CLI default credential convention as Launch's publication adapter.
 // Keep the token server-side; anonymous public reads remain available without login.

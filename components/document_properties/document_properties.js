@@ -18,7 +18,7 @@ function parse(value){const lines=String(value).replace(/\r\n?|\n/g,'\n').split(
  let lastLine=i;
  // A simple YAML tags block list is safe only when every continuation is a plain
  // string entry; comments, anchors, nested values and mixed syntax stay raw.
- if(['tags','actions'].includes(m[1])&&!raw&&continuation){const values=[];let j=i+1;for(;j<end;j++){const match=/^[ \t]*-[ \t]+(.+)$/.exec(lines[j]);if(!match)break;const item=scalar(match[1].trim());if(item?.type!=='text')break;values.push(item.value);}if(values.length&& (j===end||/^[\w-]+:/.test(lines[j])||lines.slice(j,end).every(x=>!x.trim()||/^#/.test(x)))){parsed={type:'list',value:values};lastLine=j-1;continuation=false;}}
+ if(['tags','topics','actions'].includes(m[1])&&!raw&&continuation){const values=[];let j=i+1;for(;j<end;j++){const match=/^[ \t]*-[ \t]+(.+)$/.exec(lines[j]);if(!match)break;const item=scalar(match[1].trim());if(item?.type!=='text')break;values.push(item.value);}if(values.length&& (j===end||/^[\w-]+:/.test(lines[j])||lines.slice(j,end).every(x=>!x.trim()||/^#/.test(x)))){parsed={type:'list',value:values};lastLine=j-1;continuation=false;}}
  properties.push({key:m[1],line:i,lastLine,raw,value:parsed?.value??null,type:parsed?.type||'raw',editable:!!parsed&&!continuation});}
  for(const p of properties)if(properties.filter(x=>x.key===p.key).length!==1)p.editable=false;
  // Adding a new entry is safe only in an ordinary top-level mapping, not after

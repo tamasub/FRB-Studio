@@ -346,6 +346,9 @@
               "search": {
                 "visible": true,
                 "operator": "contains"
+              },
+              "layout": {
+                "height": 40
               }
             },
             {
@@ -363,6 +366,9 @@
               "search": {
                 "visible": true,
                 "operator": "contains"
+              },
+              "layout": {
+                "height": 40
               }
             },
             {
@@ -397,7 +403,8 @@
               "search": {
                 "visible": true,
                 "operator": "contains"
-              }
+              },
+              "width": 396
             },
             {
               "field": "source_locations",
@@ -648,7 +655,8 @@
               "search": {
                 "visible": true,
                 "operator": "equals"
-              }
+              },
+              "width": 290
             },
             {
               "field": "expected_assertion_policy",
@@ -665,6 +673,10 @@
               "search": {
                 "visible": true,
                 "operator": "contains"
+              },
+              "width": 445,
+              "layout": {
+                "height": 68
               }
             },
             {
@@ -697,7 +709,8 @@
               "search": {
                 "visible": false,
                 "operator": "equals"
-              }
+              },
+              "width": 176
             },
             {
               "field": "note",
@@ -714,6 +727,10 @@
               "search": {
                 "visible": true,
                 "operator": "contains"
+              },
+              "width": 988,
+              "layout": {
+                "height": 49
               }
             }
           ]

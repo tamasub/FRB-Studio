@@ -4,7 +4,7 @@ class DocumentCommands {
  static selectedDescriptor(text){const value=String(text||'').trim();if(!value||/[\r\n\0]/.test(value)||!(/^[a-z]:[\\/]/i.test(value)||/^\\\\[^\\]+\\[^\\]+\\/.test(value)||value.startsWith('/')))return null;const type=/\.json$/i.test(value)?'json':/\.(db|sqlite|sqlite3)$/i.test(value)?'sqlite':null;return type?{type,path:value}:null;}
  constructor(registry,{api}={}){
   this.api=api;
-  this.explorer=new g.FRBDataExplorer.DataExplorer(registry);
+  this.explorer=new g.FRBWagamamaListSet.ListSet(registry);
 
  }
  bind(editor){

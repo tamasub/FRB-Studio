@@ -1,0 +1,27 @@
+{
+  "connections": {
+    "all_articles": ["list_display"],
+    "tags": ["list_display"],
+    "title": ["list_display"]
+  },
+  "definitions": [
+    {
+      "id": "list_display",
+      "name": "一覧表示",
+      "kind": "operation",
+      "executor": "display_row",
+      "mode": "foreach",
+      "target": ["*"],
+      "result": "collect",
+      "next": [],
+      "columns": [
+        {"name": "タイトル", "path": ["title"], "multiple": false},
+        {"name": "タグ", "path": ["tags", "*", "name"], "multiple": true},
+        {"name": "記事ID", "path": ["id"], "multiple": false}
+      ]
+    }
+  ],
+  "row_actions": [
+    {"caption": "行をコピー（Markdown表）", "action_id": "row.copy", "icon": "copy"}
+  ]
+}

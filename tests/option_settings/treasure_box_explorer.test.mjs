@@ -6,7 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {treasureSources,qiitaArticles,qiitaEndpoint,qiitaReadToken} from '../../tools/option_settings/treasure_box.mjs';
+import {treasureSources,qiitaArticles,qiitaEndpoint,qiitaReadToken,sqliteFieldCaptions} from '../../tools/option_settings/treasure_box.mjs';
 import {composeDocument} from '../../components/generic_editor/document_core.mjs';
 const url='https://qiita.com/api/v2/users/example/items';
 const template=new URL('../../../FRB_Launch/defaults/frb_treasure_box.json',import.meta.url);
@@ -35,4 +35,17 @@ test('Qiita fetch pages, preserves null/unknown fields, rejects unapproved endpo
 test('sort by actual instant/number, missing values last; template substitution',()=>{
  const ctx={window:{}};vm.runInNewContext(readFileSync(new URL('../../components/data_explorer/data_explorer.js',import.meta.url),'utf8'),ctx);const {compareValue,renderTemplate}=ctx.window.FRBDataExplorer;
  assert.ok(compareValue(2,10,'number',false)<0);assert.ok(compareValue(null,10,'number',true)>0);assert.ok(compareValue('2026-12-05T12:00:00+09:00','2026-12-05T04:00:00Z','datetime',true)>0);assert.equal(renderTemplate('- [%title%](%url%)',[raw]),'- [記事](https://qiita.com/example/items/id1)');
+});
+
+// Only captions of actual columns in the authorized canonical DB/table are shared.
+test('quick dive caption metadata: exact table, generic fallback, conflicts and no projection',async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'frb-captions-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const userRoot=path.join(dir,'UserConfig'),systemRoot=path.join(dir,'config'),userData=path.join(dir,'UserData'),db=path.join(dir,'db.sqlite'),other=path.join(dir,'other.sqlite');
+ await mkdir(userData);await writeFile(db,'raw');await writeFile(other,'other');
+ const col=(field,caption,extra={})=>({field,caption,...extra});
+ const source=(url,table,columns)=>({caption:'登録',data_type:'sqlite_table',url,table,columns});
+ const file=path.join(userData,'frb_treasure_box.json'),args={userRoot,systemRoot},fields=['x','y','z','raw'].map(field=>({field}));
+ await writeFile(file,JSON.stringify({data_sources:[source(db,null,[col('x','一般'),col('y','共通')]),source(db,'t',[col('x','専用'),col('z','値A'),col('derived','派生'),col('raw','計算',{value:'x+1'})]),source(db,'t',[col('z','値B')]),source(db,'other',[col('raw','別テーブル')]),source(other,'t',[col('raw','別DB')])]}));
+ assert.deepEqual([...await sqliteFieldCaptions(args,db,'t',fields)],[['x','専用'],['y','共通']]);
+ await writeFile(file,'broken');assert.equal((await sqliteFieldCaptions(args,db,'t',fields)).size,0);
 });

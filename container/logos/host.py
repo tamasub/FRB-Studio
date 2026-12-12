@@ -1,0 +1,71 @@
+"""Loopback transport for the Logos container; UI host is independent of Launch."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+from threading import Thread
+from .run_console import EXAMPLE, run_command
+from .operations import get_articles
+
+ROOT = Path(__file__).resolve().parent
+ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/data_explorer/data_explorer.js')
+
+class ConsoleHost:
+    def __init__(self, config_root, source=get_articles, mode='サンプルデータ'):
+        studio = ROOT.parents[1]
+        files = {a: studio / a for a in ASSETS}
+        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'console.css': ROOT/'console_ui/console.css'})
+        for path in files.values():
+            if not path.is_file(): raise FileNotFoundError(str(path))
+        config_root = Path(config_root)
+        config = {'mode': mode, 'example': EXAMPLE,
+                  'row_actions': json.loads((ROOT/'console_def.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
+                  'defaults': json.loads((config_root/'view_def_defaults.json').read_text(encoding='utf-8-sig')),
+                  'formats': json.loads((config_root/'format_def.json').read_text(encoding='utf-8-sig'))}
+        prefix = '/' + secrets.token_urlsafe(24) + '/'
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_): pass  # no commands, credentials or private URLs in logs
+            def setup(self):
+                super().setup(); self.connection.settimeout(10)
+            def reply(self, status, data, kind='application/json'):
+                if not isinstance(data, bytes): data=json.dumps(data, ensure_ascii=False).encode('utf-8')
+                self.send_response(status)
+                self.send_header('Content-Type', kind+'; charset=utf-8')
+                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Referrer-Policy','no-referrer')
+                self.send_header('X-Content-Type-Options','nosniff')
+                self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+                self.end_headers()
+                try: self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError): pass
+            def route(self):
+                host = f'127.0.0.1:{self.server.server_port}'
+                if self.headers.get('Host') != host or self.headers.get('Origin','http://'+host) != 'http://'+host or not self.path.startswith(prefix):
+                    return None
+                return self.path[len(prefix):]
+            def do_GET(self):
+                route=self.route()
+                if route == 'api/config': return self.reply(200,config)
+                if route not in files: return self.reply(404,{'error':'not found'})
+                path=files[route]
+                return self.reply(200,path.read_bytes(),{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.suffix])
+            def do_POST(self):
+                if self.route() != 'api/run' or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                    return self.reply(403,{'error':'local JSON only'})
+                try:
+                    size=int(self.headers.get('Content-Length','0'))
+                    if not 0<size<=16000: raise ValueError('入力サイズが不正')
+                    command=json.loads(self.rfile.read(size))['command']
+                    if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
+                    self.reply(200,run_command(command,source))
+                except (ValueError,KeyError,TypeError) as exc: self.reply(400,{'error':str(exc)})
+                except RuntimeError as exc: self.reply(502,{'error':str(exc)})
+                except Exception: self.reply(500,{'error':'実行エラー'})
+        self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        self.url=f'http://127.0.0.1:{self.server.server_port}'+prefix
+        self.thread=Thread(target=self.server.serve_forever, kwargs={'poll_interval':0.05}, daemon=True)
+        self.thread.start()
+    def close(self):
+        if self.server is not None:
+            self.server.shutdown(); self.server.server_close(); self.server=None

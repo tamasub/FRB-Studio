@@ -16,3 +16,10 @@
 .dark .frb-agg-entry,:root[data-theme="dark"] .frb-agg-entry{background:#253e32!important;color:#b7e3c4!important}
 
 .frb-agg-search-label{font-size:11px;font-weight:600;color:var(--muted,#657487);margin-top:3px}
+.frb-wls-aggregate-def{display:flex;align-items:center;gap:2px;padding:2px 4px;margin-bottom:4px;border:1px solid var(--line,#dce1eb);border-radius:5px;min-width:0}
+.frb-wls-aggregate-def>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.frb-agg-items input[type=checkbox]{appearance:none;width:14px;height:14px;flex:none;border:1px solid #9aa4b6;border-radius:50%;margin:2px 3px;background:transparent;cursor:pointer;display:grid;place-items:center}
+.frb-agg-items input[type=checkbox]:checked{background:#8060c2;border-color:#8060c2}.frb-agg-items input[type=checkbox]:checked::after{content:'✓';font:11px/1 system-ui;color:#fff}.frb-agg-items input[type=checkbox]:disabled{opacity:.6}
+
+.frb-agg-bar .frb-agg-search-label{margin:0}.frb-agg-bar .frb-agg-summary{flex:1}
+.frb-data-explorer .frb-wls-aggregate-def button.frb-agg-toggle{flex:1;width:auto;min-width:0;text-align:left;padding:0 4px;font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

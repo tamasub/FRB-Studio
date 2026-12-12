@@ -19,13 +19,14 @@ const forgerProperties=Object.freeze([
  {key:"datasource",type:"text",editor:"file-select"},
  {key:"description",type:"text",editor:"text"},
  {key:"tags",type:"list",editor:"tags"},
+ {key:"topics",type:"list",editor:"tags"},
  {key:"author",type:"text",editor:"text"},
  {key:"created_at",type:"date",editor:"date"},
  {key:"updated_at",type:"date",editor:"date"},
  {key:"type",type:"text",editor:"select",choices:["tech","idea"],defaultValue:"tech"},
  {key:"actions",type:"list",editor:"combo",choices:[]},
  {key:"image_root",type:"text",editor:"combo",choices:[]},
- {key:"image_storage_mode",type:"text",editor:"combo",choices:["folder","hash"],defaultValue:"folder"},
+ {key:"image_storage_mode",type:"text",editor:"combo",choices:["folder","hash"],defaultValue:"hash"},
  {key:"image_storage_id",type:"text",editor:"combo",allowCustom:true,choices:["%title%",""]},
  {key:"published",type:"boolean",editor:"checkbox"}
 ]);
@@ -149,7 +150,7 @@ class GenericEditor {
     const isBody=!this.child&&this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isBody){wrap.classList.add('forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);this.fieldsHost.append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%')}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,allowAddProperties:isBody,propertiesCollapsed:isBody?propertiesCollapsed:false,onPropertiesFold:isBody?value=>{propertiesCollapsed=value;}:null,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
+      wrap.append(label);this.fieldsHost.append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%'),defaultValue:this.imageConfig.default_image_root?'%'+this.imageConfig.default_image_root+'%':''}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,allowAddProperties:isBody,propertiesCollapsed:isBody?propertiesCollapsed:false,onPropertiesFold:isBody?value=>{propertiesCollapsed=value;}:null,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     if(field.type==='objectArray'){

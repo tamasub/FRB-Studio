@@ -34,3 +34,37 @@ test('storage variable normalization is local to folder names and rejects traver
  assert.equal(r.storageName('%title%',{title:'name.'}),'name_');
  for(const [expr,v] of [['../escape',vars],['%title%',{title:'../escape'}],['%missing%',vars],['%a%',{a:'%a%'}]])assert.throws(()=>r.storageName(expr,v));
 });
+
+test('Zenn folder config, sibling images, hash dedup and scoped references',async()=>{
+ const {loadImageReference}=await import('../../tools/option_settings/image_storage.mjs');
+ const base=await mkdtemp(path.join(tmpdir(),'frb-zenn-'));try{
+ const systemRoot=path.join(base,'system'),userRoot=path.join(base,'user'),articles=path.join(base,'repo','articles'),images=path.join(base,'repo','images'),other=path.join(base,'other');
+ for(const dir of [systemRoot,userRoot,articles,images,other])await mkdir(dir,{recursive:true});
+ await writeFile(path.join(systemRoot,'forger_image_roots.json'),JSON.stringify({variables:{zenn_articles_root:articles},image_roots:{images_Root_FRB_Images:other},default_image_root:'images_Root_FRB_Images'}));
+ // Old user config still receives the new system setting.
+ await writeFile(path.join(userRoot,'forger_image_roots.json'),JSON.stringify({variables:{custom:'keep'},image_roots:{images_Root_FRB_Images:other},default_image_root:'images_Root_FRB_Images'}));
+ const args={systemRoot,userRoot},doc=path.join(articles,'article.md'),cfg=await imageConfig(args,doc);
+ assert.equal(cfg.zenn_image_root,images);assert.equal(cfg.variables.custom,'keep');assert.equal(cfg.default_image_root,'images_Root_FRB_Images');
+ await mkdir(path.join(images,'old'));await writeFile(path.join(images,'old','既存 画像.png'),Buffer.from(png,'base64'));
+ assert.equal((await loadImageReference(cfg,doc,'/images/old/'+encodeURIComponent('既存 画像.png'))).data,'data:image/png;base64,'+png);
+ const a=await storeImage(cfg,{zenn:true,root:other,mode:'hash',data:png}),b=await storeImage(cfg,{zenn:true,mode:'hash',data:png});assert.deepEqual(a,b);assert.match(a.relative,/^[a-f0-9]{2}\/[a-f0-9]{2}\/[a-f0-9]{64}\.png$/);
+ assert.equal((await readFile(path.join(images,a.relative))).toString('base64'),png);assert.deepEqual(await readdir(other),[]);
+ assert.equal((await loadImageReference(cfg,doc,'/images/'+a.relative)).data,'data:image/png;base64,'+png);
+ await writeFile(path.join(articles,'secret.png'),Buffer.from(png,'base64'));await assert.rejects(loadImageReference(cfg,doc,'/images/../articles/secret.png'));
+ if(process.platform!=='win32'){await symlink(articles,path.join(images,'escape'));await assert.rejects(loadImageReference(cfg,doc,'/images/escape/secret.png'));}
+ for(const file of [path.join(other,'normal.md'),path.join(articles,'other.json'),path.join(articles,'child','nested.md')]){
+  const normal=await imageConfig(args,file);assert.equal(normal.zenn_image_root,undefined);await assert.rejects(storeImage(normal,{zenn:true,mode:'hash',data:png}));
+ }
+ await writeFile(path.join(userRoot,'forger_image_roots.json'),JSON.stringify({variables:{zenn_articles_root:other},image_roots:{}}));
+ assert.equal((await imageConfig(args,doc)).zenn_image_root,undefined);assert.equal((await imageConfig(args,path.join(other,'x.md'))).zenn_image_root,path.join(base,'images'));
+ }finally{await rm(base,{recursive:true,force:true});}
+});
+
+test('topics parses as editable string list in Zenn flow and block headers',async()=>{
+ await import('../../components/document_properties/document_properties.js');
+ const parse=globalThis.FRBDocumentProperties.parse;
+ for(const src of ['topics: ["AI駆動開発","FRB"]','topics: [FRB, 思考拡張]','topics:\n  - FRB\n  - 思考拡張','topics: []']){
+  const p=parse('---\n'+src+'\npublished: false\n---\n本文').properties[0];
+  assert.equal(p.key,'topics');assert.equal(p.type,'list');assert.equal(p.editable,true);assert.ok(Array.isArray(p.value));
+ }
+});

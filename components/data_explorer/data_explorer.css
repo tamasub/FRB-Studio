@@ -145,18 +145,18 @@
 .frb-treasure-explorer .studio-smart-search-candidate-filter{padding:4px 6px;min-height:24px;margin:4px 6px}
 
 
-/* Shared compact explorer presentation for Treasure and all AirGrid data sources. */
-.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window){
+/* Standard list presentation, independent of host and data source. */
+.frb-data-explorer:is(.frb-wls-standard,.frb-airgrid-window){
   --explorer-row-height:24px;--explorer-radius:12px;--explorer-header:#f1f3f8;
   font:12px/1.4 "Yu Gothic UI","Segoe UI",Meiryo,system-ui,sans-serif;
   border-radius:var(--explorer-radius);
 }
-.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window) .frb-data-list :is(.frb-json-result-header,.frb-json-result-row){
+.frb-data-explorer:is(.frb-wls-standard,.frb-airgrid-window) .frb-data-list :is(.frb-json-result-header,.frb-json-result-row){
   box-sizing:border-box;height:var(--explorer-row-height);min-height:var(--explorer-row-height);padding:2px 6px;gap:5px;
 }
-.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window) .frb-json-result-header{background:var(--explorer-header);z-index:2}
-.frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window) .frb-data-check{box-sizing:border-box;width:14px;height:14px;line-height:12px;font-size:11px}
-.dark .frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window),:root[data-theme="dark"] .frb-data-explorer:is(.frb-treasure-explorer,.frb-airgrid-window){--explorer-header:#30323c}
+.frb-data-explorer:is(.frb-wls-standard,.frb-airgrid-window) .frb-json-result-header{background:var(--explorer-header);z-index:2}
+.frb-data-explorer:is(.frb-wls-standard,.frb-airgrid-window) .frb-data-check{box-sizing:border-box;width:14px;height:14px;line-height:12px;font-size:11px}
+.dark .frb-data-explorer:is(.frb-wls-standard,.frb-airgrid-window),:root[data-theme="dark"] .frb-data-explorer:is(.frb-wls-standard,.frb-airgrid-window){--explorer-header:#30323c}
 /* A cascade keeps its own window; only the lists inside it may scroll. */
 .frb-airgrid-window.frb-data-explorer{display:flex;flex-direction:column;overflow:hidden;padding:7px 9px;gap:3px;box-shadow:0 7px 23px #13223635;}
 .frb-airgrid-native .frb-airgrid-window.frb-data-explorer{border-radius:var(--explorer-radius);box-shadow:none}
@@ -201,6 +201,8 @@
 .frb-airgrid-window .frb-airgrid-head{box-sizing:border-box;height:28px;min-height:28px;padding:1px 3px 1px 7px;border:1px solid #a6c9b5;border-radius:7px;background:#e5f2e9;color:#285d46;cursor:move;user-select:none;touch-action:none}
 .frb-airgrid-window .frb-airgrid-head strong{cursor:inherit}
 .frb-airgrid-window .frb-airgrid-head button{width:24px;height:24px;min-height:24px;border-color:#b8d4c3;background:#f7fbf8;cursor:pointer}
+.frb-airgrid-window .frb-airgrid-head .frb-airgrid-field-mode{width:70px;font:inherit;font-size:11px;line-height:1;padding:0;white-space:nowrap}
+.frb-airgrid-window .frb-airgrid-head .frb-airgrid-field-mode[aria-pressed="true"]{font-weight:600;border-color:currentColor}
 .frb-airgrid-window .frb-airgrid-head.is-dragging{cursor:grabbing}
 .dark .frb-airgrid-window .frb-airgrid-head,:root[data-theme="dark"] .frb-airgrid-window .frb-airgrid-head{background:#28473b;color:#d6e9de;border-color:#527a65}
 .dark .frb-airgrid-window .frb-airgrid-head button,:root[data-theme="dark"] .frb-airgrid-window .frb-airgrid-head button{background:#314f42;color:#e2f1e7;border-color:#527a65}
@@ -257,3 +259,38 @@
 .frb-search-help-dialog::backdrop{background:#14233b44}.frb-search-help-dialog header{position:sticky;top:-12px;background:inherit;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line,#dfe3ec)}
 .frb-search-help-content h3{font-size:14px;margin:12px 0 5px}.frb-search-help-content p{margin:6px 0}.frb-search-help-content table{width:100%;border-collapse:collapse;min-width:0!important;table-layout:auto}.frb-search-help-content th,.frb-search-help-content td{padding:4px 6px;text-align:left;border:1px solid var(--line,#dfe3ec);overflow-wrap:anywhere}.frb-search-help-content code{font-size:12px;white-space:normal}
 .frb-data-nav-search{box-sizing:border-box;width:100%;padding:5px 8px;border:1px solid var(--line,#c9d1df);border-radius:5px;background:transparent;color:inherit;font:inherit;margin:0 0 3px}.frb-data-nav-count{display:block;margin:0 0 5px;color:inherit;opacity:.75}
+
+/* FRB Wagamama List Set: identical search and result controls in both hosts. */
+.frb-data-explorer .frb-wagamama-list-set .frb-data-search,
+.frb-data-explorer .frb-wagamama-list-set .frb-data-search.studio-smart-search-popup-open{display:flex;flex-direction:column;gap:3px;margin:3px 0 5px;min-width:0;flex:none}
+.frb-wls-search-box{--wls-scrollbar:0px;position:relative;display:flex;min-width:0;border:1px solid var(--line,#c9d1df);border-radius:5px;background:var(--panel,#fff);box-sizing:border-box}
+.frb-wls-search-box:focus-within{border-color:#78a78c}
+.frb-data-explorer .frb-wls-search-input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:26px;height:26px;max-height:150px;resize:vertical;overflow:auto;padding:3px 124px 3px 7px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;line-height:18px;outline:none;scrollbar-gutter:auto}
+.frb-wls-search-tools{position:absolute;right:calc(11px + var(--wls-scrollbar));top:1px;display:flex;align-items:center;gap:0;pointer-events:none;height:23px;z-index:1}
+.frb-data-explorer .frb-wls-search-tools > :is(button,select),.frb-data-explorer .frb-wls-aggregate-def :is(button,select){pointer-events:auto;box-sizing:border-box;min-height:0;height:23px;min-width:0;width:25px;border:0!important;border-radius:3px;background:transparent!important;color:inherit!important;box-shadow:none;font:600 14px/1 system-ui,sans-serif;padding:0;text-align:center;cursor:pointer}
+.frb-data-explorer .frb-wls-search-tools > :is(button,select):hover,.frb-data-explorer .frb-wls-aggregate-def :is(button,select):hover{background:#809c8b26!important}
+/* A compact toolbar glyph, with a readable in-window history list. */
+.frb-data-explorer .frb-wls-history-trigger{font-size:11px!important}
+.frb-data-explorer .frb-wls-history-trigger[aria-expanded=true]{background:#809c8b26!important}
+.frb-data-explorer .frb-wls-history-trigger:focus-visible{outline:1px solid #78a78c;outline-offset:-2px}
+.frb-data-explorer .frb-wls-history-popup{background:var(--panel,#fff);color:var(--text,#243147);border:1px solid var(--line,#c9d1df);border-radius:6px;box-shadow:0 5px 18px #14233b29;padding:5px;gap:3px;font:12px/1.4 system-ui,"Yu Gothic UI",sans-serif}
+.frb-data-explorer .frb-wls-history-popup .frb-kex-list button{display:block;white-space:normal;overflow-wrap:anywhere;min-height:26px;padding:5px 8px;text-align:left;border:0;border-radius:4px;background:transparent;color:inherit;line-height:1.4}
+.frb-data-explorer .frb-wls-history-popup .frb-kex-list button:is(:hover,:focus){background:var(--hover,#809c8b26)}
+.frb-data-explorer .frb-wls-history-empty{padding:5px 8px;color:var(--muted,#657487)}
+.frb-data-explorer .frb-wagamama-list-set .studio-smart-search-suggestions{position:relative!important;left:0!important;top:0!important;width:100%!important;max-height:135px;box-shadow:none}
+.frb-data-explorer .frb-wagamama-list-set .studio-smart-search-option-list{max-height:90px}
+.frb-data-explorer .frb-wagamama-list-set .frb-data-check{border-radius:50%;box-sizing:border-box;width:14px;height:14px;line-height:12px;font-size:11px}
+.frb-data-explorer .frb-wagamama-list-set .frb-data-controls{gap:4px}
+.frb-data-explorer .frb-wagamama-list-set .frb-data-controls button,.frb-data-explorer .frb-wagamama-list-set .frb-data-pager button{min-height:24px;padding:2px 6px;border-radius:4px;font:inherit}
+.frb-data-explorer .frb-wagamama-list-set .frb-data-pager{gap:4px}
+.frb-data-explorer .frb-wls-save-dialog{box-sizing:border-box;width:min(380px,calc(100vw - 24px));max-width:calc(100vw - 24px);padding:12px;border:1px solid var(--line,#c9d1df);border-radius:7px;background:var(--panel,#fff);color:var(--text,#243147);font:13px/1.5 system-ui,sans-serif}
+.frb-data-explorer .frb-wls-save-dialog[open]{display:flex;flex-direction:column;gap:8px}.frb-wls-save-dialog::backdrop{background:#14233b44}.frb-wls-save-dialog input{box-sizing:border-box;width:100%;padding:5px;border:1px solid var(--line,#c9d1df);border-radius:4px;background:transparent;color:inherit;font:inherit}.frb-wls-save-buttons{display:flex;gap:6px;justify-content:flex-end}
+
+.frb-wls-search-tools .frb-search-help-dialog{pointer-events:auto}
+
+/* Common compact list controls; host owns outer window dimensions only. */
+.frb-wls-standard .frb-wagamama-list-set button:not(.frb-wls-icon):not(.frb-data-row){font:inherit;padding:2px 6px;border-radius:4px;min-height:24px;box-sizing:border-box}
+.frb-wls-standard .frb-wagamama-list-set .frb-sort-header{font-weight:600;padding:0 2px;min-height:0}
+.frb-wls-standard .frb-wagamama-list-set :is(.frb-json-drill,.frb-air-cell){min-height:0;height:19px;padding:0 3px;line-height:16px;align-self:center}
+.frb-wls-standard .frb-wagamama-list-set .frb-data-controls>span,.frb-wls-standard .frb-data-pager small{font-size:11px}
+.frb-wls-standard .frb-wagamama-list-set .frb-data-list{margin:4px 0;border-radius:4px}

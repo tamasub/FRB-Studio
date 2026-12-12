@@ -10,7 +10,7 @@ function definition(fields, dimensions, metricKeys){
  const metrics=[];
  for(const key of metricKeys){
   if(key===null){metrics.push({operator:'count',as:countId});columns.push({field:countId,caption:'件数',width:80,type:'number'});}
-  else {const f=byId.get(key),as=dimensions.includes(key)?unique(key+'_sum'):key;metrics.push({operator:'sum',field:key,as});columns.push({...clean(f,as),caption:dimensions.includes(key)?f.caption+'（合計）':f.caption});}
+  else {const f=byId.get(key),as=dimensions.includes(key)?unique(key+'_sum'):key;metrics.push({operator:'sum',field:key,as});columns.push({...clean(f,as),caption:dimensions.includes(key)?f.caption+'（合計）':f.caption,...(f.rawCaption!==undefined?{rawCaption:dimensions.includes(key)?f.rawCaption+'（合計）':f.rawCaption}:{})});}
  }
  return {columns,metrics};
 }

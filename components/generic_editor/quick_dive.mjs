@@ -49,7 +49,7 @@ export async function startTreasureExplore(api){
   await prepareMarkdownFields(api);
   const request=(endpoint,params,options)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params),options);
   const registry=new window.FRBDataSource.Registry().register('treasure',new window.FRBDataSource.TreasureAdapter({request}));
-  const explorer=new window.FRBDataExplorer.DataExplorer(registry,{copyMode:true,rowActionContext:{api}});
+  const explorer=new window.FRBWagamamaListSet.ListSet(registry,{copyMode:true,rowActionContext:{api}});
   const loading=explorer.openTreasure(finish,()=>finish());
   state.ready=true;
   await loading;

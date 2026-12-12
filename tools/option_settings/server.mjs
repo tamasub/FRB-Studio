@@ -13,7 +13,8 @@ import { portableFilePath } from '../../components/generic_editor/file_path_cont
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
 import {explorerProfile} from './explorer_viewdef.mjs';
-import {treasureSources,qiitaArticles,qiitaReadToken} from './treasure_box.mjs';
+import {wagamamaDefinitions} from './wagamama_definitions.mjs';
+import {treasureSources,qiitaArticles,qiitaReadToken,sqliteFieldCaptions} from './treasure_box.mjs';
 import {imageConfig,storeImage,loadImage,loadImageReference} from './image_storage.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const editorRoot = path.resolve(here, '../../components/generic_editor');
@@ -50,11 +51,11 @@ if(treasureFolder&&(quickFile||documentArgs))throw Error('Treasure Explorer is a
 const quickMarkdown=quickFile&&path.extname(quickFile).toLowerCase()==='.md';
 const quickSQLite=quickFile&&/\.(db|sqlite|sqlite3)$/i.test(quickFile);
 const profileHandles=new Map();
-async function sqliteSnapshot(db,action,table,explicit){
+async function sqliteSnapshot(db,action,table,explicit,includeCaptions=false){
  if(action==='rows'&&!table)throw Error('テーブルを指定してください。');
  const args=[path.join(coreArgs.studioRoot,'components/data_source/read_snapshot.py'),db,action,...(action==='rows'?[table]:[])];
  const {stdout}=await promisify(execFile)(process.env.FRB_DATA_PYTHON||'python',args,{encoding:'utf8',maxBuffer:40*1024*1024,timeout:15000,windowsHide:true});const result=JSON.parse(stdout);
- if(action==='rows'){const profile=await explorerProfile(coreArgs,db,table,result.fields,explicit);if(profile){const id=randomBytes(24).toString('hex');profileHandles.set(id,profile.save);if(profileHandles.size>256)profileHandles.delete(profileHandles.keys().next().value);result.profile={...profile.publicData,id};}}return result;
+ if(action==='rows'){const profile=await explorerProfile(coreArgs,db,table,result.fields,explicit);if(profile){const id=randomBytes(24).toString('hex');profileHandles.set(id,profile.save);if(profileHandles.size>256)profileHandles.delete(profileHandles.keys().next().value);result.profile={...profile.publicData,id};}if(includeCaptions){const captions=await sqliteFieldCaptions(coreArgs,db,table,result.fields);result.fields=result.fields.map(f=>({...f,caption:captions.get(f.field)||f.caption}));}}return result;
 }
 let quickForger=false;
 const quickBrowser=quickFile?createJSONBrowser([{label:'選択したファイル',path:path.dirname(quickFile)}]):null;
@@ -87,6 +88,10 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(u.pathname==='/api/data/explorer/definitions'&&['GET','POST'].includes(req.method)){
+      let body;if(req.method==='POST'){if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>128*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!body||typeof body!=='object')throw Error('定義が不正です');}
+      return json(res,200,await wagamamaDefinitions(coreArgs,u.searchParams.get('scope'),body));
+    }
     if(req.method==='POST'&&u.pathname==='/api/data/explorer/viewdef'){
       const save=profileHandles.get(u.searchParams.get('id'));if(!save)return json(res,403,{error:'VIEWDEF_SCOPE_DENIED'});
       if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
@@ -100,10 +105,10 @@ const server=http.createServer(async (req,res)=>{
         const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await readFile(quickFile));return json(res,200,{raw});
       }
       // Only image bytes in the selected document folder; no general file read or write.
-      if((quickMarkdown||quickForger)&&req.method==='GET'&&u.pathname==='/api/images/reference')return json(res,200,await loadImageReference({image_roots:{}},quickFile,u.searchParams.get('path')));
+      if((quickMarkdown||quickForger)&&req.method==='GET'&&u.pathname==='/api/images/reference')return json(res,200,await loadImageReference(quickMarkdown?{image_roots:{},zenn_image_root:(await imageConfig(coreArgs,quickFile)).zenn_image_root}:{image_roots:{}},quickFile,u.searchParams.get('path')));
       if(quickSQLite&&req.method==='GET'){
         if(u.pathname==='/api/data/sqlite/resolve'&&u.searchParams.get('path')===quickFile){const item=await quickBrowser.resolveSQLite(quickFile);return json(res,200,{id:item.id,name:item.label,path:quickFile});}
-        if(['/api/data/sqlite/tables','/api/data/sqlite/rows'].includes(u.pathname)){const db=await quickBrowser.sqlitePath(u.searchParams.get('source'));if(db!==quickFile)throw Error('選択したDBのみ探索できます');return json(res,200,await sqliteSnapshot(db,u.pathname.endsWith('/tables')?'tables':'rows',u.searchParams.get('table')));}
+        if(['/api/data/sqlite/tables','/api/data/sqlite/rows'].includes(u.pathname)){const db=await quickBrowser.sqlitePath(u.searchParams.get('source'));if(db!==quickFile)throw Error('選択したDBのみ探索できます');return json(res,200,await sqliteSnapshot(db,u.pathname.endsWith('/tables')?'tables':'rows',u.searchParams.get('table'),undefined,true));}
       }
       if(!quickSQLite&&!quickMarkdown&&req.method==='GET'&&u.pathname==='/api/data/json/resolve'&&u.searchParams.get('path')===quickFile){
         const result=await quickBrowser.resolve(quickFile),root=result.root;
@@ -140,7 +145,7 @@ const server=http.createServer(async (req,res)=>{
     }
     if(req.method==='GET' && ['/api/data/sqlite/tables','/api/data/sqlite/rows'].includes(u.pathname)){
       const id=u.searchParams.get('source'),db=id==='launch_index_direct'&&opts.datasourcedb?opts.datasourcedb:await jsonBrowser.sqlitePath(id);
-      return json(res,200,await sqliteSnapshot(db,u.pathname.endsWith('/tables')?'tables':'rows',u.searchParams.get('table')));
+      return json(res,200,await sqliteSnapshot(db,u.pathname.endsWith('/tables')?'tables':'rows',u.searchParams.get('table'),undefined,true));
     }
     if (req.method==='GET' && u.pathname.startsWith('/api/data/')) {
       if(!opts.datasourcedb)return json(res,400,{error:'データ探索は実験ホストで登録したDBのみ利用できます。'});
@@ -163,8 +168,8 @@ const server=http.createServer(async (req,res)=>{
       }));
       return json(res,200,files.filter(Boolean).sort((a,b)=>b.mtime-a.mtime||a.name.localeCompare(b.name)).slice(0,2000));
     }
-    if(req.method==='GET' && u.pathname==='/api/images/config' && documentArgs)return json(res,200,await imageConfig(coreArgs));
-    if(req.method==='GET' && u.pathname==='/api/images/reference' && documentArgs)return json(res,200,await loadImageReference(await imageConfig(coreArgs),documentArgs.documentFile,u.searchParams.get('path')));
+    if(req.method==='GET' && u.pathname==='/api/images/config' && documentArgs)return json(res,200,await imageConfig(coreArgs,documentArgs.documentFile));
+    if(req.method==='GET' && u.pathname==='/api/images/reference' && documentArgs)return json(res,200,await loadImageReference(await imageConfig(coreArgs,documentArgs.documentFile),documentArgs.documentFile,u.searchParams.get('path')));
     if(req.method==='GET' && u.pathname==='/api/images/read' && documentArgs)return json(res,200,await loadImage(await imageConfig(coreArgs),Object.fromEntries(u.searchParams)));
     if (req.method==='GET' && u.pathname==='/api/options') return json(res,200,documentArgs?[{id:'document',caption:path.basename(opts.document)}]:await optionsCatalog(coreArgs));
     if (req.method==='GET' && u.pathname==='/api/compose') {
@@ -180,7 +185,7 @@ const server=http.createServer(async (req,res)=>{
         if (total>(documentArgs?(u.pathname==='/api/images/store'?29:8)*1024*1024:256*1024)) return json(res,413,{error:'TOO_LARGE'});
       }
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if(u.pathname==='/api/images/store'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await storeImage(await imageConfig(coreArgs),body));}
+      if(u.pathname==='/api/images/store'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await storeImage(await imageConfig(coreArgs,documentArgs.documentFile),body));}
       if(u.pathname==='/api/action'){if(!documentArgs)return json(res,403,{error:'DOCUMENT_REQUIRED'});return json(res,200,await prepareDocumentAction(documentArgs,body));}
       if(documentArgs){const before=documentArgs.documentFile;const doc=await saveDocument(documentArgs,body);if(before!==documentArgs.documentFile)treasureTrace('document.import.saved',{path:documentArgs.documentFile});return json(res,200,doc);}
       const {id,caption,viewDef,edited,revision}=await saveOptions({...coreArgs,id:u.searchParams.get('id')},body);

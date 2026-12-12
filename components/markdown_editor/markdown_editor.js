@@ -523,8 +523,15 @@
       try{
         const original=cm.getValue(),header=global.FRBDocumentProperties.parse(original),props=this._templateProperties(),added={};
         if(original.startsWith('---\n')&&!header)throw Error('プロパティの定義を確認してください');
-        const mode=props.image_storage_mode||'folder';if(!['folder','hash'].includes(mode))throw Error('image_storage_mode が不正です');
-        for(const key of mode==='hash'?['image_root']:['image_root','image_storage_id']){
+        const zenn=!!host.config.zenn_image_root;
+        const modeEntries=header?.properties.filter(p=>p.key==='image_storage_mode')||[];
+        if(!zenn&&modeEntries.length&&(modeEntries.length!==1||!modeEntries[0].editable||typeof modeEntries[0].value!=='string'))throw Error('image_storage_mode の定義が不正です');
+        // Preserve documents using the old implicit folder mode (storage ID).
+        // New/unconfigured documents use content-addressed storage by default.
+        const mode=zenn?'hash':(props.image_storage_mode||(props.image_storage_id?'folder':'hash'));
+        if(!['folder','hash'].includes(mode))throw Error('image_storage_mode が不正です');
+        if(!zenn&&!props.image_storage_mode&&mode==='hash')added.image_storage_mode=mode;
+        for(const key of zenn?[]:mode==='hash'?['image_root']:['image_root','image_storage_id']){
           const entries=header?.properties.filter(p=>p.key===key)||[];
           if(entries.length&&(!entries[0].editable||typeof entries[0].value!=='string'||entries.length!==1))throw Error(key+' の定義が不正です');
           if(!props[key]){
@@ -535,15 +542,15 @@
         if(Object.keys(added).length&&header&&!header.canAdd)throw Error('プロパティを安全に追加できません');
         const from=selection?.from||cm.getCursor('from'),to=selection?.to||cm.getCursor('to');
         if(header&&from.line<=header.end&&!(from.line===header.end&&to.line===header.end&&from.ch===3&&to.ch===3&&header.end===cm.lastLine()))throw Error('本文の位置に画像を貼り付けてください');
-        const vars={...props,...added},root=this._resolveTemplate('%image_root%',true,vars).value,storage=mode==='hash'?'':global.FRBVariableResolver.storageName(vars.image_storage_id,this._templateVars(vars));
+        const vars={...props,...added},root=zenn?host.config.zenn_image_root:this._resolveTemplate('%image_root%',true,vars).value,storage=mode==='hash'?'':global.FRBVariableResolver.storageName(vars.image_storage_id,this._templateVars(vars));
         if(!blob.size||blob.size>30*1024*1024)throw Error('画像サイズが上限を超えています');
         const url=URL.createObjectURL(blob);let data;
         try{const image=new Image();image.src=url;await image.decode();if(image.width*image.height>40000000||!image.width||!image.height)throw Error('画像の画素数が上限を超えています');const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;canvas.getContext('2d').drawImage(image,0,0);data=canvas.toDataURL('image/png').split(',')[1];}finally{URL.revokeObjectURL(url);}
         if(this.cm!==cm||cm.getValue()!==original||this._readonly||!this._enabled)throw Error('編集中の文書が変わりました。再度貼り付けてください');
-        const {name,relative}=await host.request('/api/images/store',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({root,storage,data,mode})});
+        const {name,relative}=await host.request('/api/images/store',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({root,storage,data,mode,...(zenn?{zenn:true}:{})})});
         if(this.cm!==cm||cm.getValue()!==original||this._readonly||!this._enabled)throw Error('画像は収録済みですが本文が変わったためリンクを挿入しませんでした');
         // Apply header and link in a single undoable operation, without resetting history.
-        const a=cm.indexFromPos(from),b=cm.indexFromPos(to),line='![画像](%image_root%/'+(mode==='hash'?relative:'%image_storage_id%/'+name)+')';
+        const a=cm.indexFromPos(from),b=cm.indexFromPos(to),line='![画像]('+(zenn?'/images/':'%image_root%/')+(mode==='hash'?relative:'%image_storage_id%/'+name)+')';
         let prefix='',oldLength=0;
         if(Object.keys(added).length){
           if(header){const lines=header.lines.slice();for(const [key,value] of Object.entries(added)){const entry=header.properties.find(p=>p.key===key);if(entry)lines[entry.line]=key+': '+JSON.stringify(value);else lines.splice(lines.length-1,0,key+': '+JSON.stringify(value));}prefix=lines.join('\n');oldLength=header.lines.join('\n').length;}

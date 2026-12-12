@@ -9,9 +9,9 @@ with sync_playwright() as p:
     page.set_default_timeout(3500)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_content('<html data-treasure-explore="true"><body></body></html>')
-    for name in ['components/data_explorer/data_explorer.css','components/keyboarder_ex_web/keyboarder_ex_web.css','components/data_aggregation/aggregation_explorer.css']:
+    for name in ['components/context_menu/context_menu.css','components/data_explorer/data_explorer.css','components/keyboarder_ex_web/keyboarder_ex_web.css','components/data_aggregation/aggregation_explorer.css']:
         page.add_style_tag(path=str(root/name))
-    for name in ['components/keyboarder_ex_web/keyboarder_ex_web.js','wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/ui/studio_smart_search_editor.js','wwwroot/js/responsibilities/grid_aggregator.js','components/data_aggregation/aggregation_core.js','components/data_aggregation/aggregation_view.js','components/data_aggregation/aggregation_explorer.js','components/data_explorer/data_explorer.js']:
+    for name in ['components/context_menu/context_menu.js','components/keyboarder_ex_web/keyboarder_ex_web.js','wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/ui/studio_smart_search_editor.js','wwwroot/js/responsibilities/grid_aggregator.js','components/data_aggregation/aggregation_core.js','components/data_aggregation/aggregation_view.js','components/data_aggregation/aggregation_explorer.js','components/data_explorer/data_explorer.js']:
         page.add_script_tag(path=str(root/name))
     page.evaluate('''async()=>{
       const fields=[{field:'country',caption:'国',width:120,type:'text'},{field:'service',caption:'サービス',width:85,type:'text'},{field:'city',caption:'都市',width:100,type:'text'},{field:'pv',caption:'閲覧数',width:92,type:'number'},{field:'eng',caption:'ENG秒',width:110,type:'number'},{field:'hidden',caption:'非表示',type:'text'}];
@@ -31,7 +31,7 @@ with sync_playwright() as p:
     entry.click()
     assert page.evaluate('explorer.rows[0].__frb_count')==120
     assert page.evaluate('explorer.rows[0].pv')==120
-    assert not page.get_by_role('button',name='非表示 ＋').count()
+    assert page.get_by_role('button',name='非表示 ＋').is_visible()  # all scalar fields are candidates
     page.get_by_role('button',name='国 ＋',exact=True).click()
     page.get_by_role('button',name='サービス ＋',exact=True).click()
     assert page.evaluate('explorer.fields.map(f=>f.field)')==['country','service','__frb_count','pv','eng']
@@ -51,6 +51,7 @@ with sync_playwright() as p:
     assert page.locator('.frb-agg-summary').inner_text()=='集計母体：120 / 130 件'
     assert page.evaluate('explorer.searchSection.getBoundingClientRect().bottom <= explorer.aggregation.area.getBoundingClientRect().top')
     assert page.get_by_text('集計母体の抽出条件',exact=True).is_visible()
+    assert page.evaluate('explorer.aggregation.navigation.getBoundingClientRect().bottom <= explorer.searchSection.getBoundingClientRect().top')
     def query(text, count):
         search.fill(text)
         page.wait_for_function('(q)=>explorer.valid && explorer.lastQuery===q',arg=text)
@@ -61,12 +62,12 @@ with sync_playwright() as p:
     assert page.locator('.frb-agg-summary').inner_text()=='集計母体：80 / 130 件'
     assert page.locator('.frb-data-controls span').inner_text()=='集計結果：2件　｜　0件選択'
     page.locator('.frb-data-row').first.click()
-    page.get_by_role('button',name='選択行の素データを掘る').click()
+    page.locator('.frb-data-row').first.locator('.frb-json-drill').click()
     assert page.evaluate('explorer.rows===fixture.rows && explorer.hits.length===40 && explorer.hits.every(({r})=>r.country==="Japan" && r.city==="X")')
     assert search.input_value().startswith('国=Japan 都市=X サービス==')
     search.fill('国=Japan 都市=X');page.wait_for_function('explorer.valid && explorer.hits.length===80')
     search.fill('');page.wait_for_function('explorer.valid && explorer.hits.length===130')
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
+    page.get_by_role('button',name='戻る',exact=True).click()
     assert search.input_value()=='国=Japan 都市=X' and page.evaluate('explorer.selected.size===1')
     query('閲覧数>1',0)  # raw PV=1, aggregate PV would be >1
     assert page.evaluate('explorer.rows.length')==0
@@ -80,7 +81,7 @@ with sync_playwright() as p:
     popup.locator('.studio-smart-search-option').filter(has_text='都市').click()
     page.wait_for_function('!explorer.valid')
     assert search.input_value()=='都市=' and popup.is_visible()
-    assert page.get_by_role('button',name='選択行の素データを掘る').is_disabled()
+    assert not page.get_by_role('button',name='選択行の素データを掘る').count()
     assert page.get_by_role('button',name='表としてコピー').is_disabled()
     assert not page.locator('.frb-data-message.error').count()
     popup.locator('.studio-smart-search-option').filter(has_text='X').click()
@@ -97,7 +98,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='サービス ソート').click();page.get_by_role('button',name='サービス ソート').click()
     target=page.locator('.frb-data-row').first
     expected=target.locator('span').nth(1).inner_text()
-    target.click();page.get_by_role('button',name='選択行の素データを掘る').click()
+    target.click();page.locator('.frb-data-row').first.locator('.frb-json-drill').click()
     assert page.evaluate('explorer.rows===fixture.rows && explorer.hits.length===60')
     assert page.evaluate('explorer.hits.every(({r})=>r.service==='+repr(expected)+' && r.country==="Japan")')
     assert search.input_value()=='国=Japan サービス=='+expected
@@ -110,11 +111,11 @@ with sync_playwright() as p:
     assert page.evaluate('explorer.rows===fixture.rows && explorer.hits.every(({r})=>r.city===explorer.hits[0].r.city)')
     assert search.input_value().startswith('都市==')
     search.fill('');page.wait_for_function('explorer.valid && explorer.hits.length===130')
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
+    page.get_by_role('button',name='戻る',exact=True).click()
+    page.get_by_role('button',name='戻る',exact=True).click()
+    page.get_by_role('button',name='戻る',exact=True).click()
     assert page.evaluate('explorer.selected.size===1 && explorer.sort.desc')
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
+    page.get_by_role('button',name='戻る',exact=True).click()
     assert search.input_value().strip()=='国=Japan' and page.evaluate('explorer.page===1 && explorer.selected.size===1')
     assert page.evaluate('JSON.stringify(fixture)===original')
     print('PASS: sorted row lineage, recursive raw drill, state restoration, original data unchanged')
@@ -125,7 +126,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='サービス ＋',exact=True).click()
     page.locator('.frb-data-row').nth(0).click();page.locator('.frb-data-row').nth(3).click()
     expected_ids=page.evaluate('explorer.aggregation.session.result.drill([...explorer.selected]).map(r=>fixture.rows.indexOf(r))')
-    page.get_by_role('button',name='選択行の素データを掘る').click()
+    page.locator('.frb-data-row').first.click(button='right');page.get_by_role('menuitem',name='選択行の素データを掘る').click()
     assert search.input_value().startswith('(国==Japan OR 国==US) (')
     assert page.evaluate('explorer.hits.map(({i})=>i).sort((a,b)=>a-b)')==expected_ids
     assert page.evaluate('explorer.rows===fixture.rows')
@@ -134,15 +135,17 @@ with sync_playwright() as p:
     page.wait_for_function('explorer.valid && explorer.hits.length===10')
     assert search.input_value().strip()=='国==="US"'
     search.fill('');page.wait_for_function('explorer.valid && explorer.hits.length===130')
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
-    page.get_by_role('button',name='‹ 前の一覧へ').click()
+    page.get_by_role('button',name='戻る',exact=True).click()
+    page.get_by_role('button',name='戻る',exact=True).click()
     assert search.input_value().strip()=='国=Japan' and page.evaluate('explorer.page===1 && explorer.selected.size===1')
     print('PASS: multi-row OR tuple selection, strict typed completion, full root restored and parent state retained')
     # Export aggregate as a table, no source template.
     entry.click();page.get_by_role('button',name='サービス ＋',exact=True).click()
-    page.get_by_role('button',name='条件を折り畳む').click()
+    page.get_by_role('button',name='集計定義',exact=True).click()
     assert not page.locator('.frb-agg-layout').count()
-    page.get_by_role('button',name='集計条件を表示').click()
+    assert page.get_by_role('button',name='集計定義',exact=True).get_attribute('aria-expanded')=='false'
+    assert page.get_by_role('button',name='集計定義を選択').is_visible()
+    page.get_by_role('button',name='集計定義',exact=True).click()
     page.get_by_label('ENG秒（SUM）').uncheck()
     assert page.evaluate('explorer.fields.map(f=>f.field)')==['service','__frb_count','pv']
     page.locator('.frb-data-row').first.click()
