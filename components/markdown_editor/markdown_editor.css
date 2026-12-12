@@ -5,40 +5,19 @@
 .frb-markdown-editor .CodeMirror pre.CodeMirror-line,.frb-markdown-editor .CodeMirror pre.CodeMirror-line-like{padding:0 3px;}
 .frb-markdown-editor .CodeMirror-cursor{border-left:2px solid var(--frb-accent);}
 .frb-markdown-editor .CodeMirror-selected,.frb-markdown-editor .CodeMirror-focused .CodeMirror-selected{background:var(--frb-selection);}
-.frb-markdown-editor .frb-heading-1{font-size:1.65em;font-weight:750;line-height:1.45;}
-.frb-markdown-editor .frb-heading-2{font-size:1.36em;font-weight:720;line-height:1.5;}
-.frb-markdown-editor .frb-heading-3{font-size:1.18em;font-weight:700;}
-.frb-markdown-editor .frb-heading-4,.frb-markdown-editor .frb-heading-5,.frb-markdown-editor .frb-heading-6{font-weight:700;}
-.frb-markdown-editor .frb-strong{font-weight:750;}
-.frb-markdown-editor .frb-em{font-style:italic;}
-.frb-markdown-editor .frb-strike{text-decoration:line-through;}
-.frb-markdown-editor .frb-code,.frb-markdown-editor .frb-fenced{font-family:Consolas,"Cascadia Mono",monospace;background:var(--frb-code);}
-.frb-markdown-editor .frb-fenced{line-height:1.6;}
 .frb-markdown-editor .frb-syntax,.frb-markdown-editor .frb-marker{color:var(--frb-muted);font-weight:400;}
 .frb-markdown-editor .frb-marker{display:inline-block;min-width:1ch;text-align:center;color:var(--frb-accent);}
 .frb-markdown-editor .frb-invisible-fence{color:transparent!important;}
 .frb-markdown-editor .frb-disabled{opacity:.7;}
-/* CodeMirror sets font and background on pre with higher specificity than a plain class. */
-.frb-markdown-editor .CodeMirror pre.frb-heading-1{font-size:1.65em;font-weight:750;line-height:1.45;}
-.frb-markdown-editor .CodeMirror pre.frb-heading-2{font-size:1.36em;font-weight:720;line-height:1.5;}
-.frb-markdown-editor .CodeMirror pre.frb-heading-3{font-size:1.18em;font-weight:700;}
-.frb-markdown-editor .CodeMirror pre.frb-heading-4,.frb-markdown-editor .CodeMirror pre.frb-heading-5,.frb-markdown-editor .CodeMirror pre.frb-heading-6{font-weight:700;}
-.frb-markdown-editor .CodeMirror pre.frb-fenced{font-family:Consolas,"Cascadia Mono",monospace;background:var(--frb-code);line-height:1.6;}
 /* v0.2 additional source-preserving previews */
 .frb-markdown-editor .frb-link{color:var(--frb-accent);text-decoration:underline;text-underline-offset:2px;}
 .frb-markdown-editor .frb-task{width:1em;height:1em;vertical-align:middle;margin:0 3px 0 0;accent-color:var(--frb-accent);cursor:pointer;}
 .frb-markdown-editor .frb-task:disabled{cursor:default;}
 .frb-markdown-editor .frb-color-swatch{display:inline-block;width:.85em;height:.85em;vertical-align:middle;margin:0 3px;border:1px solid var(--frb-muted);border-radius:3px;}
-.frb-markdown-editor .CodeMirror pre.frb-rule{background:linear-gradient(var(--frb-muted),var(--frb-muted)) center / 100% 1px no-repeat;}
-.frb-markdown-editor .CodeMirror pre.frb-note-info,.frb-markdown-editor .CodeMirror pre.frb-note-warn,.frb-markdown-editor .CodeMirror pre.frb-note-alert{border-left:3px solid var(--frb-note-color);padding-left:8px;background:color-mix(in srgb,var(--frb-note-color) 10%,var(--frb-bg));}
-.frb-markdown-editor .frb-note-info{--frb-note-color:#4084b8;}.frb-markdown-editor .frb-note-warn{--frb-note-color:#b58b35;}.frb-markdown-editor .frb-note-alert{--frb-note-color:#c65b5b;}
 .frb-markdown-editor .frb-note-boundary .frb-marker{color:var(--frb-note-color);font-weight:650;}
 .frb-markdown-editor .frb-table-wrap{display:inline-block;max-width:100%;vertical-align:top;white-space:normal;overflow-x:auto;}
-.frb-markdown-editor .frb-table{border-collapse:collapse;font:inherit;margin:3px 0;}
-.frb-markdown-editor .frb-table th,.frb-markdown-editor .frb-table td{border:1px solid var(--frb-muted);padding:5px 11px;min-width:60px;cursor:text;white-space:pre-wrap;overflow-wrap:anywhere;}
-.frb-markdown-editor .frb-table th{background:var(--frb-code);font-weight:700;}
 .frb-markdown-editor .CodeMirror pre.frb-table-source{font-family:Consolas,"Cascadia Mono",monospace;background:var(--frb-code);}
-.frb-markdown-editor .frb-html-preview{display:inline-block;max-width:100%;min-width:180px;vertical-align:top;white-space:normal;border:1px solid var(--frb-muted);border-radius:5px;padding:7px 10px;}
+.frb-markdown-editor .frb-html-preview{display:inline-block;max-width:100%;min-width:180px;vertical-align:top;white-space:normal;}
 .frb-markdown-editor .frb-html-preview details{padding-right:36px;}.frb-markdown-editor .frb-html-preview summary{cursor:pointer;font-weight:600;}.frb-markdown-editor .frb-block-edit{float:right;font:11px/1.5 system-ui,sans-serif;padding:2px 5px;border:1px solid var(--frb-muted);background:var(--frb-bg);color:var(--frb-muted);border-radius:3px;cursor:pointer;}
 .frb-markdown-editor .frb-html-preview dl{margin:0 36px 0 0;}.frb-markdown-editor .frb-html-preview dt{font-weight:650;}.frb-markdown-editor .frb-html-preview dd{margin-left:1.4em;}.frb-markdown-editor .frb-html-preview pre.frb-detail-code{background:var(--frb-code);padding:4px 7px;font-family:Consolas,monospace;white-space:pre-wrap;}
 
@@ -77,9 +56,6 @@
    document's 1.7 line-height (which caused a 2px false overflow on one line). */
 .frb-grid-edit-overlay .frb-markdown-editor.frb-markdown-compact .CodeMirror{line-height:1.55}
 
-.frb-markdown-editor .frb-code{background:color-mix(in srgb,var(--frb-accent) var(--frb-inline-code-mix,11%),var(--frb-bg));color:var(--frb-fg);border-radius:3px;padding:1px 3px;font-weight:500;}
-.frb-markdown-editor .CodeMirror pre.frb-note-start{border-radius:8px 8px 0 0;}
-.frb-markdown-editor .CodeMirror pre.frb-note-end{border-radius:0 0 8px 8px;}
 .frb-markdown-editor .frb-block-edit.frb-source-button{border:0;background:transparent;padding:3px;color:var(--frb-fg);}
 .frb-markdown-editor .frb-block-edit.frb-source-button:hover{background:color-mix(in srgb,var(--frb-accent) 15%,var(--frb-bg));color:var(--frb-accent);}
 .frb-markdown-editor .CodeMirror,.frb-markdown-editor .CodeMirror pre,.frb-markdown-editor .frb-grid-source-input{user-select:text;-webkit-user-select:text;}
@@ -192,13 +168,9 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 
 /* README HTML uses the same fixed-size source overlay as other blocks. */
 .frb-markdown-editor .frb-readme-preview{display:block;width:100%;box-sizing:border-box;min-width:0;}
-.frb-markdown-editor .frb-readme-html{overflow-wrap:anywhere;white-space:normal;}
-.frb-markdown-editor .frb-readme-html img{max-width:100%;vertical-align:middle;}
-.frb-markdown-editor .frb-readme-html .frb-readme-link{color:var(--frb-link,#27805d);text-decoration:underline;cursor:pointer;}
 
 /* Document reading rhythm: inset list markers and align wrapped text with the item. */
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-list-line{padding-inline-start:calc(3px + .85em + var(--frb-list-hang,2ch));text-indent:calc(-1 * var(--frb-list-hang,2ch));}
-.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote{border-inline-start:2px solid var(--frb-accent);margin-inline-start:3px;padding-inline-start:.65em;}
 .frb-markdown-editor .frb-list-hang-2{--frb-list-hang:2ch;}
 .frb-markdown-editor .frb-list-hang-3{--frb-list-hang:3ch;}
 .frb-markdown-editor .frb-list-hang-4{--frb-list-hang:4ch;}
@@ -231,9 +203,6 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
    marker's own text. Otherwise the bullet escapes to the left, especially
    for nested and numbered lists. */
 .frb-markdown-editor .frb-marker.frb-list-prefix{box-sizing:border-box;text-align:start;text-indent:0;white-space:nowrap;}
-/* Fenced code has the same document inset as list markers. Keep raw code
-   whitespace and compact cell editors untouched. */
-.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced{padding-inline-start:calc(3px + .85em);}
 
 /* Document search occupies its own row; the editor remains the only scroll surface. */
 .frb-document-find[hidden]{display:none!important;}
@@ -258,21 +227,6 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 /* Match the automatic document table's cell padding during in-place editing. */
 .frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr> :is(td,th)>.frb-grid-edit-overlay{padding-inline:8px;}
 
-/* Document reading polish: GitHub Pages-style rules, major headings and code.
-   Independent of the host's control/inline-code colors. Compact cell editors
-   and raw source mode retain their existing appearance. */
-.frb-markdown-editor{--frb-document-rule:#e1e4e8;--frb-document-heading-rule:#eaecef;--frb-document-fence-bg:#f6f8fa;}
-.frb-markdown-editor[data-theme=dark]{--frb-document-rule:#48534e;--frb-document-heading-rule:#3c4944;--frb-document-fence-bg:#303d38;}
-.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule{
-  background:linear-gradient(var(--frb-document-rule),var(--frb-document-rule)) center / calc(100% - 6px) 4px no-repeat;
-}
-.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-heading-1,.frb-heading-2){
-  padding-bottom:.3em;
-  background:linear-gradient(var(--frb-document-heading-rule),var(--frb-document-heading-rule)) center bottom / calc(100% - 6px) 1px no-repeat;
-}
-.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced{
-  background:linear-gradient(var(--frb-document-fence-bg),var(--frb-document-fence-bg)) center / calc(100% - 6px) 100% no-repeat;
-}
 
 /* Shared source copy control. Keep the existing source button and bounded
    editor geometry; the extra control is always out of document flow. */
@@ -297,3 +251,48 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-fence-controls{position:absolute;right:4px;top:0;z-index:8;display:flex;gap:0;align-items:center;opacity:0;pointer-events:none;border-radius:4px;background:var(--frb-bg);}
 .frb-markdown-editor .frb-fence-controls>.frb-source-button{width:23px;height:23px;box-sizing:border-box;min-width:0!important;min-height:0!important;padding:3px!important;}
 .frb-markdown-editor pre.frb-fence-controls-visible>.frb-fence-controls,.frb-markdown-editor .frb-fence-controls:focus-within{opacity:1;pointer-events:auto;}
+
+/* Structure, not source whitespace, sets the reading geometry. The active
+   prefix and the rendered prefix reserve the same width. Source stays intact. */
+.frb-markdown-editor .CodeMirror pre.frb-structured-list{--frb-depth:0;--frb-prefix:calc((var(--frb-depth) + 1)*1.6em);padding-inline-start:calc(3px + var(--frb-prefix));text-indent:calc(-1 * var(--frb-prefix));}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-structured-list{padding-inline-start:calc(3px + .85em + var(--frb-prefix));text-indent:calc(-1 * var(--frb-prefix));}
+.frb-markdown-editor .frb-struct-prefix{display:inline-block;box-sizing:border-box;width:var(--frb-prefix);text-indent:0;white-space:pre;vertical-align:baseline;}
+.frb-markdown-editor .frb-struct-marker{display:inline-block;margin-inline-start:calc(var(--frb-depth)*1.6em);color:var(--frb-fg);text-indent:0;}
+.frb-markdown-editor .CodeMirror pre.frb-structured-continuation{--frb-depth:0;padding-inline-start:calc(3px + (var(--frb-depth) + 1)*1.6em);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-structured-continuation{padding-inline-start:calc(3px + .85em + (var(--frb-depth) + 1)*1.6em);}
+.frb-markdown-editor .frb-fullwidth-space{background:#f2c17b55;outline:1px solid #d49a52;outline-offset:-1px;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-1{--frb-depth:1;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-2{--frb-depth:2;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-3{--frb-depth:3;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-4{--frb-depth:4;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-5{--frb-depth:5;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-6{--frb-depth:6;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-7{--frb-depth:7;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-8{--frb-depth:8;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-9{--frb-depth:9;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-10{--frb-depth:10;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-11{--frb-depth:11;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-12{--frb-depth:12;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-13{--frb-depth:13;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-14{--frb-depth:14;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-15{--frb-depth:15;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-16{--frb-depth:16;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-17{--frb-depth:17;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-18{--frb-depth:18;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-19{--frb-depth:19;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-20{--frb-depth:20;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-21{--frb-depth:21;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-22{--frb-depth:22;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-23{--frb-depth:23;}
+.frb-markdown-editor .CodeMirror pre.frb-list-depth-24{--frb-depth:24;}
+.frb-markdown-editor .CodeMirror pre.frb-note-hidden-boundary{line-height:.45em;font-size:inherit;}
+.frb-markdown-editor .CodeMirror pre.frb-note-hidden-boundary .frb-invisible-fence{font-size:0;}
+.frb-markdown-editor .CodeMirror pre.frb-note-first-body{position:relative;padding-inline-start:2.5em;}
+.frb-markdown-editor .CodeMirror pre.frb-note-first-body::before{position:absolute;left:.8em;top:.28em;display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:var(--frb-note-color);color:white;font-weight:700;line-height:1;content:'✓';}
+.frb-markdown-editor .CodeMirror pre.frb-note-warn.frb-note-first-body::before{content:'!';}.frb-markdown-editor .CodeMirror pre.frb-note-alert.frb-note-first-body::before{content:'×';}
+.frb-markdown-editor .CodeMirror pre.frb-note-info:not(.frb-note-boundary),.frb-markdown-editor .CodeMirror pre.frb-note-warn:not(.frb-note-boundary),.frb-markdown-editor .CodeMirror pre.frb-note-alert:not(.frb-note-boundary){padding-inline-start:2.5em;}
+
+/* Raw prefix remains editable, but its indentation occupies the same slot
+   as the rendered marker. Do not derive document geometry from source spaces. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-list-raw-indent{display:inline-block;width:calc(var(--frb-depth)*1.6em);text-indent:0;white-space:pre;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-list-raw-marker{display:inline-block;width:1.6em;text-indent:0;white-space:pre;}

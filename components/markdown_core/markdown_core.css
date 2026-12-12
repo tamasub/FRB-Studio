@@ -18,3 +18,4 @@
 .frb-md-line.frb-md-list{display:flex;align-items:baseline;gap:.25em;}
 .frb-md-list-marker,.frb-md-list>.frb-md-task{flex:none;}
 .frb-md-list-body{flex:1;min-width:0;}
+.frb-md-list-marker,.frb-md-list>.frb-md-task{color:inherit;box-sizing:border-box;min-width:1.35em;}.frb-md-list-body{min-width:0;}.frb-md-indented-code{background:#202221;color:#f2f2f2;font-family:Consolas,monospace;}

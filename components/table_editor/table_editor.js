@@ -38,6 +38,12 @@ class TableEditor {
     const table=this.table=document.createElement('table');table.className='frb-table frb-grid-table';table.setAttribute('role','grid');layout.append(table);
     if(!this.readOnly&&!this.disabled)this.mountInsertGuide(layout);
     this.render();
+    // A selected cell must have a native text-input target for IME/OS text insertion.
+    if(!this.readOnly&&!this.disabled){const sink=this.inputSink=document.createElement('textarea');sink.className='frb-grid-ime-sink';sink.tabIndex=-1;sink.setAttribute('aria-label','選択セルへの入力');sink.rows=1;root.append(sink);
+      let composing=false;const transfer=()=>{if(composing||this.editing||!sink.value||!root.isConnected)return;const value=sink.value;sink.value='';this.edit(value);};
+      sink.addEventListener('compositionstart',()=>{composing=true;sink.classList.add('frb-ime-composing');});sink.addEventListener('compositionend',e=>{composing=false;sink.classList.remove('frb-ime-composing');if(!e.data){sink.value='';return;}sink.value=e.data;queueMicrotask(transfer);});sink.addEventListener('input',e=>{if(!e.isComposing)transfer();});
+      root.addEventListener('focus',()=>{if(!this.editing&&!this._menuFocus)this.focusSink();});
+    }
     root.addEventListener('mousedown',e=>e.stopPropagation());root.addEventListener('keydown',e=>this.key(e));
     root.addEventListener('copy',e=>this.clip(e,false));root.addEventListener('cut',e=>this.clip(e,true));root.addEventListener('paste',e=>{if(this.editing||this.readOnly||this.disabled)return;e.preventDefault();e.stopPropagation();this.paste(e.clipboardData.getData('text/plain'));});
     root.addEventListener('focusout',()=>{queueMicrotask(()=>{if(!root.contains(document.activeElement)&&!this.menu?.contains(document.activeElement))this.closeMenu();});});return this;
@@ -72,9 +78,10 @@ class TableEditor {
       td.addEventListener('contextmenu',e=>{if(this.root.contains(e.target.closest('.frb-grid-edit-host')))return;e.preventDefault();e.stopPropagation();if(this.disabled||this.editing)return;const [a,b,d,f]=this.range();if(r<a||r>d||c<b||c>f)this.select([r,c],false);this.focus();this.openMenu([r,c],{x:e.clientX,y:e.clientY});});
     });});this.paint();}
   paint(){if(this.previewOnly)return;const [r0,c0,r1,c1]=this.range();this.cells.forEach((row,r)=>row.forEach((td,c)=>{const s=r>=r0&&r<=r1&&c>=c0&&c<=c1;td.classList.toggle('frb-grid-selected',s);td.classList.toggle('frb-grid-active',r===this.active[0]&&c===this.active[1]);td.setAttribute('aria-selected',String(s));}));this.status.textContent=`${r1-r0+1} × ${c1-c0+1}`;}
-  select(p,extend=false){this.active=p.slice();if(!extend)this.anchor=p.slice();this.styleScope='cell';this.normalize();this.paint();}
+  select(p,extend=false){this.active=p.slice();if(!extend)this.anchor=p.slice();this.styleScope='cell';this.normalize();this.paint();if(document.activeElement===this.inputSink)this.focusSink();}
   selectScope(scope){const [r,c,R,C]=this.range();if(scope==='table'){this.anchor=[0,0];this.active=[this.model.rows.length-1,this.model.align.length-1];}else if(scope==='row'){this.anchor=[r,0];this.active=[R,this.model.align.length-1];}else if(scope==='col'){this.anchor=[0,c];this.active=[this.model.rows.length-1,C];}this.styleScope=scope==='col'?'cell':scope;this.paint();this.focus();}
-  focus(){if(!this.disabled){this.onFocus();this.root.focus({preventScroll:true});}}
+  focusSink(){const sink=this.inputSink,cell=this.cells?.[this.active[0]]?.[this.active[1]];if(!sink||!cell)return;const r=cell.getBoundingClientRect(),g=this.root.getBoundingClientRect();sink.style.left=(r.left-g.left+8)+'px';sink.style.top=(r.top-g.top+5)+'px';sink.style.setProperty('--frb-ime-width',Math.max(24,r.width-16)+'px');sink.focus({preventScroll:true});}
+  focus(){if(!this.disabled){this.onFocus();if(this.inputSink&&!this.editing)this.focusSink();else this.root.focus({preventScroll:true});}}
   commit(next,selection=this.getSelection(),restore=true){if(this.readOnly||this.disabled)return false;const old=JSON.stringify(this.model);this.model=clone(next);this.anchor=selection.anchor.slice();this.active=selection.active.slice();this.styleScope=selection.styleScope||'cell';this.normalize();if(old===JSON.stringify(this.model)){this.paint();if(restore)this.focus();return false;}this.render();this.onChange(this.getValue(),this.getSelection(),restore);if(restore&&this.root.isConnected)this.focus();return true;}
   edit(initial,point=null){if(this.readOnly||this.disabled||this.editing)return;this.closeMenu();if(this.createCellEditor){this.editComponent(initial,point);return;}const [r,c]=this.active,td=this.cells[r][c];const input=document.createElement('textarea');input.rows=1;input.wrap='soft';input.spellcheck=false;input.className='frb-grid-input';input.value=initial===undefined?this.model.rows[r][c]:initial;input.setAttribute('aria-label',`行 ${r+1} 列 ${c+1} 編集`);const width=td.getBoundingClientRect().width;input.classList.add('frb-grid-input-overlay');input.style.width=Math.max(1,td.clientWidth-22)+'px';input.style.height=Math.max(1,td.clientHeight-10)+'px';const preview=document.createElement('span');preview.className='frb-grid-edit-placeholder';preview.append(...td.childNodes);td.append(preview,input);this.editing={input,r,c,original:this.model.rows[r][c],initialText:input.value,replaced:initial!==undefined};input.addEventListener('mousedown',e=>e.stopPropagation());input.addEventListener('blur',()=>{if(this.editing?.input===input)this.finish(true,null,false);});input.addEventListener('keydown',e=>{e.stopPropagation();if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'){e.preventDefault();this.finish(false);}else if(e.key==='Enter'&&e.shiftKey){return;}else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();const p=e.key==='Enter'?[r+(e.shiftKey?-1:1),c]:this.tabTarget(e.shiftKey?-1:1);this.finish(true,p);}});this.onFocus();input.focus({preventScroll:true});if(initial===undefined)input.select();else input.setSelectionRange(input.value.length,input.value.length);}
   // Host-supplied editor: one active instance, independent of its implementation.
@@ -93,8 +100,8 @@ class TableEditor {
         e.preventDefault();e.stopPropagation();done(e.key!=='Escape',e.key==='Tab'?this.tabTarget(e.shiftKey?-1:1):e.key==='Enter'?[r+1,c]:null);
       }
     },true);
-    host.addEventListener('compositionstart',()=>{ed.composing=true;},true);
-    host.addEventListener('compositionend',()=>{ed.composing=false;},true);
+    host.addEventListener('compositionstart',e=>{if(e.target.closest('.frb-grid-edit-host')===host)ed.composing=true;},true);
+    host.addEventListener('compositionend',e=>{if(e.target.closest('.frb-grid-edit-host')===host)ed.composing=false;},true);
     for(const name of ['keydown','keyup','keypress','mousedown','mouseup','dblclick','click','contextmenu','copy','cut','paste'])host.addEventListener(name,e=>e.stopPropagation());
     const checkFocus=()=>queueMicrotask(()=>queueMicrotask(()=>{if(this.editing===ed&&!host.contains(document.activeElement)&&!ed.component?.ownsFocus?.(document.activeElement))done(true,null,false);}));
     host.addEventListener('focusout',checkFocus);ed.focusListener=checkFocus;document.addEventListener('focusin',checkFocus);
@@ -112,12 +119,12 @@ class TableEditor {
     const val=ed.component?ed.component.getValue():!ed.replaced&&ed.input.value===ed.initialText?ed.original:ed.input.value;
     ed.component?.destroy();const next=this.getValue();if(save)next.rows[ed.r][ed.c]=val;this.active=(p||[ed.r,ed.c]).slice();this.anchor=this.active.slice();this.normalize();this.render();if(!this.commit(next,this.getSelection(),restore)&&restore)this.focus();}
   tabTarget(step){const n=this.model.align.length,i=clamp(this.active[0]*n+this.active[1]+step,this.model.rows.length*n);return [Math.floor(i/n),i%n];}
-  key(e){if(this.disabled||this.editing||e.isComposing||e.keyCode===229||e.target!==this.root)return;const k=e.key,mod=e.ctrlKey||e.metaKey;let done=true;const [r,c]=this.active;
+  key(e){if(this.disabled||this.editing||e.isComposing||e.keyCode===229||e.target!==this.root&&e.target!==this.inputSink)return;const k=e.key,mod=e.ctrlKey||e.metaKey;let done=true;const [r,c]=this.active;
     if(mod&&['c','v','x'].includes(k.toLowerCase()))return;
     if(mod&&['z','y'].includes(k.toLowerCase())){if(!this.readOnly)this.onUndo(k.toLowerCase()==='y'||e.shiftKey,this.getSelection());}
     else if(mod&&k.toLowerCase()==='a')this.selectScope('table');else if(k===' '&&e.shiftKey)this.selectScope('row');else if(k===' '&&mod)this.selectScope('col');else if(k==='ContextMenu'||(k==='F10'&&e.shiftKey))this.openMenu(this.active);
     else if(k==='ArrowUp')this.select([r-1,c],e.shiftKey);else if(k==='ArrowDown')this.select([r+1,c],e.shiftKey);else if(k==='ArrowLeft')this.select([r,c-1],e.shiftKey);else if(k==='ArrowRight')this.select([r,c+1],e.shiftKey);
-    else if(k==='Tab')this.select(this.tabTarget(e.shiftKey?-1:1));else if(k==='F2'||k==='Enter')this.edit();else if(k==='Delete'||k==='Backspace')this.action('clear');else if(k==='Escape'){if(this.menu)this.closeMenu();else this.onExit();}else if(!mod&&!e.altKey&&k.length===1)this.edit(k);else done=false;
+    else if(k==='Tab')this.select(this.tabTarget(e.shiftKey?-1:1));else if(k==='F2'||k==='Enter')this.edit();else if(k==='Delete'||k==='Backspace')this.action('clear');else if(k==='Escape'){if(this.menu)this.closeMenu();else this.onExit();}else if(!mod&&!e.altKey&&k.length===1){if(e.target===this.inputSink)return;this.edit(k);}else done=false;
     if(done){e.preventDefault();e.stopPropagation();}}
   copyText(){const [r,c,R,C]=this.range();return this.model.rows.slice(r,R+1).map(row=>row.slice(c,C+1).map(v=>/[\t\r\n"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join('\t')).join('\r\n');}
   clip(e,cut){if(this.editing||this.disabled||!e.clipboardData)return;e.preventDefault();e.stopPropagation();e.clipboardData.setData('text/plain',this.copyText());if(cut&&!this.readOnly)this.action('clear');}
@@ -153,7 +160,7 @@ class TableEditor {
     op('clear','内容をクリア','clear',{shortcut:'Del'}),item('source','Markdown原文','code',()=>this.showSource(p))];}
   insertCell(value){if(this.readOnly||this.disabled)return;this.closeMenu();const next=this.getValue(),[r,c]=this.active;next.rows[r][c]+=(next.rows[r][c]?'\n\n':'')+value+'\n';this.commit(next);}
   openStyles(p){if(!this.readOnly)this.openMenu(p,null,true);}
-  openMenu(p,point=null,styleOnly=false){if(this.disabled)return;if(this.editing){this.finish(true);if(!this.root.isConnected)return;}this.closeMenu();this.focus();const rect=this.cells[p[0]][p[1]].getBoundingClientRect();const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this.popup===popup){this.popup=null;this.menu=null;}}});this.popup=popup;this.menu=popup.layer;popup.open({items:styleOnly?[]:this.menuItems(p),toolbar:this.readOnly?null:pop=>global.FRBFormatToolbar.create(this.toolbarCommands(),pop),anchor:point||{x:rect.left,y:rect.bottom}});}
+  openMenu(p,point=null,styleOnly=false){if(this.disabled)return;if(this.editing){this.finish(true);if(!this.root.isConnected)return;}this.closeMenu();this.onFocus();this._menuFocus=true;try{this.root.focus({preventScroll:true});}finally{this._menuFocus=false;}const rect=this.cells[p[0]][p[1]].getBoundingClientRect();const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this.popup===popup){this.popup=null;this.menu=null;}}});this.popup=popup;this.menu=popup.layer;popup.open({items:styleOnly?[]:this.menuItems(p),toolbar:this.readOnly?null:pop=>global.FRBFormatToolbar.create(this.toolbarCommands(),pop),anchor:point||{x:rect.left,y:rect.bottom}});}
   closeMenu(){this.popup?.close();this.popup=null;this.menu=null;}
 
 }

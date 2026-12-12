@@ -21,7 +21,7 @@ with sync_playwright() as p:
     value='**第一行**\n- 第二行'
     assert page.evaluate('grid.getValue().rows[1][1]')==value
     assert cell(1,1).locator('strong').inner_text()=='第一行'
-    assert cell(1,1).locator('.frb-md-list').inner_text()=='• 第二行'
+    assert cell(1,1).locator('.frb-md-list-marker').inner_text()=='●' and cell(1,1).locator('.frb-md-list-body').inner_text()=='第二行'
     assert cell(1,1).bounding_box()['height']>height
     assert cell(1,0).evaluate('(e)=>getComputedStyle(e).verticalAlign')=='top'
     page.keyboard.press('Control+z');assert page.evaluate('grid.getValue()')==before

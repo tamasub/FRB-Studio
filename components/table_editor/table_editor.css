@@ -32,3 +32,7 @@
 .frb-grid-edit-placeholder{visibility:hidden;display:block}.frb-grid-edit-overlay{position:absolute;inset:0;max-width:none;min-height:0;overflow:hidden;box-sizing:border-box;padding:5px 11px;background:var(--grid-bg);z-index:1}.frb-grid-edit-overlay>.frb-markdown-editor,.frb-grid-edit-overlay>.frb-markdown-editor>.CodeMirror{height:100%;min-height:0}.frb-grid-edit-overlay .CodeMirror-scroll{min-height:0!important;overflow:auto!important}.frb-grid-edit-overlay .CodeMirror-lines{padding:0}.frb-grid-table td[style*="min-width"],.frb-grid-table th[style*="min-width"]{max-width:none}.frb-grid:not(.frb-grid-preview) .frb-grid-table .frb-grid-empty{height:24px;min-height:24px}.frb-grid-edit-overlay .frb-markdown-editor .CodeMirror{line-height:inherit}
 
 .frb-grid textarea.frb-grid-input-overlay{position:absolute;inset:5px 11px;min-width:0;min-height:0;max-width:none;overflow:auto;box-sizing:border-box;background:var(--grid-bg);z-index:1}
+/* Native IME target at the selected cell; not a second model or editor. */
+.frb-grid textarea.frb-grid-ime-sink{position:absolute;width:2px;height:1.5em;min-width:0;min-height:0;padding:0;border:0;opacity:0;pointer-events:none;resize:none;overflow:hidden;}
+.frb-grid-table tbody>tr:nth-child(odd)>td{background-color:color-mix(in srgb,var(--grid-fg) 7%,var(--grid-bg));}
+.frb-grid textarea.frb-grid-ime-sink.frb-ime-composing{opacity:1;z-index:3;width:var(--frb-ime-width,100px);background:var(--grid-bg);color:var(--grid-fg);font:inherit;box-shadow:0 0 0 1px var(--grid-accent);}

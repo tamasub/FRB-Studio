@@ -1,0 +1,117 @@
+/* Markdown document presentation. Shared by hosts; editing mechanics remain in markdown_editor.css. */
+.frb-markdown-editor .frb-heading-1{font-size:1.65em;font-weight:770;line-height:1.45;}
+.frb-markdown-editor .frb-heading-2{font-size:1.36em;font-weight:800;line-height:1.5;}
+.frb-markdown-editor .frb-heading-3{font-size:1.18em;font-weight:770;}
+.frb-markdown-editor .frb-heading-4,.frb-markdown-editor .frb-heading-5,.frb-markdown-editor .frb-heading-6{font-weight:770;}
+.frb-markdown-editor .frb-strong{font-weight:780;}
+.frb-markdown-editor .frb-em{font-style:italic;}
+.frb-markdown-editor .frb-strike{text-decoration:line-through;}
+.frb-markdown-editor .frb-code,.frb-markdown-editor .frb-fenced{font-family:Consolas,"Cascadia Mono",monospace;background:var(--frb-code);}
+.frb-markdown-editor .frb-fenced{line-height:1.6;}
+/* CodeMirror pre styles for compact cell editors; full document overrides below. */
+.frb-markdown-editor .CodeMirror pre.frb-heading-1{font-size:1.65em;font-weight:750;line-height:1.45;}
+.frb-markdown-editor .CodeMirror pre.frb-heading-2{font-size:1.36em;font-weight:720;line-height:1.5;}
+.frb-markdown-editor .CodeMirror pre.frb-heading-3{font-size:1.18em;font-weight:700;}
+.frb-markdown-editor .CodeMirror pre.frb-heading-4,.frb-markdown-editor .CodeMirror pre.frb-heading-5,.frb-markdown-editor .CodeMirror pre.frb-heading-6{font-weight:700;}
+.frb-markdown-editor .CodeMirror pre.frb-fenced{font-family:Consolas,"Cascadia Mono",monospace;background:var(--frb-code);line-height:1.6;}
+.frb-markdown-editor .CodeMirror pre.frb-rule{background:linear-gradient(var(--frb-muted),var(--frb-muted)) center / 100% 1px no-repeat;}
+.frb-markdown-editor .CodeMirror pre.frb-note-info,.frb-markdown-editor .CodeMirror pre.frb-note-warn,.frb-markdown-editor .CodeMirror pre.frb-note-alert{border-left:3px solid var(--frb-note-color);padding-left:8px;background:color-mix(in srgb,var(--frb-note-color) 10%,var(--frb-bg));}
+.frb-markdown-editor .frb-note-info{--frb-note-color:#4084b8;}.frb-markdown-editor .frb-note-warn{--frb-note-color:#b58b35;}.frb-markdown-editor .frb-note-alert{--frb-note-color:#c65b5b;}
+.frb-markdown-editor .frb-table{border-collapse:collapse;font:inherit;margin:3px 0;}
+.frb-markdown-editor .frb-table th,.frb-markdown-editor .frb-table td{border:1px solid var(--frb-muted);padding:5px 11px;min-width:60px;cursor:text;white-space:pre-wrap;overflow-wrap:anywhere;}
+.frb-markdown-editor .frb-table th{background:var(--frb-code);font-weight:700;}
+.frb-markdown-editor .frb-code{background:color-mix(in srgb,var(--frb-accent) var(--frb-inline-code-mix,11%),var(--frb-bg));color:var(--frb-fg);border-radius:3px;padding:1px 3px;font-weight:500;}
+.frb-markdown-editor .CodeMirror pre.frb-note-start{border-radius:8px 8px 0 0;}
+.frb-markdown-editor .CodeMirror pre.frb-note-end{border-radius:0 0 8px 8px;}
+.frb-markdown-editor .frb-readme-html{overflow-wrap:anywhere;white-space:normal;}
+.frb-markdown-editor .frb-readme-html img{max-width:100%;vertical-align:middle;}
+.frb-markdown-editor .frb-readme-html .frb-readme-link{color:var(--frb-link,#27805d);text-decoration:underline;cursor:pointer;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote{border-inline-start:2px solid var(--frb-accent);margin-inline-start:3px;padding-inline-start:.65em;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced{padding-inline-start:calc(3px + .85em);}
+/* Document reading polish: GitHub Pages-style rules, major headings and code.
+   Independent of the host's control/inline-code colors. Compact cell editors
+   and raw source mode retain their existing appearance. */
+.frb-markdown-editor{--frb-document-rule:#e1e4e8;--frb-document-heading-rule:#eaecef;--frb-document-fence-bg:#f6f8fa;}
+.frb-markdown-editor[data-theme=dark]{--frb-document-rule:#48534e;--frb-document-heading-rule:#3c4944;--frb-document-fence-bg:#303d38;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule{
+  background:linear-gradient(var(--frb-document-rule),var(--frb-document-rule)) center / calc(100% - 6px) 4px no-repeat;
+}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-heading-1,.frb-heading-2){
+  padding-bottom:.3em;
+  background:linear-gradient(var(--frb-document-heading-rule),var(--frb-document-heading-rule)) center bottom / calc(100% - 6px) 1px no-repeat;
+}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced{
+  background:linear-gradient(var(--frb-document-fence-bg),var(--frb-document-fence-bg)) center / calc(100% - 6px) 100% no-repeat;
+}
+.frb-markdown-editor .CodeMirror pre.frb-indented-code{background:#202221;color:#f2f2f2;font-family:Consolas,monospace;}
+.frb-markdown-editor .CodeMirror pre.frb-note-info,.frb-markdown-editor .CodeMirror pre.frb-note-warn,.frb-markdown-editor .CodeMirror pre.frb-note-alert{border-left:0;padding-inline-start:1em;background:var(--frb-note-bg);}
+.frb-markdown-editor .frb-note-info{--frb-note-color:#438d19;--frb-note-bg:#dff2ce;}.frb-markdown-editor .frb-note-warn{--frb-note-color:#a58b00;--frb-note-bg:#fff1b4;}.frb-markdown-editor .frb-note-alert{--frb-note-color:#bf001b;--frb-note-bg:#fad7d9;}
+.frb-markdown-editor[data-theme=dark] .frb-note-info{--frb-note-bg:#263c25;--frb-note-color:#a7d99b;}.frb-markdown-editor[data-theme=dark] .frb-note-warn{--frb-note-bg:#44391c;--frb-note-color:#f3d96c;}.frb-markdown-editor[data-theme=dark] .frb-note-alert{--frb-note-bg:#492629;--frb-note-color:#ffb0b0;}
+.frb-markdown-editor .frb-html-preview{border:1px solid var(--frb-muted);border-radius:5px;padding:7px 10px;}
+.frb-markdown-editor .frb-html-preview.frb-html-dl,.frb-markdown-editor .frb-html-preview.frb-html-details{display:block;border:0;border-radius:0;padding:0;min-width:0;width:100%;box-sizing:border-box;}
+.frb-markdown-editor .frb-html-preview dt{font-weight:700;}.frb-markdown-editor .frb-html-preview dd{margin-inline-start:2em;}
+.frb-markdown-editor .frb-html-preview summary{font-weight:400;}
+.frb-markdown-editor .frb-html-preview pre.frb-detail-code{background:#202221;color:#f2f2f2;border-radius:7px;padding:1em;margin:.6em 0;}
+.frb-markdown-editor .frb-struct-prefix.frb-marker{text-align:start;}
+/* Qiita-like document code surface; source/compact modes retain their native appearance. */
+.frb-markdown-editor{--frb-document-fence-bg:#202221;}
+.frb-markdown-editor[data-theme=dark]{--frb-document-fence-bg:#151715;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced{color:#f2f2f2;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fenced .frb-syntax{color:#aab5ae;}
+
+/* Qiita reading rhythm, document mode only. Source and compact grids are unchanged. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-list-gap{line-height:.22em;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-bullet-glyph{font-size:.53em;vertical-align:.12em;margin-inline-start:calc(var(--frb-depth)*1.6em / .53);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule{background-size:calc(100% - 6px) 1px;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-heading-1,.frb-heading-2,.frb-heading-3,.frb-heading-4,.frb-heading-5,.frb-heading-6){padding-top:.45em;padding-bottom:.3em;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-fenced,.frb-indented-code){background:var(--frb-document-fence-bg);color:#f2f2f2;padding-inline:1em;line-height:1.6;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-fenced-start,.frb-indented-code-start){padding-top:.75em;border-radius:7px 7px 0 0;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-fenced-end,.frb-indented-code-end){padding-bottom:.75em;border-radius:0 0 7px 7px;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-fenced-start.frb-fenced-end,.frb-indented-code-start.frb-indented-code-end){border-radius:7px;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-html-details .frb-detail-blank:not(.frb-inline-overlay-active){min-height:0;height:0;overflow:hidden;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-html-details pre.frb-detail-code{padding:1em;border-radius:7px;margin:.65em 0;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-html-details pre.frb-detail-code>.frb-inline-overlay-input{padding:1em!important;color:#f2f2f2;background:#202221;}
+.frb-markdown-editor .frb-code-token-string,.frb-markdown-editor .frb-code-token-attr-value,.frb-markdown-editor .frb-code-token-regex{color:#64c5c3;}
+.frb-markdown-editor .frb-code-token-number,.frb-markdown-editor .frb-code-token-boolean,.frb-markdown-editor .frb-code-token-null,.frb-markdown-editor .frb-code-token-constant{color:#e6d477;}
+.frb-markdown-editor .frb-code-token-keyword,.frb-markdown-editor .frb-code-token-tag{color:#e9a4c8;}
+.frb-markdown-editor .frb-code-token-comment{color:#a6b2ab;}
+.frb-markdown-editor .frb-code-token-function,.frb-markdown-editor .frb-code-token-class-name,.frb-markdown-editor .frb-code-token-builtin{color:#a8d988;}
+.frb-markdown-editor .frb-code-token-property,.frb-markdown-editor .frb-code-token-punctuation,.frb-markdown-editor .frb-code-token-operator{color:#f2f2f2;}
+
+/* Hidden fence delimiters form the outer padding, not extra text rows. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fence-hidden{line-height:.65em;padding-block:.2em;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-fence-hidden .frb-invisible-fence{font-size:0;}
+
+/* Full-document typography: 13px body reference, 770 is the approved heading weight.
+   Relative sizing preserves hosts' own body sizes. Source/compact editing is unaffected. */
+.frb-markdown-editor{--frb-document-text:#222;--frb-document-quote:#666;--frb-document-quote-rule:#ddd;--frb-document-table-rule:#d3d3d3;--frb-document-heading-weight:700;--frb-document-h1:1.923076923em;--frb-document-h2:1.769230769em;--frb-document-h3:1.461538462em;--frb-document-h4:1.230769231em;--frb-document-h5:1.153846154em;--frb-document-h6:1.076923077em;}
+.frb-markdown-editor[data-theme=dark]{--frb-document-text:#e4e6ec;--frb-document-quote:#b8b8b8;--frb-document-quote-rule:#60656a;--frb-document-table-rule:#555b61;}
+.frb-markdown-editor.frb-document-view:not(.frb-markdown-compact) > .CodeMirror{color:var(--frb-document-text);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre:is(.frb-heading-1,.frb-heading-2,.frb-heading-3,.frb-heading-4,.frb-heading-5,.frb-heading-6){font-weight:var(--frb-document-heading-weight);line-height:1.5;color:var(--frb-document-text);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-1,.frb-markdown-editor .frb-readme-html h1{font-size:var(--frb-document-h1);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-2,.frb-markdown-editor .frb-readme-html h2{font-size:var(--frb-document-h2);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-3,.frb-markdown-editor .frb-readme-html h3{font-size:var(--frb-document-h3);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-4,.frb-markdown-editor .frb-readme-html h4{font-size:var(--frb-document-h4);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-5,.frb-markdown-editor .frb-readme-html h5{font-size:var(--frb-document-h5);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-6,.frb-markdown-editor .frb-readme-html h6{font-size:var(--frb-document-h6);}
+.frb-markdown-editor .frb-readme-html :is(h1,h2,h3,h4,h5,h6){font-weight:var(--frb-document-heading-weight);color:var(--frb-document-text);line-height:1.5;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror :is(.frb-strong,.frb-readme-html strong,.frb-readme-html b){font-weight:var(--frb-document-heading-weight);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote{border-inline-start:4px solid var(--frb-document-quote-rule);padding-inline-start:.7em;color:var(--frb-document-quote);}
+/* Images have no resting frame. The source overlay and resize handle remain functional. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-readme-preview{border:0;border-radius:0;padding:0;}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-readme-html img{border:0;max-width:100%;}
+/* A document table uses its natural height, with one horizontal scroll surface.
+   Keep the insertion gutter and the explicitly sized rich table cells. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-document-table-inset{overflow:visible;}
+.frb-document-table-inset>.frb-grid{max-width:100%;}
+.frb-document-table-inset>.frb-grid>.frb-grid-scroll{height:auto;max-height:none;overflow-x:auto;overflow-y:hidden;}
+.frb-document-table-inset>.frb-grid>.frb-grid-scroll>.frb-grid-layout{display:block;}
+.frb-markdown-editor .frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr> :is(td,th){border-color:var(--frb-document-table-rule);}
+/* Prism semantic tokens, including BAT command-line parameters. */
+.frb-markdown-editor .frb-code-token-parameter,.frb-markdown-editor .frb-code-token-attr-name{color:#a6e22e;}
+.frb-markdown-editor .frb-code-token-command-name{color:#e6db74;}
+.frb-markdown-editor .frb-code-token-variable,.frb-markdown-editor .frb-code-token-batch-number{color:#ae81ff;}
+/* フォント比較実験 */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror {
+    font-family: "Noto Sans JP", sans-serif;
+}

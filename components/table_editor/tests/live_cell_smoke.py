@@ -24,7 +24,7 @@ with sync_playwright() as p:
     assert page.evaluate('editor._grids[0].editing.component instanceof FRBMarkdownEditor')
     assert lines()[0].startswith('## ') and '**' not in lines()[1]
     key('ArrowDown');assert not lines()[0].startswith('## ') and '**' in lines()[1]
-    assert '•' in lines()[2] and draft()==value
+    assert '●' in lines()[2] and draft()==value
     assert page.evaluate('editor.getValue()')==original and page.evaluate('changes')==0
     page.screenshot(path=os.environ.get('FRB_LIVE_CELL_SCREENSHOT','/tmp/frb7/live_preview.png'))
     key('ArrowDown');assert '**' not in lines()[1] and lines()[2].startswith('- ')

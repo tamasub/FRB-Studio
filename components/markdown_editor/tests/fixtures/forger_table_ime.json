@@ -1,0 +1,29 @@
+{
+  "view_def": {
+    "editor": "generic_editor",
+    "app": {
+      "name": "FRB Forger",
+      "version": "0.1"
+    },
+    "views": [
+      {
+        "id": "document",
+        "caption": "文書",
+        "sections": [
+          {
+            "type": "form",
+            "dataPath": "$",
+            "fields": [
+              {
+                "field": "body",
+                "caption": "本文",
+                "type": "markdown-editor"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "body": "---\ntitle: \"\"\n---\n請求金額 = 購入金額.値引後.税込.端数処理\n\n\n```frb-table\n{\n  \"version\": 1,\n  \"rows\": [\n    [\n      \"項目\",\n      \"値\"\n    ],\n    [\n      \"購入金額\",\n      \"1500\"\n    ],\n    [\n      \"値引後金額\",\n      \"= 購入金額.値引後\"\n    ],\n    [\n      \"\",\n      \"\"\n    ],\n    [\n      \"\",\n      \"\"\n    ]\n  ],\n  \"align\": [\n    \"left\",\n    \"left\"\n  ],\n  \"sizes\": {\n    \"rows\": [\n      32,\n      32,\n      32,\n      32,\n      32\n    ],\n    \"cols\": [\n      120,\n      200\n    ]\n  }\n}\n```\n\n"
+}

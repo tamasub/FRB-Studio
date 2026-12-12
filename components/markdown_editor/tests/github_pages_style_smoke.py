@@ -1,4 +1,4 @@
-"""Document-only GitHub Pages-style rendering; preserve source and compact editors."""
+"""Document-only Qiita-style rendering; preserve source and compact editors."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os, re
@@ -17,18 +17,18 @@ with sync_playwright() as p:
     page.locator('pre.frb-rule').wait_for()
     def style(sel):
         return page.locator(sel).first.evaluate('e=>{const s=getComputedStyle(e);return {image:s.backgroundImage,size:s.backgroundSize,position:s.backgroundPosition,padding:s.paddingBottom,color:s.backgroundColor}}')
-    rule=style('pre.frb-rule'); assert rule['size'].endswith('4px') and '225, 228, 232' in rule['image'],rule
+    rule=style('pre.frb-rule'); assert rule['size'].endswith('1px') and '225, 228, 232' in rule['image'],rule
     for h in (1,2):
         s=style(f'pre.frb-heading-{h}'); assert s['size'].endswith('1px') and s['position']=='50% 100%' and '234, 236, 239' in s['image'],s
     assert style('pre.frb-heading-3')['image']=='none'
     assert page.locator('pre.frb-fenced').count()==5
-    for s in page.locator('pre.frb-fenced').evaluate_all('es=>es.map(e=>({image:getComputedStyle(e).backgroundImage,size:getComputedStyle(e).backgroundSize}))'):
-        assert '246, 248, 250' in s['image'] and s['size'].endswith('100%'),s
+    for s in page.locator('pre.frb-fenced').evaluate_all('es=>es.map(e=>({color:getComputedStyle(e).backgroundColor,image:getComputedStyle(e).backgroundImage}))'):
+        assert s['color']=='rgb(32, 34, 33)' and s['image']=='none',s
     assert style('span.frb-code')['image']=='none'
     assert page.evaluate('editor.getValue()')==source and page.evaluate('editor.cm.historySize().undo')==0
     page.screenshot(path='/tmp/frb_github_style_test.png')
     page.evaluate("editor.root.dataset.theme='dark'")
-    assert '48, 61, 56' in style('pre.frb-fenced')['image']
+    assert '21, 23, 21' in style('pre.frb-fenced')['color']
     page.evaluate("editor.root.dataset.theme='light';editor.root.classList.add('frb-markdown-compact')")
     assert style('pre.frb-heading-2')['image']=='none' and style('pre.frb-rule')['size'].endswith('1px')
     assert style('pre.frb-fenced')['image']=='none'
@@ -36,5 +36,5 @@ with sync_playwright() as p:
     assert page.locator('pre.frb-rule,pre.frb-fenced,pre.frb-heading-2').count()==0
     assert page.evaluate('editor.getValue()')==source
     assert not errors,errors
-    print('PASS: major heading lines, 4px rule, independent fence background, dark mode, compact/source isolation, unchanged source')
+    print('PASS: major heading lines, 1px rule, independent fence background, dark mode, compact/source isolation, unchanged source')
     browser.close()

@@ -150,3 +150,5 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 
 .ge-markdown-bar .ge-add-properties{display:block;width:auto;min-width:0;white-space:nowrap;padding:2px 7px;font:inherit;border:1px solid var(--line);border-radius:5px;}
 .ge-markdown-bar .ge-add-properties[hidden]{display:none!important;}
+.ge-markdown-list-settings{border:1px solid var(--line,#b7b7b7);border-radius:8px;background:var(--control,#fff);color:var(--text,#222);padding:18px;min-width:260px;}
+.ge-markdown-list-settings>label{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:7px 0;}.ge-markdown-list-settings>label>input{width:60px;text-align:center;}.ge-markdown-list-settings-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:14px;}
