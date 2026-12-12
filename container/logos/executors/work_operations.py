@@ -27,4 +27,4 @@ def comment(intent, text):
 
 
 EXECUTORS={'files':files,'latest':latest,'name':name,'commit_intent':repositories_intent,
-           'status_intent':repositories_intent,'comment':comment}
+           'push_intent':repositories_intent,'status_intent':repositories_intent,'comment':comment}

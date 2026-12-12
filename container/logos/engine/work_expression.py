@@ -92,7 +92,7 @@ class Expressions:
 
     def run(self, command, git):
         kind, value=self.evaluate(command)
-        if kind in ('ready_commit','status'):
+        if kind in ('ready_commit','ready_push','status'):
             return git(kind,value)
         if kind=='string':
             return {'columns':['名前'],'rows':[[value]],'trace':[],'view':command}

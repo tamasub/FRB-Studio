@@ -7,11 +7,11 @@ function choices(source, caret, catalog, selectionEnd=caret){
   const q=catalog.qiita, w=catalog.work, ctx=catalog.context||{};
   const byId=Object.fromEntries(q.definitions.map(d=>[d.id,d]));
   const row=(label,value=label,detail='')=>({label,value,detail});
-  const qrows=ids=>ids.map(id=>byId[id]).filter(Boolean).map(d=>row(d.name,d.name+(d.columns?'(':'') ,d.columns?'列指定':d.kind));
-  const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,n,'能力')), ...(ctx.folders||[]).map(n=>row(n,n,'フォルダー'))];
+  const qrows=ids=>ids.map(id=>byId[id]).filter(Boolean).map(d=>row(d.name,d.name+(d.columns?'(':d.next?.some(id=>byId[id])?'.':''),d.columns?'列指定':d.kind));
+  const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,Object.keys(w.members[w.roots[n]]||{}).length?n+'.':n,'能力')), ...(ctx.folders||[]).map(n=>row(n,Object.keys(w.members.folder||{}).length?n+'.':n,'フォルダー'))];
   // Nested comment expressions must be capable of producing a string.
   function reaches(kind,target,seen=new Set()){if(kind===target)return true;if(seen.has(kind))return false;return Object.values(w?.members?.[kind]||{}).some(m=>reaches(m.result,target,new Set([...seen,kind])));}
-  const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?'':'('),m.result));
+  const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?(Object.keys(w.members[m.result]||{}).length?'.':''):'('),m.result));
   function parts(s,sep){let depth=0,start=0,out=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==='(')depth++;else if(c===')')depth--;else if(c===sep&&depth===0){out.push({s:s.slice(start,i),at:start});start=i+1;}if(depth<0)return null;}out.push({s:s.slice(start),at:start});return out;}
   function expression(s,offset,onlyWork=false,level=0){
     if(level>8)return null;
@@ -19,7 +19,7 @@ function choices(source, caret, catalog, selectionEnd=caret){
     let kind=null, allowed=q.roots, mode='root';
     for(let i=0;i<p.length;i++){
       const {s:raw,at}=p[i],trim=raw.trimStart(),start=offset+at+raw.length-trim.length,last=i===p.length-1;
-      const candidates=mode==='root'?(onlyWork?roots().filter(r=>reaches(w?.roots?.[r.value]||((ctx.folders||[]).includes(r.value)?'folder':null),'string')):roots()):mode==='qiita'?qrows(allowed):members(kind);
+      const candidates=mode==='root'?(onlyWork?roots().filter(r=>reaches(w?.roots?.[r.label]||((ctx.folders||[]).includes(r.label)?'folder':null),'string')):roots()):mode==='qiita'?qrows(allowed):members(kind);
       const open=trim.indexOf('('), name=(open<0?trim:trim.slice(0,open)).trim();
       if(last&&open<0)return {start,needle:trim,items:candidates};
       if(mode==='root'){
@@ -59,25 +59,27 @@ function choices(source, caret, catalog, selectionEnd=caret){
   const rest=source.slice(selectionEnd),suffix=rest.match(/^[^\.．(),（）,，、:：\s]*/u)?.[0]||'';
   result.end=selectionEnd+suffix.length;
   if(/^[（(]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/\($/,'')}));
+  if(/^[.．]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/\.$/,'')}));
   if(/^[:：]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/:$/,'')}));
   return result;
 }
-function mount(input,section,catalog){
+function mount(input,section,catalog,tools){
   if(!catalog)return;
-  let active=null, composing=false;
+  let active=null, composing=false, historyMode=false;
   const popup=g.StudioSmartSearchEditor.setup({input,section,popupId:'logos-completion',maxWidth:480,getChoices:()=>active?.items||[],onCancel:()=>input.focus({preventScroll:true}),onChoose:value=>{
     if(!active)return;
+    if(historyMode){historyMode=false;active=null;input.value=value;input.focus();input.setSelectionRange(value.length,value.length);return;}
     const {start,end}=active;active=null;
     input.setRangeText(value,start,end,'end');input.focus({preventScroll:true});
-    if(/[(:]$/.test(value))show();
+    if(/[.(:]$/.test(value))show();
   }});
-  function show(){if(input.disabled||composing)return;const next=choices(input.value,input.selectionStart,catalog,input.selectionEnd);if(!next?.items.length){popup.close();return;}active=next;popup.showChoices(next.needle);}
+  function show(){tools?.close();historyMode=false;if(input.disabled||composing)return;const next=choices(input.value,input.selectionStart,catalog,input.selectionEnd);if(!next?.items.length){popup.close();return;}active=next;popup.showChoices(next.needle);}
   input.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();show();}},true);
   input.addEventListener('contextmenu',e=>{if(input.disabled)return;e.preventDefault();show();});
   input.addEventListener('compositionstart',()=>{composing=true;popup.close();});input.addEventListener('compositionend',()=>{composing=false;});
   input.addEventListener('input',e=>{if(!composing&&!e.isComposing&&e.inputType==='insertText'&&/^[.．(（:：,，、]$/.test(e.data||''))show();});
   section.addEventListener('submit',()=>popup.close(),true);
-  return popup;
+  return {close:()=>{active=null;historyMode=false;popup.close();},showHistory(items){historyMode=true;active={items};popup.showChoices();}};
 }
 g.FRBLogosCompletion={choices,mount};
 })(window);

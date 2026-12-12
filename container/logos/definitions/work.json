@@ -13,6 +13,11 @@
         "executor": "status_intent",
         "args": "repositories",
         "result": "status"
+      },
+      "Push": {
+        "executor": "push_intent",
+        "args": "repositories",
+        "result": "ready_push"
       }
     },
     "folder": {

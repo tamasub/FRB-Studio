@@ -7,15 +7,17 @@ from threading import Thread
 from .run_console import EXAMPLE, run_command, definitions, SAFE_EXECUTORS
 from .operations import get_articles
 from .engine.work_expression import Expressions
+from .engine.command_history import CommandHistory
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
-    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None):
+    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None):
+        command_history = CommandHistory(history_path)
         studio = ROOT.parents[1]
         files = {a: studio / a for a in ASSETS}
-        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'completion.js': ROOT/'console_ui/completion.js', 'console.css': ROOT/'console_ui/console.css'})
+        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'completion.js': ROOT/'console_ui/completion.js', 'command_tools.js': ROOT/'console_ui/command_tools.js', 'console.css': ROOT/'console_ui/console.css'})
         for path in files.values():
             if not path.is_file(): raise FileNotFoundError(str(path))
         config_root = Path(config_root)
@@ -54,17 +56,24 @@ class ConsoleHost:
             def do_GET(self):
                 route=self.route()
                 if route == 'api/config': return self.reply(200,config)
+                if route == 'api/history':
+                    try: return self.reply(200,command_history.read())
+                    except (ValueError,OSError) as exc: return self.reply(400,{'error':str(exc)})
                 if route not in files: return self.reply(404,{'error':'not found'})
                 path=files[route]
                 return self.reply(200,path.read_bytes(),{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.suffix])
             def do_POST(self):
-                if self.route() != 'api/run' or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                route = self.route()
+                if route not in ('api/run','api/history') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
                     return self.reply(403,{'error':'local JSON only'})
                 try:
                     size=int(self.headers.get('Content-Length','0'))
                     if not 0<size<=16000: raise ValueError('入力サイズが不正')
-                    command=json.loads(self.rfile.read(size))['command']
+                    payload=json.loads(self.rfile.read(size))
+                    command=payload['command']
+                    if route=='api/history': return self.reply(200,command_history.add(payload['kind'],command))
                     if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
+                    command_history.add('history',command)
                     expressions=Expressions() if git_runner is not None else None
                     if expressions is not None and expressions.accepts(command):
                         response=expressions.run(command,git_runner)
