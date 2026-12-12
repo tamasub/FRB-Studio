@@ -6,20 +6,21 @@ import secrets
 from threading import Thread
 from .run_console import EXAMPLE, run_command
 from .operations import get_articles
+from .engine.work_expression import Expressions
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
-    def __init__(self, config_root, source=get_articles, mode='サンプルデータ'):
+    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None):
         studio = ROOT.parents[1]
         files = {a: studio / a for a in ASSETS}
         files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'console.css': ROOT/'console_ui/console.css'})
         for path in files.values():
             if not path.is_file(): raise FileNotFoundError(str(path))
         config_root = Path(config_root)
-        config = {'mode': mode, 'example': EXAMPLE,
-                  'row_actions': json.loads((ROOT/'console_def.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
+        config = {'mode': mode, 'example': EXAMPLE if git_runner is None else '', 'work': git_runner is not None,
+                  'row_actions': json.loads((ROOT/'definitions/console.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
                   'defaults': json.loads((config_root/'view_def_defaults.json').read_text(encoding='utf-8-sig')),
                   'formats': json.loads((config_root/'format_def.json').read_text(encoding='utf-8-sig'))}
         prefix = '/' + secrets.token_urlsafe(24) + '/'
@@ -58,9 +59,14 @@ class ConsoleHost:
                     if not 0<size<=16000: raise ValueError('入力サイズが不正')
                     command=json.loads(self.rfile.read(size))['command']
                     if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
-                    self.reply(200,run_command(command,source))
+                    expressions=Expressions() if git_runner is not None else None
+                    if expressions is not None and expressions.accepts(command):
+                        response=expressions.run(command,git_runner)
+                    else:
+                        response=run_command(command,source)
+                    self.reply(200,response)
                 except (ValueError,KeyError,TypeError) as exc: self.reply(400,{'error':str(exc)})
-                except RuntimeError as exc: self.reply(502,{'error':str(exc)})
+                except (RuntimeError,OSError) as exc: self.reply(502,{'error':str(exc)})
                 except Exception: self.reply(500,{'error':'実行エラー'})
         self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         self.url=f'http://127.0.0.1:{self.server.server_port}'+prefix

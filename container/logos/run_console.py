@@ -14,8 +14,8 @@ SAFE_EXECUTORS = {'get_articles', 'display_row'}
 
 
 def definitions():
-    base = json.loads((ROOT / 'logos_def.json').read_text(encoding='utf-8'))
-    extension = json.loads((ROOT / 'console_def.json').read_text(encoding='utf-8'))
+    base = json.loads((ROOT / 'definitions/qiita.json').read_text(encoding='utf-8'))
+    extension = json.loads((ROOT / 'definitions/console.json').read_text(encoding='utf-8'))
     for d in base['definitions']:
         d['next'] += extension['connections'].get(d['id'], [])
     base['definitions'] += extension['definitions']

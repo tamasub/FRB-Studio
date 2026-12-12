@@ -25,7 +25,7 @@ function renderResult(entry, result) {
     grid.searchDefinitions.select.disabled = true;
     grid.aggregation.definitions.plus.disabled = true;
     grid.aggregation.definitions.select.disabled = true;
-    entry.append(node('div', '✓ 実行完了（読み取りのみ）', 'done'));
+    entry.append(node('div', result.completion || '✓ 実行完了（読み取りのみ）', result.outcome === 'error' ? 'error' : result.outcome === 'cancelled' ? 'meta' : 'done'));
     const details = node('details'); details.append(node('summary', '実行ログ'));
     details.append(node('pre', result.trace.map(e => [e.step, e.path && !e.executor && `操作対象を設定: ${e.path}`, e.targets != null && `操作対象: ${e.targets}件`, e.executor && `個別プログラム: ${e.executor} / 呼び出し: ${e.calls}回`].filter(Boolean).join('\n')).join('\n\n')));
     entry.append(details);
@@ -57,5 +57,5 @@ input.addEventListener('keydown', e => {
 });
 fetch('api/config').then(r => {if (!r.ok) throw Error('設定取得失敗'); return r.json();}).then(value => {
     config = value;
-    $('mode').textContent = config.mode; input.value = config.example; input.disabled = button.disabled = false; input.focus();
+    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · 更新操作は確認後に実行'; input.value = config.example; input.disabled = button.disabled = false; input.focus();
 }).catch(err => {$('mode').textContent = err.message;});

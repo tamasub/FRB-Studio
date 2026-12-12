@@ -33,8 +33,8 @@ with sync_playwright() as p:
  s='Text\n---\n\n- A\n  ---\n\n- B\n\n        ---\n\n```text\n---\n```\n\n- C\n  - D\n    ```text\n    ---\n    ```\n\n    - - -\n\n　---\n\nabc --- def';source(s)
  data=info(s);assert [x for x in data if x[1]=='rule']==[[20,'rule',1]],data
  assert [x[0] for x in data if x[1]=='setext-underline']==[1,4],data
- assert page.locator('pre.frb-rule').count()==1 and page.locator('pre.frb-fenced').count()==3
- assert page.locator('pre.frb-indented-code').count()==4 and actual()==s
+ assert page.locator('pre.frb-rule').count()==1 and page.locator('pre.frb-fenced').count()==6
+ assert page.locator('pre.frb-indented-code').count()==1 and actual()==s
  print('PASS: Setext ambiguity, indented/fenced code, fullwidth and inline hyphens')
  s='- A\n  - B\n\n    ---\n\n  ***\n\n---';source(s)
  data=page.evaluate('''s=>{const h=FRBMarkdownCore.render(s);return [...h.querySelectorAll('.frb-md-rule')].map(e=>e.style.marginInlineStart)}''',s)

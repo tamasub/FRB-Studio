@@ -119,3 +119,9 @@
 .frb-markdown-editor .CodeMirror pre.frb-nested-rule{background-origin:content-box;background-size:100% 1px;}
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule.frb-nested-rule{background-origin:content-box;background-size:100% 1px;}
 .frb-markdown-editor .CodeMirror pre.frb-rule.frb-rule-active,.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-rule.frb-rule-active{background-image:none;}
+
+/* Container blocks share the list text edge; background/border starts there. */
+.frb-markdown-editor .CodeMirror pre.frb-nested-block{margin-inline-start:calc((var(--frb-depth,0) + 1)*1.6em);}
+.frb-markdown-editor .CodeMirror pre.frb-nested-block.frb-quote{margin-inline-start:calc(3px + .85em + (var(--frb-depth,0) + 1)*1.6em);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-nested-block:is(.frb-fenced,.frb-note-info,.frb-note-warn,.frb-note-alert){margin-inline-start:calc(3px + .85em + (var(--frb-depth,0) + 1)*1.6em);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-nested-table .frb-document-table-inset{margin-inline-start:-15px;max-width:calc(100% + 15px);}

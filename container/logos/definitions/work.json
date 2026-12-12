@@ -1,0 +1,47 @@
+{
+  "roots": {
+    "Git": "git"
+  },
+  "members": {
+    "git": {
+      "Commit": {
+        "executor": "commit_intent",
+        "args": "repositories",
+        "result": "commit"
+      },
+      "Status": {
+        "executor": "status_intent",
+        "args": "repositories",
+        "result": "status"
+      }
+    },
+    "folder": {
+      "files": {
+        "executor": "files",
+        "args": "filters",
+        "result": "files"
+      }
+    },
+    "files": {
+      "最新": {
+        "executor": "latest",
+        "args": "none",
+        "result": "file"
+      }
+    },
+    "file": {
+      "名前": {
+        "executor": "name",
+        "args": "none",
+        "result": "string"
+      }
+    },
+    "commit": {
+      "コメント": {
+        "executor": "comment",
+        "args": "expression",
+        "result": "ready_commit"
+      }
+    }
+  }
+}

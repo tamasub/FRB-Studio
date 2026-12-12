@@ -99,6 +99,62 @@
     }
     return map;
   }
+  // One source range and one block type per line. Parse child blocks in the
+  // coordinate system of their enclosing list, never as top-level indentation.
+  function documentStructure(lines,{allowTables=true,properties=null}={}){
+    const fences=new Map(),tables=new Map(),notes=new Map(),html=new Map(),layouts=new Map();
+    const ws=s=>/^[ \t]*/.exec(s)[0];
+    const prefixAt=(s,base)=>{const w=ws(s);let n=0;while(n<w.length&&columns(w.slice(0,n))<base)n++;return n;};
+    const recognize=(i,owner,base)=>{
+      const first=lines[i].slice(prefixAt(lines[i],base)), head=first.replace(/^[ \t]*/, '');
+      const fence=/^(`{3,}|~{3,})(.*)$/.exec(head),isNote=/^:::note(?:[ \t]+(?:info|warn|alert))?[ \t]*$/.test(head),isHTML=/^<(?:details|dl|div|img)\b/i.test(head),isQuote=/^>/.test(head);
+      const isTable=allowTables&&i+1<lines.length&&first.includes('|')&&lines[i+1].includes('|')&&tableCells(lines[i+1])?.every(c=>/^:?-{2,}:?$/.test(c.text));
+      const isLayout=/^<(?:box|row|column|fieldset|diagram)>/.test(head);
+      if(!fence&&!isNote&&!isHTML&&!isQuote&&!isTable&&!isLayout)return null;
+      if(fence&&fence[1][0]==='`'&&fence[2].includes('`'))return null;
+      let limit=i+1;const singleImage=/^<img\b[^<>]*\/?[ \t]*>[ \t]*$/i.test(head);
+      while(!singleImage&&limit<lines.length&&(!lines[limit].trim()||columns(ws(lines[limit]))>=base)){
+        const line=lines[limit].slice(prefixAt(lines[limit],base));
+        if(isTable&& !fence && (!line.includes('|')||!line.trim()))break;
+        if(isQuote&&!/^[ \t]*>/.test(line))break;
+        if(fence){const close=/^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);if(close&&close[1][0]===fence[1][0]&&close[1].length>=fence[1].length){limit++;break;}}
+        if(isNote&&/^[ \t]*:::[ \t]*$/.test(line)){limit++;break;}
+        limit++;
+      }
+      const sourceIndent=columns(ws(lines[i]));const local=lines.slice(i,limit).map(l=>l.slice(prefixAt(l,sourceIndent))),lf=fenceInfo(local);
+      let type,block;
+      if(isQuote){type='quote';block={start:0,end:local.length-1};}
+      else if(fence){
+        if(allowTables&&(block=tableInfo(local,lf).get(0))?.rich)type='table';
+        else if(!base&&(block=global.FRBDiagramComponent?.fenceBlocks(local,lf)?.get(0)))type='layout';
+        else {block=lf.get(0)?.block;if(!block)return null;type='fence';}
+      }else if(isNote){block=noteInfo(local,lf).get(0)?.block;type='note';}
+      else if(isHTML){block=htmlBlocks(local,lf).get(0);type='html';}
+      else if(isLayout){block=global.FRBLayoutCore?.info(local,lf)?.get(0);type='layout';}
+      else if(isTable){block=tableInfo(local,lf).get(0);type='table';}
+      if(!block||block.start!==0)return null;
+      // Custom layout internals use absolute source offsets; retain their legacy
+      // root-only editing path until the layout adapter supports container offsets.
+      if(type==='layout'&&base)return null;
+      const end=i+block.end;
+      if(type==='layout'){
+        const offset=b=>({...b,start:b.start+i,end:b.end+i,...(b.children?{children:b.children.map(offset)}:{}),...(b.legend?{legend:{...b.legend,line:b.legend.line+i,prefix:/^[ \t]*<legend>/.exec(lines[b.legend.line+i])[0]}}:{})});block=offset(block);
+      }else block={...block,start:i,end};
+      Object.assign(block,{type,owner,base,sourceIndent,local:local.slice(0,end-i+1)});
+      for(let j=i;j<=end;j++){
+        const n=j-i;
+        if(type==='fence')fences.set(j,{block,fence:lf.get(n)?.fence||false});
+        else if(type==='note')notes.set(j,{block,boundary:j===i||j===end});
+        else if(type==='table')tables.set(j,block);
+        else if(type==='html')html.set(j,block);
+        else if(type==='layout')layouts.set(j,block);
+      }
+      return block;
+    };
+    const lists=listInfo(lines,new Map(),new Set(Array.from({length:properties?properties.end+1:0},(_,i)=>i)),recognize);
+    return {lists,fences,tables,notes,html,layouts,prefixAt};
+  }
+  const indentBlock=(text,base)=>base?text.split('\n').map(l=>l?' '.repeat(base)+l:'').join('\n'):text;
   function appendSafeInline(parent,text){
     // Only literal strong tags receive presentation; everything else is text.
     let last=0;for(const m of text.matchAll(/<strong>([^<>]*)<\/strong>/g)){
@@ -107,17 +163,20 @@
   }
   // Pure source conversion shared by the browser export and the document host.
   function exportStandardMarkdown(raw){
-      const lines=normalized(raw).split('\n'),tables=tableInfo(lines,fenceInfo(lines));let result=[];
-      if(![...tables.values()].some(t=>t.rich)&&!global.FRBLayoutCore?.info(lines,fenceInfo(lines)).size)return raw;
-      for(let i=0;i<lines.length;i++){const t=tables.get(i);if(t?.rich&&t.start===i){result.push(standardTable(t.model));i=t.end;}else result.push(lines[i]);}
-      const eol=raw.match(/\r\n|\r|\n/g)||[];let out=result.join('\n');if(global.FRBLayoutCore){const ls=out.split('\n');out=global.FRBLayoutCore.standard(ls,global.FRBLayoutCore.info(ls,fenceInfo(ls)));}return eol.length&&eol.every(x=>x===eol[0])&&eol[0]!=='\n'?out.replace(/\n/g,eol[0]):out;
+      let lines=normalized(raw).split('\n');const opts={properties:global.FRBDocumentProperties?.parse(raw)};
+      let structure=documentStructure(lines,opts);const layoutBlocks=new Map([...structure.layouts].filter(([,b])=>!b.fenced));
+      if(![...structure.tables.values()].some(t=>t.rich)&&!layoutBlocks.size)return raw;
+      if(layoutBlocks.size){lines=global.FRBLayoutCore.standard(lines,layoutBlocks).split('\n');structure=documentStructure(lines,opts);}
+      const tables=structure.tables,result=[];
+      for(let i=0;i<lines.length;i++){const t=tables.get(i);if(t?.rich&&t.start===i){result.push(indentBlock(standardTable(t.model),t.sourceIndent||0));i=t.end;}else result.push(lines[i]);}
+      const eol=raw.match(/\r\n|\r|\n/g)||[];const out=result.join('\n');return eol.length&&eol.every(x=>x===eol[0])&&eol[0]!=='\n'?out.replace(/\n/g,eol[0]):out;
   }
   function analyzeStandardMarkdown(raw){
     const warnings=[];
     const add=(line,message)=>warnings.push({line,message});
     function inspect(text,offset=0,depth=0){
       if(depth>7)return;
-      const lines=normalized(text).split('\n'),fences=fenceInfo(lines),tables=tableInfo(lines,fences);
+      const lines=normalized(text).split('\n'),{fences,tables,notes}=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(text)});
       for(const [i,t] of tables){if(i!==t.start||!t.rich)continue;
         const m=t.model,style=(r,c)=>({align:m.align[c],...m.styles?.table,...m.styles?.rows?.[r],...m.styles?.cells?.[r]?.[c]});
         if(m.sizes&&[...m.sizes.rows,...m.sizes.cols].some(x=>x!==null))add(offset+i+1,'テーブルの列幅・行高の指定が失われます。');
@@ -130,7 +189,7 @@
       }
       const visit=b=>{if(['box','row','column'].includes(b.kind))add(offset+b.start+1,'レイアウト（'+b.kind+'）が失われます。');if(b.kind==='diagram')add(offset+b.start+1,'独自の図ブロックがMermaidに変換されます。');for(const child of b.children||[])visit(child);};
       for(const [i,b] of global.FRBLayoutCore?.info(lines,fences)||[])if(i===b.start)visit(b);
-      for(const [i,n] of noteInfo(lines,fences))if(i===n.block.start)add(offset+i+1,'独自の注記ブロックは原文を保持しますが、通常のMarkdownでは同じ表示になりません。');
+      for(const [i,n] of notes)if(i===n.block.start)add(offset+i+1,'独自の注記ブロックは原文を保持しますが、通常のMarkdownでは同じ表示になりません。');
     }
     inspect(raw);
     const markdown=exportStandardMarkdown(raw);
@@ -269,7 +328,7 @@
         // menu on its own scroll listener. Only an invoked command edits.
         let selection={from:cm.getCursor('from'),to:cm.getCursor('to'),text:cm.getSelection()};
         if(!cm.somethingSelected()&&!e.target.closest('textarea,input')&&(e.button===2||e.clientX||e.clientY)){
-          let at=cm.coordsChar({left:e.clientX,top:e.clientY},'window');
+          let at=cm.coordsChar({left:e.clientX,top:e.clientY},'window');const widget=e.target.closest('[data-frb-block-start]');if(widget)at=pos(Number(widget.dataset.frbBlockStart),0);
           const header=this._mode==='live-preview'&&this.depth===0?global.FRBDocumentProperties?.parse(original):null;
           if(header&&header.end<cm.lastLine()&&at.line<=header.end)at=pos(header.end+1,0);
           selection={from:at,to:at,text:''};
@@ -323,13 +382,48 @@
     _openCommandMenu({selection,original=this.getValue(),anchor,slash=false}){
       if(!this.cm||!global.FRBContextMenu||!global.FRBMarkdownSnippets)return;
       this._contextPopup?.close();const cm=this.cm;
-        const catalog=global.FRBMarkdownSnippets;const readOnly=!!cm.getOption('readOnly');const run=id=>{if(this.cm===cm&&this.getValue()===original)catalog.apply(this,id,selection);};const restore=()=>{if(this.cm!==cm||this.getValue()!==original)return false;cm.focus();cm.setSelection(selection.from,selection.to);return true;};const copy=()=>{if(restore()&&selection.text)document.execCommand('copy');};const cut=()=>{if(restore()&&selection.text&&!readOnly)document.execCommand('cut');};const pasteText=()=>{if(!restore()||readOnly)return;const fallback=()=>{if(!restore())return;if(!document.execCommand('paste'))alert('クリップボードを読み取れません。Ctrl+V で貼り付けてください。');};if(navigator.clipboard?.readText)navigator.clipboard.readText().then(text=>{if(this.cm===cm&&this.getValue()===original&&!cm.getOption('readOnly')&&cm.hasFocus()){cm.setSelection(selection.from,selection.to);cm.replaceSelection(text,'end','+input');}}).catch(fallback);else fallback();};const paste=()=>{if(!restore()||readOnly)return;if(!this.options.template||this.depth!==0||!navigator.clipboard?.read)return pasteText();navigator.clipboard.read().then(async entries=>{if(this.cm!==cm||this.getValue()!==original)return;for(const entry of entries){const type=entry.types.find(t=>t.startsWith('image/'));if(type){const blob=await entry.getType(type);if(this.cm===cm&&this.getValue()===original)this._pasteImage(blob,selection);return;}}pasteText();}).catch(()=>pasteText());};const items=[{id:'cut',label:'切り取り',icon:'cut',shortcut:'Ctrl+X',disabled:readOnly||!selection.text,run:cut},{id:'copy',label:'コピー',icon:'copy',shortcut:'Ctrl+C',disabled:!selection.text,run:copy},{id:'paste',label:'貼り付け',icon:'paste',shortcut:'Ctrl+V',disabled:readOnly,run:paste}];const descriptor=global.FRBDocumentCommands?.selectedDescriptor(selection.text);if(descriptor&&this._openSelectedDatasource){const pathOrigin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'quick-dive',label:'ちょい掘り！',icon:'search',run:()=>this._openSelectedDatasource(descriptor,selection,original,pathOrigin)});}if(!slash&&this._openMarkdownOutline){const origin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'markdown-quick-dive',label:descriptor&&this._openSelectedDatasource?'このMarkdownをちょい掘り！':'ちょい掘り！',icon:'search',run:()=>this._openMarkdownOutline(original,origin)});}if(!readOnly){items.push({separator:true},...catalog.groups.filter(group=>group.items.some(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap))).map(group=>({label:group.label,icon:'format',children:group.items.filter(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap)).map(c=>({id:c.id,label:c.label,icon:'format',run:()=>run(c.id)}))})));}if(!readOnly&&this.options.template){const props=this._templateProperties(),shared={...this.options.template.config.variables,...this.options.template.config.image_roots};const group=(label,keys)=>({label,icon:'format',children:keys.map(key=>({label:'%'+key+'%',icon:'format',run:()=>{if(restore())cm.replaceSelection('%'+key+'%','end','+input');}}))});const children=[group('文書プロパティ',Object.keys(props)),group('共通変数',Object.keys(shared).filter(k=>!Object.hasOwn(props,k)))].filter(x=>x.children.length);if(children.length)items.push({label:'テンプレート',icon:'format',children});}if(!readOnly&&this._openTreasureBox){items.splice(3,0,{separator:true},{id:'treasure',label:'宝箱から探索',icon:'search',run:()=>this._openTreasureBox(selection.to,original)});}if(!readOnly&&this._openDatasource){let hasDocumentSource=false;try{const source=global.FRBDocumentProperties?.source(original);hasDocumentSource=source?.type==='json'||source?.type==='sqlite';}catch{}if(!this._openTreasureBox||hasDocumentSource)items.push({id:'data',label:'データソースを探索',icon:'search',run:origin=>this._openDatasource(selection.to,original,origin)});}if(slash&&!readOnly)items.push({separator:true},{id:'/',label:'文字 / を入力',icon:'format',run:()=>{if(restore())cm.replaceSelection('/','end','+input');}});const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this._contextPopup===popup){this._contextPopup=null;if(slash&&this.cm===cm)cm.focus();}}});this._contextPopup=popup;popup.open({items,anchor,toolbar:!readOnly&&selection.text?pop=>global.FRBFormatToolbar.create([{id:'bold',label:'太字',text:'B',run:()=>run('bold')},{id:'italic',label:'斜体',text:'I',run:()=>run('italic')},{id:'strike',label:'打ち消し',text:'S',run:()=>run('strike')},{id:'inlinecode',label:'コード',icon:'code',run:()=>run('inlinecode')}],pop):null});if(slash)popup.main?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+        const catalog=global.FRBMarkdownSnippets;const readOnly=!!cm.getOption('readOnly');const run=id=>{if(this.cm===cm&&this.getValue()===original)catalog.apply(this,id,selection);};const restore=()=>{if(this.cm!==cm||this.getValue()!==original)return false;cm.focus();cm.setSelection(selection.from,selection.to);return true;};const copy=()=>{if(restore()&&selection.text)document.execCommand('copy');};const cut=()=>{if(restore()&&selection.text&&!readOnly)document.execCommand('cut');};const pasteText=()=>{if(!restore()||readOnly)return;const fallback=()=>{if(!restore())return;if(!document.execCommand('paste'))alert('クリップボードを読み取れません。Ctrl+V で貼り付けてください。');};if(navigator.clipboard?.readText)navigator.clipboard.readText().then(text=>{if(this.cm===cm&&this.getValue()===original&&!cm.getOption('readOnly')&&cm.hasFocus()){cm.setSelection(selection.from,selection.to);cm.replaceSelection(text,'end','+input');}}).catch(fallback);else fallback();};const paste=()=>{if(!restore()||readOnly)return;if(!this.options.template||this.depth!==0||!navigator.clipboard?.read)return pasteText();navigator.clipboard.read().then(async entries=>{if(this.cm!==cm||this.getValue()!==original)return;for(const entry of entries){const type=entry.types.find(t=>t.startsWith('image/'));if(type){const blob=await entry.getType(type);if(this.cm===cm&&this.getValue()===original)this._pasteImage(blob,selection);return;}}pasteText();}).catch(()=>pasteText());};const items=[{id:'cut',label:'切り取り',icon:'cut',shortcut:'Ctrl+X',disabled:readOnly||!selection.text,run:cut},{id:'copy',label:'コピー',icon:'copy',shortcut:'Ctrl+C',disabled:!selection.text,run:copy},{id:'paste',label:'貼り付け',icon:'paste',shortcut:'Ctrl+V',disabled:readOnly,run:paste}];const descriptor=global.FRBDocumentCommands?.selectedDescriptor(selection.text);if(descriptor&&this._openSelectedDatasource){const pathOrigin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'quick-dive',label:'ちょい掘り！',icon:'search',run:()=>this._openSelectedDatasource(descriptor,selection,original,pathOrigin)});}if(!slash&&this._openMarkdownOutline){const origin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'markdown-quick-dive',label:descriptor&&this._openSelectedDatasource?'このMarkdownをちょい掘り！':'ちょい掘り！',icon:'search',run:()=>this._openMarkdownOutline(original,origin)});}if(!readOnly&&!slash&&!selection.text){const indent=this._indentCommands(selection.to.line,original);if(indent.length)items.push({separator:true},...indent);}if(!readOnly){items.push({separator:true},...catalog.groups.filter(group=>group.items.some(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap))).map(group=>({label:group.label,icon:'format',children:group.items.filter(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap)).map(c=>({id:c.id,label:c.label,icon:'format',run:()=>run(c.id)}))})));}if(!readOnly&&this.options.template){const props=this._templateProperties(),shared={...this.options.template.config.variables,...this.options.template.config.image_roots};const group=(label,keys)=>({label,icon:'format',children:keys.map(key=>({label:'%'+key+'%',icon:'format',run:()=>{if(restore())cm.replaceSelection('%'+key+'%','end','+input');}}))});const children=[group('文書プロパティ',Object.keys(props)),group('共通変数',Object.keys(shared).filter(k=>!Object.hasOwn(props,k)))].filter(x=>x.children.length);if(children.length)items.push({label:'テンプレート',icon:'format',children});}if(!readOnly&&this._openTreasureBox){items.splice(3,0,{separator:true},{id:'treasure',label:'宝箱から探索',icon:'search',run:()=>this._openTreasureBox(selection.to,original)});}if(!readOnly&&this._openDatasource){let hasDocumentSource=false;try{const source=global.FRBDocumentProperties?.source(original);hasDocumentSource=source?.type==='json'||source?.type==='sqlite';}catch{}if(!this._openTreasureBox||hasDocumentSource)items.push({id:'data',label:'データソースを探索',icon:'search',run:origin=>this._openDatasource(selection.to,original,origin)});}if(slash&&!readOnly)items.push({separator:true},{id:'/',label:'文字 / を入力',icon:'format',run:()=>{if(restore())cm.replaceSelection('/','end','+input');}});const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this._contextPopup===popup){this._contextPopup=null;if(slash&&this.cm===cm)cm.focus();}}});this._contextPopup=popup;popup.open({items,anchor,toolbar:!readOnly&&selection.text?pop=>global.FRBFormatToolbar.create([{id:'bold',label:'太字',text:'B',run:()=>run('bold')},{id:'italic',label:'斜体',text:'I',run:()=>run('italic')},{id:'strike',label:'打ち消し',text:'S',run:()=>run('strike')},{id:'inlinecode',label:'コード',icon:'code',run:()=>run('inlinecode')}],pop):null});if(slash)popup.main?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+    }
+    blockInsertionIndent(from,id){
+      if(this._mode==='source'||!['table','codeblock','quote','rule','info','warn','alert','details0','details1','definition','h1','h2','h3','h4','h5','h6'].includes(id))return 0;
+      const lines=this.cm.getValue().split('\n'),{lists}=documentStructure(lines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(this.getValue()):null});
+      if(from.ch!==lines[from.line]?.length)return 0;
+      const li=lists.get(from.line);if(li?.kind==='item')return li.contentCol;
+      if(li?.kind==='continuation'&&li.owner)return li.owner.contentCol;
+      if(!lines[from.line].trim()&&from.ch){let j=from.line-1;while(j>=0&&!lines[j].trim())j--;let q=lists.get(j),owner=q?.kind==='item'?q:q?.owner;while(owner&&columns(lines[from.line])<owner.contentCol)owner=owner.parent;return owner?.contentCol||0;}
+      return 0;
+    }
+    _indentCommands(line,original){
+      if(this._mode==='source'||this.options.compact||this._readonly||!this._enabled)return [];
+      const lines=normalized(original).split('\n'),opts={allowTables:this.options.allowTables!==false,properties:this.depth===0?global.FRBDocumentProperties?.parse(original):null};
+      if(opts.properties&&line<=opts.properties.end||!lines[line]?.trim())return [];
+      const {lists}=documentStructure(lines,opts),li=lists.get(line),block=li?.block;
+      if(block?.type==='layout')return [];
+      let start=block?.start??line,end=block?.end??line,owner=li?.owner||null;
+      if(li?.kind==='item'){
+        owner=li.parent;for(let j=line+1;j<lines.length;j++){const q=lists.get(j);if(!q){if(!lines[j].trim())continue;break;}if(q.depth<li.depth||q.kind==='item'&&q.depth===li.depth)break;end=j;}
+      }else if(li?.kind==='code')return [];
+      else if(!block&&li?.kind==='continuation'){while(end+1<lines.length&&lists.get(end+1)?.kind==='continuation'&&lists.get(end+1)?.owner===owner)end++;}
+      const item=li?.kind==='item';const oldBase=item?li.indent:owner?.contentCol||0;
+      let previous=null;
+      for(let j=start-1;j>=0;j--){const q=lists.get(j);if(q?.kind==='item'&&(item?q.depth===li.depth:q.depth===(owner?owner.depth+1:0))){previous=q;break;}if(q?.kind==='item'&&q.depth<(item?li.depth:owner?owner.depth+1:0)||!q&&lines[j].trim())break;}
+      const choices=[['indent-increase','インデントを増やす',previous,item?previous?.contentCol:previous?.contentCol],['indent-decrease','インデントを減らす',owner?.parent,item?owner?.indent:owner?.parent?.contentCol??0]];
+      return choices.map(([id,label,targetOwner,target])=>{
+        let replacement=null;
+        if(target!==undefined&&(id!=='indent-decrease'||owner)&&target!==oldBase){
+          const delta=target-oldBase,copy=lines.slice();
+          for(let j=start;j<=end;j++){const w=/^[ \t]*/.exec(copy[j])[0];if(copy[j].trim())copy[j]=' '.repeat(Math.max(0,columns(w)+delta))+copy[j].slice(w.length);}
+          const next=documentStructure(copy,opts).lists.get(start),actualOwner=item?next?.parent:next?.owner;
+          if((actualOwner?.line??null)===(targetOwner?.line??null)&&(!block||next?.block?.type===block.type&&next.block.end===end)&&(!item||next?.kind==='item')&&(!['rule','setext-underline'].includes(li?.kind)||next?.kind===li.kind)&&next?.kind!=='code')replacement=copy.slice(start,end+1).join('\n');
+        }
+        return {id,label,icon:id==='indent-increase'?'right':'left',disabled:replacement===null,run:()=>{if(replacement===null||this.getValue()!==original||this.cm.getOption('readOnly'))return;const cm=this.cm;cm.replaceRange(replacement,pos(start,0),pos(end,lines[end].length),'frb-indent');cm.focus();}};
+      });
     }
     _listKey(key){
       const cm=this.cm,pass=global.CodeMirror.Pass;if(!cm||cm.getOption('readOnly')||this._composing)return pass;
       if(this.options.compact&&key==='Shift-Enter')return pass;
       if(this._mode==='source'||cm.somethingSelected()){if(key==='Tab'){cm.replaceSelection('    ','end','+input');return;}return pass;}
-      const p=cm.getCursor(),lines=cm.getValue().split('\n'),f=fenceInfo(lines),all=listInfo(lines,f),li=all.get(p.line),s=lines[p.line];
+      const p=cm.getCursor(),lines=cm.getValue().split('\n'),{fences:f,lists:all}=documentStructure(lines,{allowTables:this.options.allowTables!==false,properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),li=all.get(p.line),s=lines[p.line];
       if(li?.kind!=='item'){if(key==='Tab'&&f.has(p.line)){cm.replaceSelection('    ','end','+input');return;}return pass;}
       const task=/^\[([ xX])\](?:[ \t]+|$)/.exec(s.slice(li.prefix));
       const prefixEnd=li.prefix+(task?.[0].length||0);
@@ -348,7 +442,7 @@
         const map=all;let previous=null;for(let i=p.line-1;i>=0;i--){const q=map.get(i);if(q?.kind==='item'&&q.depth===li.depth){previous=q;break;}if(q?.kind==='item'&&q.depth<li.depth||!q&&lines[i].trim())break;}
         if(!previous)return;target=previous.contentCol;
       }
-      const delta=target-li.indent;if(!delta)return;const changes=[];for(let i=p.line;i<lines.length;i++){const q=all.get(i);if(i!==p.line&&(!q||q.depth<=li.depth&&q.kind==='item'||q.depth<li.depth))break;const w=/^[ \t]*/.exec(lines[i])[0];changes.push([i,w.length,' '.repeat(Math.max(0,columns(w)+delta))]);}
+      const delta=target-li.indent;if(!delta)return;const changes=[];for(let i=p.line;i<lines.length;i++){const q=all.get(i);if(i!==p.line&&!q&&!lines[i].trim())continue;if(i!==p.line&&(!q||q.depth<=li.depth&&q.kind==='item'||q.depth<li.depth))break;const w=/^[ \t]*/.exec(lines[i])[0];changes.push([i,w.length,' '.repeat(Math.max(0,columns(w)+delta))]);}
       cm.operation(()=>{for(const [i,n,v] of changes.reverse())cm.replaceRange(v,pos(i,0),pos(i,n),'+input');cm.setCursor(p.line,Math.max(0,p.ch-li.rawIndent.length+target));});
     }
     static mountCell(host,{value,initial,point,label,theme='light',depth=1,listSymbols}){
@@ -366,9 +460,9 @@
     ownsFocus(node){return !!node&&(this._inlineEdit?.editor?.ownsFocus(node)||this.root?.contains(node)||this._contextPopup?.layer.contains(node)||this._grids.some(g=>g.menu?.contains(node)||g.editing?.component?.ownsFocus?.(node)));}
     commitPendingEdits(){if(this._inlineEdit)this._inlineEdit.finish(true);for(const grid of [...this._grids])if(grid.editing)grid.finish(true,null,false);}
     static renderCell(value,options={},depth=1){
-      const lines=normalized(value).split('\n'),fences=fenceInfo(lines),tables=depth>=MAX_TABLE_DEPTH?new Map():tableInfo(lines,fences),layouts=new Map([...(global.FRBDiagramComponent?.fenceBlocks(lines,fences)||[]),...(global.FRBLayoutCore?.info(lines,fences)||[])]);
+      const lines=normalized(value).split('\n'),structure=documentStructure(lines,{allowTables:depth<MAX_TABLE_DEPTH}),{tables,layouts}=structure;
       const blocks=new Map([...tables,...layouts]);
-      return global.FRBMarkdownCore.render(value,{...options,tableBlocks:blocks,renderTable:block=>{if(block.kind)return MarkdownEditor.renderLayout(block,lines,depth);const wrap=document.createElement('span');wrap.className='frb-nested-preview';const grid=new global.FRBTableEditor({model:blockModel(block),previewOnly:true,readOnly:true,disabled:true,renderValue:(v,o)=>MarkdownEditor.renderCell(v,{...o,listSymbols:options.listSymbols},depth+1)});grid.mount(wrap);return wrap;}});
+      return global.FRBMarkdownCore.render(value,{...options,structure,tableBlocks:blocks,renderTable:block=>{if(block.kind)return MarkdownEditor.renderLayout(block,lines,depth);const wrap=document.createElement('span');wrap.className='frb-nested-preview';const grid=new global.FRBTableEditor({model:blockModel(block),previewOnly:true,readOnly:true,disabled:true,renderValue:(v,o)=>MarkdownEditor.renderCell(v,{...o,listSymbols:options.listSymbols},depth+1)});grid.mount(wrap);return wrap;}});
     }
     static renderLayout(block,lines,depth){const wrap=document.createElement('span');wrap.className='frb-layout-widget';wrap.append(global.FRBLayoutCore.render(block,lines,v=>MarkdownEditor.renderCell(v,{},depth)));return wrap;}
     // One local editing session, shared by layout text and rich table source. The parent
@@ -499,11 +593,11 @@
       if(!this._enabled||this._inlineEdit)return;
       const cm=this.cm,from=pos(block.start,0),to=pos(block.end,lines[block.end].length),original=lines.slice(block.start,block.end+1).join('\n');
       const rect=wrap.getBoundingClientRect();const panel=document.createElement('span');panel.className='frb-grid-source-panel';panel.style.width=rect.width+'px';panel.style.height=rect.height+'px';
-      const input=document.createElement('textarea');input.className='frb-grid-source-input';input.setAttribute('aria-label',block.rich?'テーブルのJSON原文':'テーブルのMarkdown原文');input.spellcheck=false;input.readOnly=this._readonly;input.wrap='off';input.value=block.rich?lines.slice(block.start+1,block.end).join('\n'):original;const initial=input.value;
+      const input=document.createElement('textarea');input.className='frb-grid-source-input';input.setAttribute('aria-label',block.rich?'テーブルのJSON原文':'テーブルのMarkdown原文');input.spellcheck=false;input.readOnly=this._readonly;input.wrap='off';input.value=block.rich?(block.local||lines.slice(block.start,block.end+1)).slice(1,-1).join('\n'):(block.local||lines.slice(block.start,block.end+1)).join('\n');const initial=input.value;
       const bar=document.createElement('span');bar.className='frb-grid-source-bar';const accept=document.createElement('button'),cancel=document.createElement('button');accept.type=cancel.type='button';accept.textContent='✓';accept.title='表に戻る（Ctrl+Enter）';cancel.textContent='×';cancel.title='取り消し（Esc）';bar.append(accept,cancel);panel.append(bar,input);grid.root.hidden=true;wrap.append(panel);
       const resize=()=>wrap.dispatchEvent(new Event('frb-diagram-resize'));const expansion=this._sourceExpansion(input,{frame:panel,controls:bar,placement:'bar',notify:resize});
       const restore=()=>{expansion.dispose();panel.remove();grid.root.hidden=false;resize();};
-      const session=this._startInline(panel,null,()=>{if(input.value===initial)return;try{if(block.rich){if(!validRichTable(JSON.parse(input.value)))throw Error('表の定義が不正です');}else{const ls=input.value.split('\n'),parsed=tableInfo(ls,fenceInfo(ls)).get(0);if(!parsed||parsed.end!==ls.length-1||parsed.rich)throw Error('表の定義が不正です');}}catch{input.setAttribute('aria-invalid','true');input.title='JSONまたは表の定義が不正です';throw Error(input.title);}if(this._readonly||!this._enabled||cm.getRange(from,to)!==original)throw Error('表が変更されました');const text=block.rich?'```frb-table\n'+input.value+'\n```':input.value;return ()=>cm.replaceRange(text,from,to,'frb-table');},restore,()=>input.focus({preventScroll:true}));
+      const session=this._startInline(panel,null,()=>{if(input.value===initial)return;try{if(block.rich){if(!validRichTable(JSON.parse(input.value)))throw Error('表の定義が不正です');}else{const ls=input.value.split('\n'),parsed=tableInfo(ls,fenceInfo(ls)).get(0);if(!parsed||parsed.end!==ls.length-1||parsed.rich)throw Error('表の定義が不正です');}}catch{input.setAttribute('aria-invalid','true');input.title='JSONまたは表の定義が不正です';throw Error(input.title);}if(this._readonly||!this._enabled||cm.getRange(from,to)!==original)throw Error('表が変更されました');const text=block.rich?'```frb-table\n'+input.value+'\n```':input.value;return ()=>cm.replaceRange(indentBlock(text,block.sourceIndent||0),from,to,'frb-table');},restore,()=>input.focus({preventScroll:true}));
       session.onDispose=()=>expansion.dispose();accept.onclick=()=>{try{session.finish(true);}catch{input.focus({preventScroll:true});}};cancel.onclick=()=>session.finish(false);input.oninput=()=>{input.removeAttribute('aria-invalid');input.title='';};wrap.dispatchEvent(new Event('frb-diagram-resize'));
     }
     // Explicit source is a local overlay, never an uncollapsed CodeMirror block.
@@ -558,7 +652,7 @@
     _markWidget(block,lines,wrap){
       // Every composite widget is atomic until an explicit source command.
       // CodeMirror must not reveal tags merely because a margin was clicked.
-      wrap.addEventListener('mousedown',e=>{if(e.target===wrap){e.preventDefault();e.stopPropagation();}});
+      wrap.dataset.frbBlockStart=block.start;wrap.addEventListener('mousedown',e=>{if(e.target===wrap){e.preventDefault();e.stopPropagation();}});
       const mark=this.cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:false,...(block.properties?{inclusiveLeft:true}:{})});this._marks.push(mark);this._findWidgets.push({block,wrap});wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});
     }
 
@@ -822,7 +916,7 @@
         // A fenced code block remains a code block while editing. Each visible
         // segment owns only its source span; blank lines and fences are untouched.
         const inner=block.inner, fences=fenceInfo(inner);
-        const changePart=(start,end,next,origin)=>{const all=lines.slice(block.start,block.end+1);all.splice(1+start,end-start,...next.split('\n'));change(all,origin);};
+        const changePart=(start,end,next,origin)=>{const all=lines.slice(block.start,block.end+1);all.splice(1+start,end-start,...indentBlock(next,block.sourceIndent||0).split('\n'));change(all,origin);};
         for(let i=0;i<inner.length;){const f=fences.get(i);
           if(f?.fence&&f.block.start===i&&f.block.closed){const start=i+1,end=f.block.end,raw=inner.slice(start,end).join('\n');
             const language=inner[i].replace(/^ {0,3}(?:`{3,}|~{3,})[ \t]*/, '').trim().split(/\s+/)[0];const pre=document.createElement('pre');pre.className='frb-detail-code';const render=()=>{if(this.options.compact)pre.textContent=raw||' ';else global.FRBMarkdownCore.renderCode(pre,raw,language);};render();body.append(pre);
@@ -870,8 +964,8 @@
       const current=()=>cm.getRange(pos(block.start,0),pos(block.end,lines[block.end].length))===original;
       const source=p=>{if(this._enabled&&current())this._richTableSource(block,lines,wrap,grid);};
       const grid=new global.FRBTableEditor({model:this._tableModel(block),selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>{const preview=MarkdownEditor.renderCell(v,{...options,listSymbols:this.options.listSymbols},this.depth+1);if(wrap.classList.contains('frb-document-table-auto')&&preview.children.length===1&&preview.firstElementChild.matches('.frb-md-line:not(.frb-md-list):not(.frb-md-heading):not(.frb-md-quote)')&&/^[\x21-\x7e]{1,8}$/.test(preview.textContent))preview.classList.add('frb-table-short-token');return preview;},createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1,listSymbols:this.options.listSymbols}),readOnly:this._readonly,disabled:!this._enabled,cellInsertions:[...(this.depth+1<MAX_TABLE_DEPTH?[{id:'table',label:'表の追加',value:'|  |  |\n| --- | --- |\n|  |  |'}]:[]),...Object.entries(global.FRBLayoutCore?.templates||{}).filter(([k])=>['box','row','column','diagram','fieldset'].includes(k)).map(([id,value])=>({id,label:({box:'Box',row:'Row',column:'Column',diagram:'Diagram',fieldset:'Fieldset'})[id],value}))],
-        onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;const text=this._tableSerialize(block,lines,model);if(text===original)return;this._pendingTable={start:block.start,selection,restore};cm.replaceRange(text,pos(block.start,0),pos(block.end,lines[block.end].length),'frb-table');},
-        onSource:source,onUndo:(redo,selection)=>{if(this._readonly||!this._enabled)return;this._pendingTable={start:block.start,selection,restore:true};redo?cm.redo():cm.undo();this._pendingTable=null;},onExit:()=>{cm.focus();},onFocus:()=>{this._gridFocusIntent=true;queueMicrotask(()=>{this._gridFocusIntent=false;});}});
+        onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;const localLines=block.local?[...lines.slice(0,block.start),...block.local]:lines;const serialized=this._tableSerialize(block,localLines,model);const text=block.sourceIndent&&!block.rich&&!serialized.startsWith('```')&&serialized.split('\n').length===block.local.length?serialized.split('\n').map((l,j)=>lines[block.start+j].slice(0,lines[block.start+j].length-block.local[j].length)+l).join('\n'):indentBlock(serialized,block.sourceIndent||0);if(text===original)return;this._pendingTable={start:block.start,selection,restore};cm.replaceRange(text,pos(block.start,0),pos(block.end,lines[block.end].length),'frb-table');},
+        documentCommands:()=>current()?this._indentCommands(block.start,cm.getValue()):[],onSource:source,onUndo:(redo,selection)=>{if(this._readonly||!this._enabled)return;this._pendingTable={start:block.start,selection,restore:true};redo?cm.redo():cm.undo();this._pendingTable=null;},onExit:()=>{cm.focus();},onFocus:()=>{this._gridFocusIntent=true;queueMicrotask(()=>{this._gridFocusIntent=false;});}});
       grid.mount(wrap);this._grids.push(grid);
       const edit=document.createElement('button');edit.className='frb-table-source-toggle';global.FRBMarkdownCore.sourceButton(edit,'表の原文を編集');edit.disabled=!this._enabled;wrap.append(edit);
       this._addSourceCopy(wrap,()=>current()?original:null);
@@ -904,8 +998,8 @@
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
         this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();for(let i=0;i<cm.lineCount();i++)for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
-        const lines=cm.getValue('\n').split('\n'),fences=fenceInfo(lines),tables=this.options.allowTables===false||this.depth>=MAX_TABLE_DEPTH?new Map():tableInfo(lines,fences),notes=noteInfo(lines,fences),html=htmlBlocks(lines,fences),layouts=new Map([...(global.FRBDiagramComponent?.fenceBlocks(lines,fences)||[]),...(global.FRBLayoutCore?.info(lines,fences)||[])]),blocks=new Set();
-        const properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
+        const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
+        const {lists,fences,tables,notes,html,layouts,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,
         // and resolved storage context before creating any overlapping marks.
@@ -917,10 +1011,6 @@
           else{entry.cancelDrag?.();entry.mark.clear();}
         }
         this._imageMarks=kept;
-        // A standalone HTML image can be a list continuation. Keep that parent context
-        // while retaining the existing safe HTML widget and exact source.
-        const imageLines=new Set([...html].filter(([i,h])=>h.kind==='readme'&&h.start===h.end&&/^[ \t]*<img\b/i.test(lines[i])).map(([i])=>i));
-        const lists=listInfo(lines,fences,new Set([...tables.keys(),...[...html.keys()].filter(i=>!imageLines.has(i)),...layouts.keys(),...[...notes].filter(([,n])=>n.boundary).map(([i])=>i),...Array.from({length:properties?properties.end+1:0},(_,i)=>i)]));
         const activeProperties=false;
         // Blank source lines separating list items are editing positions, not full
         // document paragraphs. Keep a small target; expand when the caret enters.
@@ -932,7 +1022,7 @@
         }
         const codeTokens=new Map();
         if(!this.options.compact)for(const [i,f] of fences){if(i!==f.block.start||tables.has(i)||layouts.has(i)||html.has(i))continue;
-          const language=lines[i].replace(/^ {0,3}(?:`{3,}|~{3,})[ \t]*/, '').trim().split(/\s+/)[0];
+          const language=f.block.local[0].replace(/^[ \t]*(?:`{3,}|~{3,})[ \t]*/, '').trim().split(/\s+/)[0];
           const end=f.block.closed?f.block.end:f.block.end+1,body=lines.slice(i+1,end),raw=body.join('\n');
           let row=i+1,offset=0;
           for(const t of global.FRBMarkdownCore.codeRanges(raw,language)){
@@ -946,15 +1036,19 @@
           if(listGaps.has(i)&&!a)this._line(i,'list-gap');
           if(properties&&i<=properties.end&&!activeProperties){if(i===0){const original=lines.slice(0,properties.end+1).join('\n');const wrap=global.FRBDocumentProperties.render(properties,()=>{if(!this._enabled)return;cm.setCursor(pos(1,0));cm.focus();this._dirtyPaint=true;this._paint();},{readOnly:this._readonly||!this._enabled,pick:this._pickDatasource,definitions:this.options.propertyDefinitions,collapsed:this._propertiesCollapsed,onFold:value=>{this._propertiesCollapsed=value;this.options.onPropertiesFold?.(value);},start:(host,commit,restore,focus)=>this._startInline(host,null,commit,restore,focus),apply:next=>{if(this._readonly||!this._enabled||cm.getRange(pos(0,0),pos(properties.end,lines[properties.end].length))!==original||next===original)return;cm.replaceRange(next,pos(0,0),pos(properties.end,lines[properties.end].length),'frb-properties');}});this._markWidget(properties,lines,wrap);}continue;}
           if(properties&&i<=properties.end&&activeProperties){this._line(i,'table-source');continue;}
-          const layout=layouts.get(i);if(layout){if(i===layout.start)this._layoutPreview(layout,lines);continue;}
-          const h=html.get(i);if(h){if(i===h.start){const li=lists.get(i);if(imageLines.has(i)&&li?.kind==='continuation'&&columns(/^[ \t]*/.exec(s)[0])>=li.owner.contentCol){this._line(i,'structured-continuation');this._line(i,'list-depth-'+Math.min(24,li.depth));}this._htmlPreview(h,lines);}continue;}
-          const table=tables.get(i);
-          if(table?.rich){if(i===table.start)this._tablePreview(table,lines);continue;}
-          if(f){this._line(i,'fenced');this._codeFences.set(i,f.block);if(i===f.block.start)this._line(i,'fenced-start');if(i===f.block.end)this._line(i,'fenced-end');if(f.fence){this._line(i,'fence');if(!blocks.has(f.block)){this._line(i,'fence-hidden');this._mark(i,0,s.length,{className:'frb-invisible-fence'});}else this._mark(i,0,s.length,{className:'frb-syntax'});}else for(const t of codeTokens.get(i)||[])this._mark(i,t.from,t.to,{className:'frb-code-token-'+t.kind});continue;}
-          if(h){this._line(i,'table-source');continue;}
+          const structure=lists.get(i),block=structure?.block,owner=structure?.owner;
+          const table=tables.get(i),h=html.get(i),layout=layouts.get(i),note=notes.get(i);
+          if(owner&&block){
+            this._line(i,'list-depth-'+Math.min(24,owner.depth));
+            this._line(i,table||h||layout?'structured-continuation':'nested-block');
+            if(table)this._line(i,'nested-table');
+          }
+          if(layout){if(i===layout.start)this._layoutPreview(layout,lines);continue;}
+          if(h){if(i===h.start)this._htmlPreview(h,lines);continue;}
           if(table){if(i===table.start)this._tablePreview(table,lines);continue;}
-          const note=notes.get(i);
-          if(note){this._line(i,'note-'+note.block.kind);if(i===note.block.start+1&&!note.boundary)this._line(i,'note-first-body');if(i===note.block.start)this._line(i,'note-start');if(i===note.block.end)this._line(i,'note-end');if(note.boundary){this._line(i,'note-boundary');if(a)this._mark(i,0,s.length,{className:'frb-syntax'});else{this._line(i,'note-hidden-boundary');this._mark(i,0,s.length,{className:'frb-invisible-fence'});}continue;}}
+          const trimPrefix=block?prefixAt(s,block.sourceIndent||0):0;
+          if(f){this._line(i,'fenced');this._codeFences.set(i,f.block);if(i===f.block.start)this._line(i,'fenced-start');if(i===f.block.end)this._line(i,'fenced-end');if(trimPrefix)this._mark(i,0,trimPrefix,{collapsed:true,clearOnEnter:true});if(f.fence){this._line(i,'fence');if(!blocks.has(f.block)){this._line(i,'fence-hidden');this._mark(i,trimPrefix,s.length,{className:'frb-invisible-fence'});}else this._mark(i,trimPrefix,s.length,{className:'frb-syntax'});}else for(const t of codeTokens.get(i)||[])this._mark(i,Math.max(trimPrefix,t.from),t.to,{className:'frb-code-token-'+t.kind});continue;}
+          if(note){this._line(i,'note-'+note.block.kind);if(i===note.block.start+1&&!note.boundary)this._line(i,'note-first-body');if(i===note.block.start)this._line(i,'note-start');if(i===note.block.end)this._line(i,'note-end');if(trimPrefix)this._mark(i,0,trimPrefix,{collapsed:true,clearOnEnter:true});if(note.boundary){this._line(i,'note-boundary');if(a)this._mark(i,trimPrefix,s.length,{className:'frb-syntax'});else{this._line(i,'note-hidden-boundary');this._mark(i,trimPrefix,s.length,{className:'frb-invisible-fence'});}continue;}}
           const rule=lists.get(i);
           if(rule?.kind==='rule'||rule?.kind==='setext-underline'){
             if(rule.owner){this._line(i,'structured-continuation');this._line(i,'list-depth-'+Math.min(24,rule.depth));}
@@ -966,18 +1060,18 @@
             }
             continue;
           }
-          let start=0;let m=/^( {0,3})(#{1,6})([ \t]+)(?=\S)/.exec(s);
+          let start=note?trimPrefix:0;let m=note||structure?.owner?null:/^( {0,3})(#{1,6})([ \t]+)(?=\S)/.exec(s);
           if(m){this._line(i,'heading-'+m[2].length);this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
-          else if((m=/^([ \t]*)(>)([ \t]?)/.exec(s))){this._line(i,'quote');if(this.options.compact)this._syntax(i,m[1].length,m[1].length+1,a,'│');else this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
+          else if(block?.type==='quote'&&(m=/^([ \t]*)(>)([ \t]?)/.exec(s))){this._line(i,'quote');if(m[1].length)this._mark(i,0,m[1].length,{collapsed:true,clearOnEnter:true});if(this.options.compact)this._syntax(i,m[1].length,m[1].length+1,a,'│');else this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
           else {const li=lists.get(i);
             if(li?.kind==='code'){
-              this._line(i,'indented-code');
+              this._line(i,'indented-code');if(li.owner){this._line(i,'nested-block');this._line(i,'list-depth-'+Math.min(24,li.depth));}
               if(lists.get(i-1)?.kind!=='code')this._line(i,'indented-code-start');
               if(lists.get(i+1)?.kind!=='code')this._line(i,'indented-code-end');
               if(!this.options.compact&&!a){const ws=/^[ \t]*/.exec(s)[0];const target=(li.owner?.contentCol||0)+(li.literalFence?0:4);let n=0;while(n<ws.length&&columns(ws.slice(0,n))<target)n++;if(n)this._mark(i,0,n,{collapsed:true,clearOnEnter:true});}
               continue;}
             if(li?.kind==='paragraph'){start=li.prefix;if(!a)this._mark(i,0,start,{collapsed:true,clearOnEnter:true});}
-            if(li?.kind==='continuation'){start=li.prefix;this._line(i,'structured-continuation');this._line(i,'list-depth-'+Math.min(24,li.depth));if(start)this._mark(i,0,start,{collapsed:true,clearOnEnter:true});}
+            if(li?.kind==='continuation'){start=li.prefix;this._line(i,'structured-continuation');this._line(i,'list-depth-'+Math.min(24,li.depth));if(start)this._mark(i,0,start,{collapsed:true,clearOnEnter:true});const heading=/^(#{1,6})[ \t]+(?=\S)/.exec(s.slice(start));if(heading){this._line(i,'heading-'+heading[1].length);this._syntax(i,start,start+heading[0].length,a);start+=heading[0].length;}}
             if(li?.kind==='item'){
               start=li.prefix;const task=/^\[([ xX])\](?:[ \t]+|$)/.exec(s.slice(start));
               this._line(i,'list-line');this._line(i,'structured-list');this._line(i,'list-depth-'+Math.min(24,li.depth));
@@ -1025,4 +1119,5 @@
   }
   global.FRBMarkdownEditor=MarkdownEditor;
   global.FRBMarkdownExport={exportStandardMarkdown,analyzeStandardMarkdown};
+  global.FRBMarkdownDocumentStructure=documentStructure;
 })(typeof window!=="undefined"?window:globalThis);

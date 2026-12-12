@@ -59,7 +59,7 @@
   const listMarker=s=>/^([ \t]*)([-+*]|\d{1,9}[.)])([ \t]+|$)/.exec(s);
   const listSymbols=['●','○','▪'];
   const listSymbol=(depth,symbols=listSymbols)=>Array.isArray(symbols)&&symbols.length?symbols[Math.min(depth,symbols.length-1)]||listSymbols[Math.min(depth,2)]:listSymbols[Math.min(depth,2)];
-  function listInfo(lines,fences=fenceInfo(lines),excluded=new Set()){
+  function listInfo(lines,fences=fenceInfo(lines),excluded=new Set(),recognize=null){
     const result=new Map(),stack=[];let blank=true,paragraph=false,nestedFence=null;
     for(let i=0;i<lines.length;i++){
       const s=lines[i];
@@ -83,6 +83,13 @@
       let parent=stack.length-1;while(parent>=0&&indent<stack[parent].contentCol)parent--;
       const base=parent<0?0:stack[parent].contentCol;
       const owner=parent<0?null:stack[parent],relative=indent-base;
+      // Atomic blocks claim their complete source range before line-level syntax.
+      // Their owning list remains on the stack for subsequent siblings.
+      const block=relative<=3&&recognize?.(i,owner,base);
+      if(block){
+        for(let j=i;j<=block.end;j++)result.set(j,{kind:'block',depth:parent,owner,prefix:0,block});
+        i=block.end;stack.length=parent+1;blank=false;paragraph=false;continue;
+      }
       const isRule=relative<=3&&horizontalRule(s.slice(ws.length));
       if(isRule){
         // A contiguous hyphen underline after a paragraph in the same container
@@ -109,10 +116,10 @@
         item.delimiter=kind;if(ordered&&prev?.delimiter===kind)item.number=prev.number+1;
         stack.length=depth;stack.push(item);result.set(i,item);blank=false;paragraph=Boolean(s.slice(item.prefix));continue;
       }
-      if(heading){stack.length=0;blank=false;paragraph=false;continue;}
+      if(heading&&parent<0){stack.length=0;blank=false;paragraph=false;continue;}
       if(parent>=0){const item=stack[parent];stack.length=parent+1;
         const code=indent-item.contentCol>=4&&(blank||!paragraph);
-        result.set(i,{kind:code?'code':'continuation',depth:parent,owner:item,prefix:ws.length});blank=false;paragraph=!code;continue;}
+        result.set(i,{kind:code?'code':'continuation',depth:parent,owner:item,prefix:ws.length});blank=false;paragraph=!code&&!/^#{1,6}(?:[ \t]|$)/.test(s.slice(ws.length));continue;}
       if(stack.length&&!blank&&paragraph){const item=stack.at(-1);result.set(i,{kind:'continuation',depth:item.depth,owner:item,prefix:ws.length});blank=false;continue;}
       stack.length=0;
       if(indent>=4&&(blank||!paragraph)){result.set(i,{kind:'code',depth:-1,prefix:0});paragraph=false;}
@@ -163,22 +170,22 @@
     }
     parent.append(plain(s.slice(last)));
   }
-  function render(value,{readOnly=true,onChange,tableBlocks,renderTable,listSymbols:symbols}={}){
+  function render(value,{readOnly=true,onChange,tableBlocks,renderTable,listSymbols:symbols,structure:documentStructure}={}){
     const root=document.createElement('span');root.className='frb-md-preview';
-    const raw=String(value),lines=raw.split(/\r\n|\r|\n/),endings=raw.match(/\r\n|\r|\n/g)||[],fences=fenceInfo(lines),lists=listInfo(lines,fences,new Set(tableBlocks?.keys()||[]));
+    const raw=String(value),lines=raw.split(/\r\n|\r|\n/),endings=raw.match(/\r\n|\r|\n/g)||[],fences=documentStructure?.fences||fenceInfo(lines),lists=documentStructure?.lists||listInfo(lines,fences,new Set(tableBlocks?.keys()||[]));
     let offset=0,pre=null;
     lines.forEach((s,i)=>{
       const start=offset;offset+=s.length+(endings[i]?.length||0);
-      const table=tableBlocks?.get(i);if(table&&renderTable){if(i===table.start)root.append(renderTable(table));return;}
+      const table=tableBlocks?.get(i);if(table&&renderTable){if(i===table.start){const node=renderTable(table);if(table.owner)node.style.marginInlineStart=((table.owner.depth+1)*1.6)+'em';root.append(node);}return;}
       const f=fences.get(i);
-      if(f){if(f.fence){if(i===f.block.start){pre=document.createElement('pre');pre.className='frb-md-fence';root.append(pre);}else pre=null;}else if(pre){if(i!==f.block.start+1)pre.append('\n');pre.append(s);}return;}
+      if(f){if(f.fence){if(i===f.block.start){pre=document.createElement('pre');pre.className='frb-md-fence';if(f.block.owner)pre.style.marginInlineStart=((f.block.owner.depth+1)*1.6)+'em';root.append(pre);}else pre=null;}else if(pre){if(i!==f.block.start+1)pre.append('\n');pre.append(f.block.local?.[i-f.block.start]??s);}return;}
       const line=document.createElement('span');line.className='frb-md-line';root.append(line);
       let body=s,m;
       const structure=lists.get(i);
       if(structure?.kind==='rule'){line.classList.add('frb-md-rule');if(structure.owner)line.style.marginInlineStart=((structure.depth+1)*1.6)+'em';return;}
       if(structure?.kind==='setext-underline'){if(structure.owner)line.style.paddingInlineStart=((structure.depth+1)*1.6)+'em';line.textContent=s.slice(structure.prefix);return;}
       if((m=/^ {0,3}(#{1,6})[ \t]+(?=\S)/.exec(s))){line.classList.add('frb-md-heading','frb-md-h'+m[1].length);body=s.slice(m[0].length);}
-      else if((m=/^[ \t]*>[ \t]?/.exec(s))){line.classList.add('frb-md-quote');body=s.slice(m[0].length);}
+      else if(structure?.kind!=='code'&&(m=/^[ \t]*>[ \t]?/.exec(s))){line.classList.add('frb-md-quote');if(structure?.owner)line.style.marginInlineStart=((structure.depth+1)*1.6)+'em';body=s.slice(m[0].length);}
       else {const li=lists.get(i);
         if(li?.kind==='code'){line.classList.add('frb-md-indented-code');line.textContent=s;return;}
         if(li?.kind==='paragraph'){body=s.slice(li.prefix);}

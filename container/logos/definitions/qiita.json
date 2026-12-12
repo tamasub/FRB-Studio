@@ -1,0 +1,12 @@
+{
+  "roots": ["blog"],
+  "definitions": [
+    {"id": "blog", "name": "ブログ", "kind": "namespace", "next": ["qiita"]},
+    {"id": "qiita", "name": "Qiita", "kind": "namespace", "next": ["all_articles"]},
+    {"id": "all_articles", "name": "全記事", "kind": "operation", "executor": "get_articles", "mode": "once", "result": "source", "next": ["tags", "title", "article_update"]},
+    {"id": "tags", "name": "タグ", "kind": "selector", "path": ["*", "tags", "*", "name"], "next": ["value_replace"]},
+    {"id": "title", "name": "タイトル", "kind": "selector", "path": ["*", "title"], "next": ["value_replace"]},
+    {"id": "value_replace", "name": "値置換", "kind": "operation", "executor": "replace_value", "mode": "foreach", "target": "selection", "result": "write_back", "next": ["tags", "title", "value_replace", "article_update"]},
+    {"id": "article_update", "name": "記事更新", "kind": "operation", "executor": "update_article", "mode": "foreach", "target": ["*"], "changed_only": true, "result": "collect", "next": []}
+  ]
+}

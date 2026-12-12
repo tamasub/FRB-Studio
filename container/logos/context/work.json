@@ -1,0 +1,20 @@
+{
+  "folders": {
+    "ダウンロード": {
+      "base": "user_home",
+      "relative": "Downloads"
+    }
+  },
+  "repositories": {
+    "FRB": "frb",
+    "FRB_Launch": "launch",
+    "FRB_Studio": "studio"
+  },
+  "groups": {
+    "全FRBリポジトリ": [
+      "FRB",
+      "FRB_Launch",
+      "FRB_Studio"
+    ]
+  }
+}
