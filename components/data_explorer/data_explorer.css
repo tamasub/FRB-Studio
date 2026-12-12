@@ -75,7 +75,7 @@
 /* In a small popup, completion participates in its own scrollable surface so
    it cannot mask the row selection or insert controls. */
 .frb-airgrid-window .frb-data-search.studio-smart-search-popup-open{display:grid;grid-template-columns:minmax(0,1fr) auto}
-.frb-airgrid-window .frb-data-search .studio-smart-search-suggestions{position:relative!important;grid-column:1/-1;left:0!important;top:0!important;width:100%!important;max-height:135px;box-shadow:none}
+.frb-airgrid-window .frb-data-search .studio-smart-search-suggestions{position:relative!important;grid-column:1/-1;left:0!important;top:0!important;width:min(480px,100%)!important;max-width:100%;justify-self:start;max-height:135px;box-shadow:none}
 .frb-airgrid-window .studio-smart-search-option-list{max-height:95px}
 
 .frb-json-choices .frb-json-key{flex:1;min-width:0}.frb-json-choices .frb-json-summary{flex:0 1 auto}.frb-json-choices .frb-kex-arrow{flex:none;margin-left:auto}.dark .frb-data-explorer :is(.frb-data-list,.frb-data-row,.frb-data-cols,.frb-data-crumb,.frb-json-result-header){border-color:var(--line)}.dark .frb-data-explorer :is(.frb-data-title small,.frb-data-footer small,.frb-data-controls>span,.frb-data-row small,.frb-json-summary,.frb-airgrid-path,.frb-data-col-items small){color:var(--muted)}.dark .frb-data-explorer .frb-data-choices button:hover{background:#493a64}.dark .frb-data-explorer .studio-smart-search-option:is(:hover,.is-active){background:#493a64;color:#eee}
@@ -277,7 +277,7 @@
 .frb-data-explorer .frb-wls-history-popup .frb-kex-list button{display:block;white-space:normal;overflow-wrap:anywhere;min-height:26px;padding:5px 8px;text-align:left;border:0;border-radius:4px;background:transparent;color:inherit;line-height:1.4}
 .frb-data-explorer .frb-wls-history-popup .frb-kex-list button:is(:hover,:focus){background:var(--hover,#809c8b26)}
 .frb-data-explorer .frb-wls-history-empty{padding:5px 8px;color:var(--muted,#657487)}
-.frb-data-explorer .frb-wagamama-list-set .studio-smart-search-suggestions{position:relative!important;left:0!important;top:0!important;width:100%!important;max-height:135px;box-shadow:none}
+.frb-data-explorer .frb-wagamama-list-set .studio-smart-search-suggestions{position:relative!important;left:0!important;top:0!important;width:min(480px,100%)!important;max-width:100%;justify-self:start;max-height:135px;box-shadow:none}
 .frb-data-explorer .frb-wagamama-list-set .studio-smart-search-option-list{max-height:90px}
 .frb-data-explorer .frb-wagamama-list-set .frb-data-check{border-radius:50%;box-sizing:border-box;width:14px;height:14px;line-height:12px;font-size:11px}
 .frb-data-explorer .frb-wagamama-list-set .frb-data-controls{gap:4px}

@@ -77,7 +77,7 @@ class Expressions:
                     args={}
                     for item in split(raw, ',') if raw.strip() else []:
                         kv=split(item, ':')
-                        if len(kv)!=2 or kv[0]!='拡張子' or kv[0] in args or not re.fullmatch(r'[A-Za-z0-9]+',kv[1]):
+                        if len(kv)!=2 or kv[0] not in member['parameters'] or kv[0] in args or not re.fullmatch(member['parameters'][kv[0]]['pattern'],kv[1]):
                             raise ValueError('検索条件は 拡張子:Zip の形式です')
                         args[kv[0]]=kv[1].casefold()
                 elif mode == 'expression':

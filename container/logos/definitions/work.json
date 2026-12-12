@@ -19,7 +19,15 @@
       "files": {
         "executor": "files",
         "args": "filters",
-        "result": "files"
+        "result": "files",
+        "parameters": {
+          "拡張子": {
+            "pattern": "[A-Za-z0-9]+",
+            "examples": [
+              "Zip"
+            ]
+          }
+        }
       }
     },
     "files": {

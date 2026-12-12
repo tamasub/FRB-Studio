@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import secrets
 from threading import Thread
-from .run_console import EXAMPLE, run_command
+from .run_console import EXAMPLE, run_command, definitions, SAFE_EXECUTORS
 from .operations import get_articles
 from .engine.work_expression import Expressions
 
@@ -15,7 +15,7 @@ class ConsoleHost:
     def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None):
         studio = ROOT.parents[1]
         files = {a: studio / a for a in ASSETS}
-        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'console.css': ROOT/'console_ui/console.css'})
+        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'completion.js': ROOT/'console_ui/completion.js', 'console.css': ROOT/'console_ui/console.css'})
         for path in files.values():
             if not path.is_file(): raise FileNotFoundError(str(path))
         config_root = Path(config_root)
@@ -23,6 +23,12 @@ class ConsoleHost:
                   'row_actions': json.loads((ROOT/'definitions/console.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
                   'defaults': json.loads((config_root/'view_def_defaults.json').read_text(encoding='utf-8-sig')),
                   'formats': json.loads((config_root/'format_def.json').read_text(encoding='utf-8-sig'))}
+        catalog = Expressions() if git_runner is not None else None
+        qiita = definitions()
+        # Advertise only executable read-only Qiita operations, not update capabilities.
+        qiita['definitions'] = [d for d in qiita['definitions'] if d['kind'] != 'operation' or d['executor'] in SAFE_EXECUTORS]
+        config['completion'] = {'qiita': qiita, 'work': catalog.catalog if catalog else None,
+            'context': {key: list(catalog.context[key]) for key in ('folders','repositories','groups')} if catalog else {}}
         prefix = '/' + secrets.token_urlsafe(24) + '/'
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_): pass  # no commands, credentials or private URLs in logs

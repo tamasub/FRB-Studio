@@ -57,5 +57,6 @@ input.addEventListener('keydown', e => {
 });
 fetch('api/config').then(r => {if (!r.ok) throw Error('設定取得失敗'); return r.json();}).then(value => {
     config = value;
-    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · 更新操作は確認後に実行'; input.value = config.example; input.disabled = button.disabled = false; input.focus();
+    FRBLogosCompletion.mount(input, $('prompt'), config.completion);
+    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · Ctrl+Space / 右クリック 候補 · 更新操作は確認後に実行'; input.value = config.example; input.disabled = button.disabled = false; input.focus();
 }).catch(err => {$('mode').textContent = err.message;});

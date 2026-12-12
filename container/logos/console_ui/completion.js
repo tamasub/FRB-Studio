@@ -1,0 +1,83 @@
+/* Logos owns partial-expression context; presentation and keyboard selection are shared. */
+(function(g){'use strict';
+const normalize=s=>s.replace(/[（）．，、：]/g,c=>({'（':'(','）':')','．':'.','，':',','、':',','：':':'})[c]);
+function choices(source, caret, catalog, selectionEnd=caret){
+  if(!catalog)return null;
+  const text=normalize(source.slice(0,caret));
+  const q=catalog.qiita, w=catalog.work, ctx=catalog.context||{};
+  const byId=Object.fromEntries(q.definitions.map(d=>[d.id,d]));
+  const row=(label,value=label,detail='')=>({label,value,detail});
+  const qrows=ids=>ids.map(id=>byId[id]).filter(Boolean).map(d=>row(d.name,d.name+(d.columns?'(':'') ,d.columns?'列指定':d.kind));
+  const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,n,'能力')), ...(ctx.folders||[]).map(n=>row(n,n,'フォルダー'))];
+  // Nested comment expressions must be capable of producing a string.
+  function reaches(kind,target,seen=new Set()){if(kind===target)return true;if(seen.has(kind))return false;return Object.values(w?.members?.[kind]||{}).some(m=>reaches(m.result,target,new Set([...seen,kind])));}
+  const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?'':'('),m.result));
+  function parts(s,sep){let depth=0,start=0,out=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==='(')depth++;else if(c===')')depth--;else if(c===sep&&depth===0){out.push({s:s.slice(start,i),at:start});start=i+1;}if(depth<0)return null;}out.push({s:s.slice(start),at:start});return out;}
+  function expression(s,offset,onlyWork=false,level=0){
+    if(level>8)return null;
+    const p=parts(s,'.');if(!p)return null;
+    let kind=null, allowed=q.roots, mode='root';
+    for(let i=0;i<p.length;i++){
+      const {s:raw,at}=p[i],trim=raw.trimStart(),start=offset+at+raw.length-trim.length,last=i===p.length-1;
+      const candidates=mode==='root'?(onlyWork?roots().filter(r=>reaches(w?.roots?.[r.value]||((ctx.folders||[]).includes(r.value)?'folder':null),'string')):roots()):mode==='qiita'?qrows(allowed):members(kind);
+      const open=trim.indexOf('('), name=(open<0?trim:trim.slice(0,open)).trim();
+      if(last&&open<0)return {start,needle:trim,items:candidates};
+      if(mode==='root'){
+        if(open>=0)return null;
+        const d=onlyWork?null:allowed.map(id=>byId[id]).find(d=>d?.name===name);
+        if(d){mode='qiita';allowed=d.next;}
+        else if(w?.roots?.[name]||(ctx.folders||[]).includes(name)){mode='work';kind=w.roots[name]||'folder';}
+        else return null;
+        continue;
+      }
+      const d=mode==='qiita'?allowed.map(id=>byId[id]).find(d=>d?.name===name):w?.members?.[kind]?.[name];
+      if(!d)return null;
+      if(open>=0){
+        const inner=trim.slice(open+1), tokens=parts(inner,',');
+        if(tokens&&last){ // No closing parenthesis of this call yet.
+          const tail=tokens.at(-1),lead=tail.s.length-tail.s.trimStart().length;
+          const a=start+open+1+tail.at+lead, needle=tail.s.trimStart();
+          const used=tokens.slice(0,-1).map(x=>x.s.trim());
+          if(mode==='qiita'&&d.columns)return {start:a,needle,items:d.columns.filter(c=>!used.includes(c.name)).map(c=>row(c.name))};
+          if(d.args==='repositories')return {start:a,needle,items:[...(ctx.groups||[]),...(ctx.repositories||[])].filter(n=>!used.includes(n)).map(n=>row(n))};
+          if(d.args==='expression')return expression(inner,start+open+1,true,level+1);
+          if(d.args==='filters'){
+            const colon=needle.indexOf(':');
+            if(colon>=0){const key=needle.slice(0,colon).trim(),val=needle.slice(colon+1),pad=val.length-val.trimStart().length;return {start:a+colon+1+pad,needle:val.trimStart(),items:(d.parameters?.[key]?.examples||[]).map(n=>row(n,n,'入力例・自由入力可'))};}
+            return {start:a,needle,items:Object.keys(d.parameters||{}).filter(n=>!used.some(x=>x.split(':')[0].trim()===n)).map(n=>row(n+':'))};
+          }
+          return null;
+        }
+        if(!trim.endsWith(')'))return null;
+      }else if(d.columns||d.args&&d.args!=='none')return null;
+      if(mode==='qiita')allowed=d.next;else kind=d.result;
+    }
+    return null;
+  }
+  const result=expression(text,0);if(!result)return null;
+  // Replace the current token, not the remainder of the command. Preserve existing parentheses.
+  const rest=source.slice(selectionEnd),suffix=rest.match(/^[^\.．(),（）,，、:：\s]*/u)?.[0]||'';
+  result.end=selectionEnd+suffix.length;
+  if(/^[（(]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/\($/,'')}));
+  if(/^[:：]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/:$/,'')}));
+  return result;
+}
+function mount(input,section,catalog){
+  if(!catalog)return;
+  let active=null, composing=false;
+  const popup=g.StudioSmartSearchEditor.setup({input,section,popupId:'logos-completion',maxWidth:480,getChoices:()=>active?.items||[],onCancel:()=>input.focus({preventScroll:true}),onChoose:value=>{
+    if(!active)return;
+    const {start,end}=active;active=null;
+    input.setRangeText(value,start,end,'end');input.focus({preventScroll:true});
+    if(/[(:]$/.test(value))show();
+  }});
+  function show(){if(input.disabled||composing)return;const next=choices(input.value,input.selectionStart,catalog,input.selectionEnd);if(!next?.items.length){popup.close();return;}active=next;popup.showChoices(next.needle);}
+  input.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();show();}},true);
+  input.addEventListener('contextmenu',e=>{if(input.disabled)return;e.preventDefault();show();});
+  input.addEventListener('compositionstart',()=>{composing=true;popup.close();});input.addEventListener('compositionend',()=>{composing=false;});
+  input.addEventListener('input',e=>{if(!composing&&!e.isComposing&&e.inputType==='insertText'&&/^[.．(（:：,，、]$/.test(e.data||''))show();});
+  section.addEventListener('submit',()=>popup.close(),true);
+  return popup;
+}
+g.FRBLogosCompletion={choices,mount};
+})(window);

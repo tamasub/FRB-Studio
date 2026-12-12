@@ -223,7 +223,7 @@ var StudioSmartSearchEditor = (function () {
     }
     function place() {
       const i=input.getBoundingClientRect(), s=section.getBoundingClientRect();
-      if(choiceMode){const width=Math.min(Math.max(i.width,300),520,window.innerWidth-16);popup.style.position='fixed';popup.style.width=width+'px';popup.style.left=Math.max(8,Math.min(i.left,window.innerWidth-width-8))+'px';popup.style.top=Math.max(8,Math.min(i.bottom+4,window.innerHeight-popup.offsetHeight-8))+'px';return;}
+      if(choiceMode){const width=Math.min(Math.max(i.width,300),args.maxWidth??520,window.innerWidth-16);popup.style.position='fixed';popup.style.width=width+'px';popup.style.left=Math.max(8,Math.min(i.left,window.innerWidth-width-8))+'px';popup.style.top=Math.max(8,Math.min(i.bottom+4,window.innerHeight-popup.offsetHeight-8))+'px';return;}
       const width=Math.min(Math.max(i.width,300),520);
       popup.style.width=`${width}px`;
       popup.style.left=`${Math.max(4,Math.min(i.left-s.left, s.width-width-4))}px`;
@@ -244,11 +244,11 @@ var StudioSmartSearchEditor = (function () {
       state.items.forEach((item,i)=>{
         const button=document.createElement('div');
         button.className='studio-smart-search-option' + (i===state.index?' is-active':'');
-        button.id=`studioSmartSearchOption${i}`;
+        button.id=`${popup.id}-option-${i}`;
         button.setAttribute('role','option');
         button.setAttribute('aria-selected',i===state.index?'true':'false');
         const title=document.createElement('span');title.textContent=item.label;title.title=item.label;
-        const detail=document.createElement('small');detail.textContent=state.mode==='field'?item.id:(item.value===item.label?'':item.value);
+        const detail=document.createElement('small');detail.textContent=item.detail??(state.mode==='field'?item.id:(item.value===item.label?'':item.value));detail.title=detail.textContent;
         button.append(title,detail);
         button.addEventListener('mousedown',e=>e.preventDefault());
         button.addEventListener('click',()=>choose(i));
@@ -386,9 +386,9 @@ var StudioSmartSearchEditor = (function () {
       document.addEventListener('click',()=>{if(outsidePointer)close();},{capture:true,signal:lifecycle.signal});
       document.addEventListener('pointercancel',()=>{if(outsidePointer)close();},{signal:lifecycle.signal});
     }
-    function showChoices(){
+    function showChoices(initialFilter=''){
       if(!choiceMode)return;const allItems=args.getChoices().map(v=>typeof v==='string'?{label:v||'（自動）',value:v}:v);const page=valueCandidatePage(allItems);
-      state={mode:'choice',field:{caption:'候補'},allItems,items:page.items,total:page.total,omitted:page.omitted,index:0,filter:''};filter.value='';draw();filter.focus({preventScroll:true});
+      state={mode:'choice',field:{caption:'候補'},allItems,items:page.items,total:page.total,omitted:page.omitted,index:0,filter:''};filter.value=initialFilter;updateCandidateFilter();filter.focus({preventScroll:true});
     }
     close();
     return Object.freeze({close,showFieldList,showChoices,isOpen:()=>Boolean(state),destroy(){close();lifecycle.abort();popup.remove();floating?.remove();}});
