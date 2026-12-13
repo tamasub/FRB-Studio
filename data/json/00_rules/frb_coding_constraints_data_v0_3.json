@@ -10,12 +10,12 @@
   "conversion_note": "Studioくん憲法レビュー記録を共通ルールレビューViewDef v0.3で扱えるように、constitution_sections を rules へ正規化し、各行に rule_id と decision_log を追加した。section_id は旧IDとして残す。",
   "created": "2026-06-21",
   "status": "",
-  "section_count": 34,
-  "rule_count": 34,
-  "approved_count": 24,
+  "section_count": 36,
+  "rule_count": 36,
+  "approved_count": 19,
   "approval_policy": "Rule Reviewの状態正本は verification_status（AI確認状態）と approval_decision（人間承認）の二つとする。AIは確認結果を更新できるが、人間承認を新規付与・継続・復元してはならない。AIが承認対象の意味内容を変更した場合は verification_status=未確認、approval_decision=未承認へ戻し、approved_by / approved_at をクリアして人間再承認を求める。",
   "preamble_title": "この文書の目的",
-  "preamble": "この文書は、Studio を今後も育て続けるための恒久的なコーディング制約である。\n\nただし、これは単なる「コーディング規約」ではない。\n\nこれは、Studioくんという国の憲法である。\n\nStudio は、ただの JSON エディターではない。\n\nStudio は、JSON を「体験」に変換するためのプラットフォームである。\n\nこの文書の目的は、人間と AI が同じ思想を共有しながら、Studio を壊さず、育て続けるための共通原則を定義することである。\n\n今後、Studio のコードを変更する人間および AI は、まずこの文書を読むこと。\n\n---",
+  "preamble": "この文書は、Studio を今後も育て続けるための恒久的なコーディング制約である。\n\nただし、これは単なる「コーディング規約」ではない。\n\nこれは、Studioくんという国の憲法である。\n\nStudio は、ただの JSON エディターではない。\n\nStudio は、JSON を「体験」に変換するためのプラットフォームである。\n\nこの文書の目的は、人間と AI が同じ思想を共有しながら、Studio を壊さず、育て続けるための共通原則を定義することである。\n\n今後、Studio のコードを変更する人間および AI は、まずこの文書を読むこと。\n\n---\n\n### FRB Familyへの適用（2026-12-13 改定案）\n\n本憲法の共通設計原則・判断軸・AI協働制約は、FRB Studio、FRB Launch、FRB Forger、FRB Logos、Commanderおよびそれらの関連共通資産に適用する。Studio固有の技術契約は、その責務・製品に適用範囲を限定する。Forger・Logosの最上位開発制約は第36条、標準実行契約は第35条とする。安全・セキュリティー・品質・人間承認の制約は維持する。",
   "governance_items": [
     {
       "sort_order": 5,
@@ -100,14 +100,14 @@
       "reason": "責務が曖昧な状態で共通化すると、異なる意味や変更理由を一つの構造へ押し込み、人間の理解可能性と保守性を損なうため。",
       "scope": "document",
       "priority": "high",
-      "status": "ACTIVE",
-      "evaluation_guidance": "複数案を比較するときは、先に責務境界を説明できるか確認する。責務が分離できていない場合は共通化せず、個別実装を維持する。",
+      "status": "DRAFT",
+      "evaluation_guidance": "複数案を比較するときは先に責務境界を説明する。既存共通資産の利用は新規抽象化と区別し第29条に従う。Forger・Logosで責務が分離できない場合は第36条に従い実装を中断・協議し、個別実装を追加しない。",
       "verification_method": "共通化候補について、責務、共通部分、個別部分、観測済み差分、削減できる実装量または事故リスクを説明できることを確認する。",
-      "violation_action": "共通化を中断し、個別実装へ戻すか、人間レビューへ差し戻す。",
+      "violation_action": "共通化を中断して責務を再評価する。Studio・Launch等では既存個別実装の維持を検討できるが、Forger・Logosでは個別実装追加に逃げず人間レビューへ差し戻す。",
       "source_decision_log_ids": [
         "dec_0147_002"
       ],
-      "notes": "v0.18.31-evidence-based-abstraction-guardで追加。新規ルールファイルは作成せず、憲法の文書全体判断軸として管理する。"
+      "notes": "v0.18.31-evidence-based-abstraction-guardで追加。新規ルールファイルは作成せず、憲法の文書全体判断軸として管理する。\n2026-12-13：第29条・第36条との整合のため意味変更。人間再確認待ち。変更前後はreview_notesに保存。"
     },
     {
       "sort_order": 50,
@@ -275,15 +275,31 @@
       "item_type": "DECISION_AXIS",
       "title": "同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則",
       "statement": "同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則",
-      "reason": "",
+      "reason": "承認資産・共通実装・確定した指摘を再利用し、人間の重複負担と製品コードの肥大化を減らす。",
       "scope": "document",
       "priority": "high",
       "status": "DRAFT",
-      "evaluation_guidance": "",
+      "evaluation_guidance": "第29・35・36条を参照。同じ責務・同じ意味の承認を再利用する。意味変更時の再承認や独立Expectedによる検証を省略しない。指摘は再発防止制約・検証へ接続する。",
       "verification_method": "",
       "violation_action": "",
       "source_decision_log_ids": [],
-      "notes": ""
+      "notes": "2026-12-13：正式採用候補として補足。DRAFT維持、人間判断待ち。"
+    },
+    {
+      "sort_order": 160,
+      "item_id": "decision_axis_welcome_large_commonization",
+      "item_type": "DECISION_AXIS",
+      "title": "大きな共通化機会を歓迎する",
+      "statement": "既存資産へのインパクトが大きい共通化で立ち止まることこそ、FRB研究所の最大の楽しみである",
+      "reason": "影響の大きな共通化の発見と議論そのものが研究活動であり、短期的な実装効率を理由にその機会を失わないため。",
+      "scope": "document",
+      "priority": "high",
+      "status": "DRAFT",
+      "evaluation_guidance": "既存資産への大きな影響を発見したら第36条・Foundation 027に従い、実装を止めて共通責務・構造・影響・移行・削減候補を人間と議論する。影響の大きさだけでは採用しない。安全・品質・理解可能性を守る。",
+      "verification_method": "実装前に共通化候補・影響・構造案が提示され、人間の判断を経て着手したかを確認する。",
+      "violation_action": "重複実装や一方的な大規模改修を中断し、共通化の可能性を人間と再検討する。",
+      "source_decision_log_ids": [],
+      "notes": "2026-12-13のユーザー発言をstatementに原文で収録。共有文脈v1.2 §6.6に対応。正式採用は人間判断。"
     }
   ],
   "rules": [
@@ -324,20 +340,29 @@
       "category": "基本構造",
       "title": "基本構造",
       "priority": "high",
-      "verification_status": "確認済み",
+      "verification_status": "未確認",
       "approval_decision": "承認する",
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "Studio は、次の4層を分離して考える。",
-      "body": "Studio は、次の4層を分離して考える。\n\n```text\nData\nViewDef\nAction\nRuntime\n```\n\n### 2.1 Data\n\nData は真実の源泉である。\n\n例：\n\n- FFTログ JSON\n- AI会話 JSON\n- 制約 JSON\n- テストパターン JSON\n- 期待値 JSON\n- テスト結果 JSON\n- 差分 JSON\n- MIDI JSON\n\nData は、画面都合で汚してはならない。\n\nただし、明示的に表示用メタ情報として定義されたものは例外とする。\n\n### 2.2 ViewDef\n\nViewDef は、Data をどのように表示し、どのような体験として見せるかを定義する。\n\nViewDef は、単なる設定ファイルではない。\n\nViewDef は、体験設計書である。\n\n例：\n\n- グリッド表示\n- フォーム表示\n- チャット表示\n- Replay表示\n- FFT表示\n- MIDIピアノロール表示\n- テスト結果表示\n- 差分表示\n\n新しい表示ルールは、可能な限り ViewDef の拡張として実装する。\n\n### 2.3 Action\n\nAction は、ユーザーが操作したときに何が起きるかを定義する。\n\n例：\n\n- MIDIを再生する\n- AI会話をReplayする\n- テストを実行する\n- FFT Viewerを開く\n- Markdownを書き出す\n- URLを開く\n- 差分を比較する\n\nAction は、Renderer から分離する。\n\nボタンの表示名は ViewDef で変えてよい。\n\nしかし、実際の処理は Action として分離された実装へ委譲する。\n\n### 2.4 Runtime\n\nRuntime は、Data、ViewDef、Action を接続する役割を持つ。\n\nRuntime は薄く保つ。戦略的設計パターンを優先する。\n\nRuntime に特定ドメイン専用の処理を詰め込んではならない。\n\n---",
+      "summary": "Data / ViewDef / Action / Runtimeを責務として分離し、FRB Familyの関連製品でも適用する。",
+      "body": "Studio は、次の4層を分離して考える。\n\n```text\nData\nViewDef\nAction\nRuntime\n```\n\n### 2.1 Data\n\nData は真実の源泉である。\n\n例：\n\n- FFTログ JSON\n- AI会話 JSON\n- 制約 JSON\n- テストパターン JSON\n- 期待値 JSON\n- テスト結果 JSON\n- 差分 JSON\n- MIDI JSON\n\nData は、画面都合で汚してはならない。\n\nただし、明示的に表示用メタ情報として定義されたものは例外とする。\n\n### 2.2 ViewDef\n\nViewDef は、Data をどのように表示し、どのような体験として見せるかを定義する。\n\nViewDef は、単なる設定ファイルではない。\n\nViewDef は、体験設計書である。\n\n例：\n\n- グリッド表示\n- フォーム表示\n- チャット表示\n- Replay表示\n- FFT表示\n- MIDIピアノロール表示\n- テスト結果表示\n- 差分表示\n\n新しい表示ルールは、可能な限り ViewDef の拡張として実装する。\n\n### 2.3 Action\n\nAction は、ユーザーが操作したときに何が起きるかを定義する。\n\n例：\n\n- MIDIを再生する\n- AI会話をReplayする\n- テストを実行する\n- FFT Viewerを開く\n- Markdownを書き出す\n- URLを開く\n- 差分を比較する\n\nAction は、Renderer から分離する。\n\nボタンの表示名は ViewDef で変えてよい。\n\nしかし、実際の処理は Action として分離された実装へ委譲する。\n\n### 2.4 Runtime\n\nRuntime は、Data、ViewDef、Action を接続する役割を持つ。\n\nRuntime は薄く保つ。戦略的設計パターンを優先する。\n\nRuntime に特定ドメイン専用の処理を詰め込んではならない。\n\n---\n\nFRB Familyの関連製品にもこの責務分離を適用する。ただし、各製品が同一のViewDefスキーマや物理4層構造を持つことを強制しない。業務意図と実行能力の分離を含め、定義で表現できる差異は第12条に従う。",
       "ceremony_phrase": "Studioくん憲法 第2条「基本構造」を承認する。",
       "user_comment": "",
       "ai_response": "",
       "user_reply": "",
       "ai_followup_response": "",
       "notes": "",
-      "change_history": [],
+      "change_history": [
+        {
+          "history_id": "chg_constitution_02_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"Studio は、次の4層を分離して考える。\",\n  \"body\": \"Studio は、次の4層を分離して考える。\\n\\n```text\\nData\\nViewDef\\nAction\\nRuntime\\n```\\n\\n### 2.1 Data\\n\\nData は真実の源泉である。\\n\\n例：\\n\\n- FFTログ JSON\\n- AI会話 JSON\\n- 制約 JSON\\n- テストパターン JSON\\n- 期待値 JSON\\n- テスト結果 JSON\\n- 差分 JSON\\n- MIDI JSON\\n\\nData は、画面都合で汚してはならない。\\n\\nただし、明示的に表示用メタ情報として定義されたものは例外とする。\\n\\n### 2.2 ViewDef\\n\\nViewDef は、Data をどのように表示し、どのような体験として見せるかを定義する。\\n\\nViewDef は、単なる設定ファイルではない。\\n\\nViewDef は、体験設計書である。\\n\\n例：\\n\\n- グリッド表示\\n- フォーム表示\\n- チャット表示\\n- Replay表示\\n- FFT表示\\n- MIDIピアノロール表示\\n- テスト結果表示\\n- 差分表示\\n\\n新しい表示ルールは、可能な限り ViewDef の拡張として実装する。\\n\\n### 2.3 Action\\n\\nAction は、ユーザーが操作したときに何が起きるかを定義する。\\n\\n例：\\n\\n- MIDIを再生する\\n- AI会話をReplayする\\n- テストを実行する\\n- FFT Viewerを開く\\n- Markdownを書き出す\\n- URLを開く\\n- 差分を比較する\\n\\nAction は、Renderer から分離する。\\n\\nボタンの表示名は ViewDef で変えてよい。\\n\\nしかし、実際の処理は Action として分離された実装へ委譲する。\\n\\n### 2.4 Runtime\\n\\nRuntime は、Data、ViewDef、Action を接続する役割を持つ。\\n\\nRuntime は薄く保つ。戦略的設計パターンを優先する。\\n\\nRuntime に特定ドメイン専用の処理を詰め込んではならない。\\n\\n---\",\n  \"verification_status\": \"確認済み\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"Data / ViewDef / Action / Runtimeを責務として分離し、FRB Familyの関連製品でも適用する。\",\n  \"body\": \"Studio は、次の4層を分離して考える。\\n\\n```text\\nData\\nViewDef\\nAction\\nRuntime\\n```\\n\\n### 2.1 Data\\n\\nData は真実の源泉である。\\n\\n例：\\n\\n- FFTログ JSON\\n- AI会話 JSON\\n- 制約 JSON\\n- テストパターン JSON\\n- 期待値 JSON\\n- テスト結果 JSON\\n- 差分 JSON\\n- MIDI JSON\\n\\nData は、画面都合で汚してはならない。\\n\\nただし、明示的に表示用メタ情報として定義されたものは例外とする。\\n\\n### 2.2 ViewDef\\n\\nViewDef は、Data をどのように表示し、どのような体験として見せるかを定義する。\\n\\nViewDef は、単なる設定ファイルではない。\\n\\nViewDef は、体験設計書である。\\n\\n例：\\n\\n- グリッド表示\\n- フォーム表示\\n- チャット表示\\n- Replay表示\\n- FFT表示\\n- MIDIピアノロール表示\\n- テスト結果表示\\n- 差分表示\\n\\n新しい表示ルールは、可能な限り ViewDef の拡張として実装する。\\n\\n### 2.3 Action\\n\\nAction は、ユーザーが操作したときに何が起きるかを定義する。\\n\\n例：\\n\\n- MIDIを再生する\\n- AI会話をReplayする\\n- テストを実行する\\n- FFT Viewerを開く\\n- Markdownを書き出す\\n- URLを開く\\n- 差分を比較する\\n\\nAction は、Renderer から分離する。\\n\\nボタンの表示名は ViewDef で変えてよい。\\n\\nしかし、実際の処理は Action として分離された実装へ委譲する。\\n\\n### 2.4 Runtime\\n\\nRuntime は、Data、ViewDef、Action を接続する役割を持つ。\\n\\nRuntime は薄く保つ。戦略的設計パターンを優先する。\\n\\nRuntime に特定ドメイン専用の処理を詰め込んではならない。\\n\\n---\\n\\nFRB Familyの関連製品にもこの責務分離を適用する。ただし、各製品が同一のViewDefスキーマや物理4層構造を持つことを強制しない。業務意図と実行能力の分離を含め、定義で表現できる差異は第12条に従う。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "Data / ViewDef / Action / Runtimeの分離を関連製品へ適用する。"
+        }
+      ],
       "section_no": "2",
       "parent_rule_id": "",
       "source_heading": "2. 基本構造",
@@ -359,8 +384,8 @@
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "共通構造は戦略的設計パターン候補として観測し、責務分離と憲法第29条の実証条件を満たした場合に限り共通インターフェースへ昇格させる。",
-      "body": "Studio は、戦略的設計パターンを優先する。\n\nただし、見た目や用途が似ていることだけを理由に、直ちに共通インターフェースへ抽象化してはならない。\n\n共通の考え方で扱えそうな構造は、まず **戦略的設計パターン候補** として観測する。\n\n### 判断順序\n\n```text\n同じ構造・差分を観測する\n  ↓\n責務を分離する\n  ↓\n共通部分と個別部分を説明する\n  ↓\n憲法第29条の実証条件を確認する\n  ↓\n人間が共通インターフェースへの昇格を判断する\n```\n\n### 中核パターン候補\n\nStudio 関連の世界では、次の考え方が繰り返し登場する。\n\n```text\ndetectGap()\nexecuteExperience()\nconstraints()\n```\n\n具体例:\n\n- FRB: FFT と体感の差分を検出する\n- AI駆動開発: 期待値と実行結果の差分を検出する\n- JSON Studio: Data と View のズレを検出する\n- Replay: 思考過程の分岐や違和感を検出する\n- Testing: 期待結果と実際の結果の差分を検出する\n\n対象は違っても、同じ責務構造が実証された場合は共通化候補になり得る。\n\n共通化の実施可否は、憲法第29条「実証なき抽象化の禁止」を正本とする。",
+      "summary": "共通構造は戦略的設計パターン候補として観測し、責務分離と憲法第29条の実証条件を満たした場合に限り共通インターフェースへ昇格させる。 既存資産の再利用およびForger・Logosの共通化義務は第29条・第36条に従う。",
+      "body": "Studio は、戦略的設計パターンを優先する。\n\nただし、見た目や用途が似ていることだけを理由に、直ちに共通インターフェースへ抽象化してはならない。\n\n共通の考え方で扱えそうな構造は、まず **戦略的設計パターン候補** として観測する。\n\n### 判断順序\n\n```text\n同じ構造・差分を観測する\n  ↓\n責務を分離する\n  ↓\n共通部分と個別部分を説明する\n  ↓\n憲法第29条の実証条件を確認する\n  ↓\n人間が共通インターフェースへの昇格を判断する\n```\n\n### 中核パターン候補\n\nStudio 関連の世界では、次の考え方が繰り返し登場する。\n\n```text\ndetectGap()\nexecuteExperience()\nconstraints()\n```\n\n具体例:\n\n- FRB: FFT と体感の差分を検出する\n- AI駆動開発: 期待値と実行結果の差分を検出する\n- JSON Studio: Data と View のズレを検出する\n- Replay: 思考過程の分岐や違和感を検出する\n- Testing: 期待結果と実際の結果の差分を検出する\n\n対象は違っても、同じ責務構造が実証された場合は共通化候補になり得る。\n\n共通化の実施可否は、憲法第29条「実証なき抽象化の禁止」を正本とする。\n\n上記は新規抽象化の判断であり、既に確立した共通資産を利用する際に再度昇格を要求しない。Forger・Logosで類似責務が見つかった場合は第36条に従い、既存資産を改良・共通化する方向で検討する。",
       "ceremony_phrase": "Studioくん憲法 第3条「戦略的設計パターン」を承認する。",
       "user_comment": "",
       "ai_response": "",
@@ -375,6 +400,14 @@
           "before": "共通の考え方で扱えるものは、共通のインターフェースとして扱う。",
           "after": "共通構造は戦略的設計パターン候補として観測し、責務分離・実証・人間判断を経て共通インターフェースへ昇格させる。",
           "reason": "constitution_29の実証条件と整合させ、戦略的設計パターンを早すぎる抽象化の根拠にしないため。"
+        },
+        {
+          "history_id": "chg_constitution_03_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"共通構造は戦略的設計パターン候補として観測し、責務分離と憲法第29条の実証条件を満たした場合に限り共通インターフェースへ昇格させる。\",\n  \"body\": \"Studio は、戦略的設計パターンを優先する。\\n\\nただし、見た目や用途が似ていることだけを理由に、直ちに共通インターフェースへ抽象化してはならない。\\n\\n共通の考え方で扱えそうな構造は、まず **戦略的設計パターン候補** として観測する。\\n\\n### 判断順序\\n\\n```text\\n同じ構造・差分を観測する\\n  ↓\\n責務を分離する\\n  ↓\\n共通部分と個別部分を説明する\\n  ↓\\n憲法第29条の実証条件を確認する\\n  ↓\\n人間が共通インターフェースへの昇格を判断する\\n```\\n\\n### 中核パターン候補\\n\\nStudio 関連の世界では、次の考え方が繰り返し登場する。\\n\\n```text\\ndetectGap()\\nexecuteExperience()\\nconstraints()\\n```\\n\\n具体例:\\n\\n- FRB: FFT と体感の差分を検出する\\n- AI駆動開発: 期待値と実行結果の差分を検出する\\n- JSON Studio: Data と View のズレを検出する\\n- Replay: 思考過程の分岐や違和感を検出する\\n- Testing: 期待結果と実際の結果の差分を検出する\\n\\n対象は違っても、同じ責務構造が実証された場合は共通化候補になり得る。\\n\\n共通化の実施可否は、憲法第29条「実証なき抽象化の禁止」を正本とする。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"共通構造は戦略的設計パターン候補として観測し、責務分離と憲法第29条の実証条件を満たした場合に限り共通インターフェースへ昇格させる。 既存資産の再利用およびForger・Logosの共通化義務は第29条・第36条に従う。\",\n  \"body\": \"Studio は、戦略的設計パターンを優先する。\\n\\nただし、見た目や用途が似ていることだけを理由に、直ちに共通インターフェースへ抽象化してはならない。\\n\\n共通の考え方で扱えそうな構造は、まず **戦略的設計パターン候補** として観測する。\\n\\n### 判断順序\\n\\n```text\\n同じ構造・差分を観測する\\n  ↓\\n責務を分離する\\n  ↓\\n共通部分と個別部分を説明する\\n  ↓\\n憲法第29条の実証条件を確認する\\n  ↓\\n人間が共通インターフェースへの昇格を判断する\\n```\\n\\n### 中核パターン候補\\n\\nStudio 関連の世界では、次の考え方が繰り返し登場する。\\n\\n```text\\ndetectGap()\\nexecuteExperience()\\nconstraints()\\n```\\n\\n具体例:\\n\\n- FRB: FFT と体感の差分を検出する\\n- AI駆動開発: 期待値と実行結果の差分を検出する\\n- JSON Studio: Data と View のズレを検出する\\n- Replay: 思考過程の分岐や違和感を検出する\\n- Testing: 期待結果と実際の結果の差分を検出する\\n\\n対象は違っても、同じ責務構造が実証された場合は共通化候補になり得る。\\n\\n共通化の実施可否は、憲法第29条「実証なき抽象化の禁止」を正本とする。\\n\\n上記は新規抽象化の判断であり、既に確立した共通資産を利用する際に再度昇格を要求しない。Forger・Logosで類似責務が見つかった場合は第36条に従い、既存資産を改良・共通化する方向で検討する。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "新規抽象化と既存資産再利用を区別する。"
         }
       ],
       "section_no": "3",
@@ -444,8 +477,8 @@
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "ViewDefには表示構成・接続・選択を宣言し、計算・判定・導出アルゴリズムはRuntimeのComponent / Service側へ分離する。",
-      "body": "ViewDef で表現できる **表示構成・接続・選択** は、可能な限り ViewDef に寄せる。\n\n次のようなものをコードに固定してはならない。\n\n- フィールド名\n- チャットの role\n- メッセージ本文のキー\n- 固定列構成\n- 固定ラベル\n- 固定ボタン\n- ドメイン固有の表示名\n- 利用するComponentの選択\n\n### ViewDefの責務境界\n\nViewDef First は、計算ロジックまでJSONへ押し込むという意味ではない。\n\nViewDefが宣言するもの:\n\n- 何を表示するか\n- どこへ配置するか\n- どのComponent / Action / Rendererを接続するか\n- 表示・編集に必要な設定\n\nViewDefへ埋め込まないもの:\n\n- Expectedの計算\n- TestPatternの導出\n- Validation契約の解決アルゴリズム\n- ドメイン固有の判定ロジック\n- Runnerの実行ロジック\n\nこれらは、UIから独立した Service / Resolver / Deriver 等へ分離する。\n\n悪い例:\n\n```js\nmessage.user\nmessage.assistant\nmessage.text\n```\n\n良い例:\n\n```json\n{\n  \"chat\": {\n    \"roleField\": \"speaker\",\n    \"textField\": \"message\",\n    \"timeField\": \"timestamp\",\n    \"metaFields\": [\"pattern\", \"event_type\"]\n  }\n}\n```\n\nViewDefは **体験の配線図** であり、計算エンジンそのものではない。",
+      "summary": "ViewDefには表示構成・接続・選択を宣言し、計算・判定・導出アルゴリズムはRuntimeのComponent / Service側へ分離する。 既存定義で表現できる表示構成はコード変更せず定義で実現する。",
+      "body": "ViewDef で表現できる **表示構成・接続・選択** は、既存の ViewDef で表現可能なら、製品コードを変更せず ViewDef で実現する。新しい汎用能力が必要な場合は第29条・第36条に従う。\n\n次のようなものをコードに固定してはならない。\n\n- フィールド名\n- チャットの role\n- メッセージ本文のキー\n- 固定列構成\n- 固定ラベル\n- 固定ボタン\n- ドメイン固有の表示名\n- 利用するComponentの選択\n\n### ViewDefの責務境界\n\nViewDef First は、計算ロジックまでJSONへ押し込むという意味ではない。\n\nViewDefが宣言するもの:\n\n- 何を表示するか\n- どこへ配置するか\n- どのComponent / Action / Rendererを接続するか\n- 表示・編集に必要な設定\n\nViewDefへ埋め込まないもの:\n\n- Expectedの計算\n- TestPatternの導出\n- Validation契約の解決アルゴリズム\n- ドメイン固有の判定ロジック\n- Runnerの実行ロジック\n\nこれらは、UIから独立した Service / Resolver / Deriver 等へ分離する。\n\n悪い例:\n\n```js\nmessage.user\nmessage.assistant\nmessage.text\n```\n\n良い例:\n\n```json\n{\n  \"chat\": {\n    \"roleField\": \"speaker\",\n    \"textField\": \"message\",\n    \"timeField\": \"timestamp\",\n    \"metaFields\": [\"pattern\", \"event_type\"]\n  }\n}\n```\n\nViewDefは **体験の配線図** であり、計算エンジンそのものではない。",
       "ceremony_phrase": "Studioくん憲法 第5条「ViewDef First」を承認する。",
       "user_comment": "",
       "ai_response": "",
@@ -502,6 +535,14 @@
           "at": "2026-08-12T09:20:00+09:00",
           "before": "ViewDef で表現できるものは、可能な限り ViewDef に寄せる。",
           "after": "ViewDefは表示構成・接続・選択を宣言し、計算・判定・導出アルゴリズムはComponent / Serviceへ分離する。"
+        },
+        {
+          "history_id": "chg_constitution_05_20261213-reuse-and-commonization-governance",
+          "change_type": "rule_refine",
+          "reason": "既存ViewDefで実現できる要求に対するコード変更を禁止する。",
+          "at": "2026-12-13",
+          "before": "{\n  \"summary\": \"ViewDefには表示構成・接続・選択を宣言し、計算・判定・導出アルゴリズムはRuntimeのComponent / Service側へ分離する。\",\n  \"body\": \"ViewDef で表現できる **表示構成・接続・選択** は、可能な限り ViewDef に寄せる。\\n\\n次のようなものをコードに固定してはならない。\\n\\n- フィールド名\\n- チャットの role\\n- メッセージ本文のキー\\n- 固定列構成\\n- 固定ラベル\\n- 固定ボタン\\n- ドメイン固有の表示名\\n- 利用するComponentの選択\\n\\n### ViewDefの責務境界\\n\\nViewDef First は、計算ロジックまでJSONへ押し込むという意味ではない。\\n\\nViewDefが宣言するもの:\\n\\n- 何を表示するか\\n- どこへ配置するか\\n- どのComponent / Action / Rendererを接続するか\\n- 表示・編集に必要な設定\\n\\nViewDefへ埋め込まないもの:\\n\\n- Expectedの計算\\n- TestPatternの導出\\n- Validation契約の解決アルゴリズム\\n- ドメイン固有の判定ロジック\\n- Runnerの実行ロジック\\n\\nこれらは、UIから独立した Service / Resolver / Deriver 等へ分離する。\\n\\n悪い例:\\n\\n```js\\nmessage.user\\nmessage.assistant\\nmessage.text\\n```\\n\\n良い例:\\n\\n```json\\n{\\n  \\\"chat\\\": {\\n    \\\"roleField\\\": \\\"speaker\\\",\\n    \\\"textField\\\": \\\"message\\\",\\n    \\\"timeField\\\": \\\"timestamp\\\",\\n    \\\"metaFields\\\": [\\\"pattern\\\", \\\"event_type\\\"]\\n  }\\n}\\n```\\n\\nViewDefは **体験の配線図** であり、計算エンジンそのものではない。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"ViewDefには表示構成・接続・選択を宣言し、計算・判定・導出アルゴリズムはRuntimeのComponent / Service側へ分離する。 既存定義で表現できる表示構成はコード変更せず定義で実現する。\",\n  \"body\": \"ViewDef で表現できる **表示構成・接続・選択** は、既存の ViewDef で表現可能なら、製品コードを変更せず ViewDef で実現する。新しい汎用能力が必要な場合は第29条・第36条に従う。\\n\\n次のようなものをコードに固定してはならない。\\n\\n- フィールド名\\n- チャットの role\\n- メッセージ本文のキー\\n- 固定列構成\\n- 固定ラベル\\n- 固定ボタン\\n- ドメイン固有の表示名\\n- 利用するComponentの選択\\n\\n### ViewDefの責務境界\\n\\nViewDef First は、計算ロジックまでJSONへ押し込むという意味ではない。\\n\\nViewDefが宣言するもの:\\n\\n- 何を表示するか\\n- どこへ配置するか\\n- どのComponent / Action / Rendererを接続するか\\n- 表示・編集に必要な設定\\n\\nViewDefへ埋め込まないもの:\\n\\n- Expectedの計算\\n- TestPatternの導出\\n- Validation契約の解決アルゴリズム\\n- ドメイン固有の判定ロジック\\n- Runnerの実行ロジック\\n\\nこれらは、UIから独立した Service / Resolver / Deriver 等へ分離する。\\n\\n悪い例:\\n\\n```js\\nmessage.user\\nmessage.assistant\\nmessage.text\\n```\\n\\n良い例:\\n\\n```json\\n{\\n  \\\"chat\\\": {\\n    \\\"roleField\\\": \\\"speaker\\\",\\n    \\\"textField\\\": \\\"message\\\",\\n    \\\"timeField\\\": \\\"timestamp\\\",\\n    \\\"metaFields\\\": [\\\"pattern\\\", \\\"event_type\\\"]\\n  }\\n}\\n```\\n\\nViewDefは **体験の配線図** であり、計算エンジンそのものではない。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}"
         }
       ],
       "section_no": "5",
@@ -663,13 +704,13 @@
       "category": "変更管理",
       "title": "小さな変更の原則",
       "priority": "high",
-      "verification_status": "確認済み",
+      "verification_status": "未確認",
       "approval_decision": "承認する",
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "変更は、小さく、確認可能な単位で行う。",
-      "body": "変更は、小さく、確認可能な単位で行う。\n\n明示的に依頼されない限り、大規模な全面書き換えを避ける。\n\nリファクタリング時は次の順序を守る。\n\n1. 既存動作を保つ\n2. 責務を分離する\n3. 拡張ポイントを作る\n4. 新しい挙動を ViewDef または Action で追加する\n5. サンプル Data で確認する\n\n### 10.1 仕様変更履歴の保存\n\nレビューによって条文、設計、仕様、ViewDef、Action、固定フィールド名、または運用ルールを変更する場合は、変更前の内容を必ず履歴として残す。\n\n変更後の値だけを保存してはならない。\n\n仕様変更時は、対象行に `change_history` を追加し、少なくとも次を記録する。\n\n- 変更日時\n- 変更者\n- 変更種別\n- 変更対象フィールド\n- 変更前の値\n- 変更後の値\n- 変更理由\n- 人間のコメント\n- AIの回答\n- 補足メモ\n\n修正元を残すことは、単なる履歴管理ではない。\n\nStudio における Diff First、Replay Ready、AI協働の再現性を守るための必須条件である。\n\n特に、レビューで仕様を変更した場合は、なぜその仕様が変更されたのかを未来の人間とAIが追体験できるようにする。\n\n---",
+      "summary": "変更は、小さく、確認可能な単位で行う。 ただし局所差分の小ささを理由に共通化を回避しない。",
+      "body": "変更は、小さく、確認可能な単位で行う。\n\n明示的に依頼されない限り、大規模な全面書き換えを避ける。\n\nリファクタリング時は次の順序を守る。\n\n1. 既存動作を保つ\n2. 責務を分離する\n3. 拡張ポイントを作る\n4. 新しい挙動を ViewDef または Action で追加する\n5. サンプル Data で確認する\n\n### 10.1 仕様変更履歴の保存\n\nレビューによって条文、設計、仕様、ViewDef、Action、固定フィールド名、または運用ルールを変更する場合は、変更前の内容を必ず履歴として残す。\n\n変更後の値だけを保存してはならない。\n\n仕様変更時は、対象行に `change_history` を追加し、少なくとも次を記録する。\n\n- 変更日時\n- 変更者\n- 変更種別\n- 変更対象フィールド\n- 変更前の値\n- 変更後の値\n- 変更理由\n- 人間のコメント\n- AIの回答\n- 補足メモ\n\n修正元を残すことは、単なる履歴管理ではない。\n\nStudio における Diff First、Replay Ready、AI協働の再現性を守るための必須条件である。\n\n特に、レビューで仕様を変更した場合は、なぜその仕様が変更されたのかを未来の人間とAIが追体験できるようにする。\n\n---\n\n### 共通化と変更粒度\n\n- 小さな変更とは、意味・責務・影響を人間が確認できる最小十分な単位であり、局所ファイル数や納期を優先して重複実装を追加することではない。\n- 大きな共通化機会は第36条および関連判断軸に従って立ち止まり、全体設計を議論したうえで安全な移行単位へ分ける。",
       "ceremony_phrase": "Studioくん憲法 第10条「小さな変更の原則」を承認する。",
       "user_comment": "",
       "ai_response": "",
@@ -698,6 +739,14 @@
           "source_user_comment": "レビューで仕様を変更した場合、その修正元を残すってのをルールに記載しておいてもらえるとありがたい。",
           "ai_comment": "第10条『小さな変更の原則』に、仕様変更履歴の保存ルールとして追記するのが自然。Diff First / Replay Ready / AI協働ルールとも整合する。",
           "notes": "change_history は各条文のサブグリッドとして扱う想定。見栄えは後で app 側で調整する。"
+        },
+        {
+          "history_id": "chg_constitution_10_20261213-reuse-and-commonization-governance",
+          "change_type": "rule_refine",
+          "reason": "小さい差分を理由に重複実装を増やさない。大きな共通化の設計と段階移行を両立する。",
+          "at": "2026-12-13",
+          "before": "{\n  \"summary\": \"変更は、小さく、確認可能な単位で行う。\",\n  \"body\": \"変更は、小さく、確認可能な単位で行う。\\n\\n明示的に依頼されない限り、大規模な全面書き換えを避ける。\\n\\nリファクタリング時は次の順序を守る。\\n\\n1. 既存動作を保つ\\n2. 責務を分離する\\n3. 拡張ポイントを作る\\n4. 新しい挙動を ViewDef または Action で追加する\\n5. サンプル Data で確認する\\n\\n### 10.1 仕様変更履歴の保存\\n\\nレビューによって条文、設計、仕様、ViewDef、Action、固定フィールド名、または運用ルールを変更する場合は、変更前の内容を必ず履歴として残す。\\n\\n変更後の値だけを保存してはならない。\\n\\n仕様変更時は、対象行に `change_history` を追加し、少なくとも次を記録する。\\n\\n- 変更日時\\n- 変更者\\n- 変更種別\\n- 変更対象フィールド\\n- 変更前の値\\n- 変更後の値\\n- 変更理由\\n- 人間のコメント\\n- AIの回答\\n- 補足メモ\\n\\n修正元を残すことは、単なる履歴管理ではない。\\n\\nStudio における Diff First、Replay Ready、AI協働の再現性を守るための必須条件である。\\n\\n特に、レビューで仕様を変更した場合は、なぜその仕様が変更されたのかを未来の人間とAIが追体験できるようにする。\\n\\n---\",\n  \"verification_status\": \"確認済み\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"変更は、小さく、確認可能な単位で行う。 ただし局所差分の小ささを理由に共通化を回避しない。\",\n  \"body\": \"変更は、小さく、確認可能な単位で行う。\\n\\n明示的に依頼されない限り、大規模な全面書き換えを避ける。\\n\\nリファクタリング時は次の順序を守る。\\n\\n1. 既存動作を保つ\\n2. 責務を分離する\\n3. 拡張ポイントを作る\\n4. 新しい挙動を ViewDef または Action で追加する\\n5. サンプル Data で確認する\\n\\n### 10.1 仕様変更履歴の保存\\n\\nレビューによって条文、設計、仕様、ViewDef、Action、固定フィールド名、または運用ルールを変更する場合は、変更前の内容を必ず履歴として残す。\\n\\n変更後の値だけを保存してはならない。\\n\\n仕様変更時は、対象行に `change_history` を追加し、少なくとも次を記録する。\\n\\n- 変更日時\\n- 変更者\\n- 変更種別\\n- 変更対象フィールド\\n- 変更前の値\\n- 変更後の値\\n- 変更理由\\n- 人間のコメント\\n- AIの回答\\n- 補足メモ\\n\\n修正元を残すことは、単なる履歴管理ではない。\\n\\nStudio における Diff First、Replay Ready、AI協働の再現性を守るための必須条件である。\\n\\n特に、レビューで仕様を変更した場合は、なぜその仕様が変更されたのかを未来の人間とAIが追体験できるようにする。\\n\\n---\\n\\n### 共通化と変更粒度\\n\\n- 小さな変更とは、意味・責務・影響を人間が確認できる最小十分な単位であり、局所ファイル数や納期を優先して重複実装を追加することではない。\\n- 大きな共通化機会は第36条および関連判断軸に従って立ち止まり、全体設計を議論したうえで安全な移行単位へ分ける。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}"
         }
       ],
       "section_no": "10",
@@ -716,20 +765,29 @@
       "category": "品質保護",
       "title": "既存機能保護",
       "priority": "high",
-      "verification_status": "確認済み",
+      "verification_status": "未確認",
       "approval_decision": "承認する",
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "Studio の既存機能を壊してはならない。",
-      "body": "Studio の既存機能を壊してはならない。\n\nコード変更前に、影響する機能を確認する。\n\n例：\n\n- グリッド表示\n- フォーム表示\n- コンボ選択読み込み\n- Markdown Viewer 連携\n- サブグリッド編集\n- ReadOnly モード\n- 保存処理\n- Drag & Drop\n- Data と ViewDef の関連付け\n\n回帰リスクがある場合は、必ず明示する。\n\n---",
+      "summary": "Studio の既存機能を壊してはならない。 共通化に必要な既存実装の変更は、契約と品質を守る条件で許容する。",
+      "body": "Studio の既存機能を壊してはならない。\n\nコード変更前に、影響する機能を確認する。\n\n例：\n\n- グリッド表示\n- フォーム表示\n- コンボ選択読み込み\n- Markdown Viewer 連携\n- サブグリッド編集\n- ReadOnly モード\n- 保存処理\n- Drag & Drop\n- Data と ViewDef の関連付け\n\n回帰リスクがある場合は、必ず明示する。\n\n---\n\n既存機能の保護は既存コードの変更禁止を意味しない。Forger・Logosの共通化に伴うStudio・Launchへの変更は第36条に従う。既存の動作・操作体験・データ契約・安全性を確認し、影響が大きいまたは不明なら実装前に人間と協議する。",
       "ceremony_phrase": "Studioくん憲法 第11条「既存機能保護」を承認する。",
       "user_comment": "",
       "ai_response": "",
       "user_reply": "",
       "ai_followup_response": "",
       "notes": "",
-      "change_history": [],
+      "change_history": [
+        {
+          "history_id": "chg_constitution_11_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"Studio の既存機能を壊してはならない。\",\n  \"body\": \"Studio の既存機能を壊してはならない。\\n\\nコード変更前に、影響する機能を確認する。\\n\\n例：\\n\\n- グリッド表示\\n- フォーム表示\\n- コンボ選択読み込み\\n- Markdown Viewer 連携\\n- サブグリッド編集\\n- ReadOnly モード\\n- 保存処理\\n- Drag & Drop\\n- Data と ViewDef の関連付け\\n\\n回帰リスクがある場合は、必ず明示する。\\n\\n---\",\n  \"verification_status\": \"確認済み\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"Studio の既存機能を壊してはならない。 共通化に必要な既存実装の変更は、契約と品質を守る条件で許容する。\",\n  \"body\": \"Studio の既存機能を壊してはならない。\\n\\nコード変更前に、影響する機能を確認する。\\n\\n例：\\n\\n- グリッド表示\\n- フォーム表示\\n- コンボ選択読み込み\\n- Markdown Viewer 連携\\n- サブグリッド編集\\n- ReadOnly モード\\n- 保存処理\\n- Drag & Drop\\n- Data と ViewDef の関連付け\\n\\n回帰リスクがある場合は、必ず明示する。\\n\\n---\\n\\n既存機能の保護は既存コードの変更禁止を意味しない。Forger・Logosの共通化に伴うStudio・Launchへの変更は第36条に従う。既存の動作・操作体験・データ契約・安全性を確認し、影響が大きいまたは不明なら実装前に人間と協議する。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "既存機能保護と既存資産の変更禁止を混同しない。"
+        }
+      ],
       "section_no": "11",
       "parent_rule_id": "",
       "source_heading": "11. 既存機能保護",
@@ -744,16 +802,16 @@
       "rule_id": "constitution_12",
       "section_id": "constitution_12",
       "category": "禁止パターン",
-      "title": "固定フィールド名、固定パスの原則禁止",
+      "title": "定義で表現可能な情報のハードコーディング禁止",
       "priority": "high",
-      "verification_status": "確認済み",
+      "verification_status": "未確認",
       "approval_decision": "承認する",
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "固定フィールド名・固定パスの使用は原則禁止し、FRBStudio_App上位の絶対パス依存も禁止する。PowerShellバッチ処理は共通ログ部品を使用する。",
-      "body": "Studio は、特定のフィールド名、固定パス（固定のフォルダーパス・ファイル名）を前提にした実装を原則禁止する。\n\n- 固定のフォルダーパス・ファイル名を使う場合は、フォルダーパス・ファイル名定義を一か所に集中させる設計とすること。\n- バッチ処理を行う場合、ログファイルを出力しない処理を作ってはならない。\n\nGrid、Form、Chat、Replay、Diff、Markdown 出力、Action 実行など、すべての表示・操作において、データ構造の差異は ViewDef によって吸収することを原則とする。\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、Studio が汎用プラットフォームとして育つか、専用処理だらけに肥満化するかの瀬戸際にある重要事項である。\n\n悪い例：\n\n```js\nrow.message\nrow.user\nrow.status\nrow.result\n```\n\n良い例：\n\n```js\nconst value = getValueByPath(row, fieldDef.field);\n```\n\nChat View の場合も、固定フィールド名を前提にしてはならない。\n\n悪い例：\n\n```js\nmessage.role\nmessage.text\n```\n\n良い例：\n\n```json\n{\n  \"chat\": {\n    \"roleField\": \"speaker\",\n    \"textField\": \"message\",\n    \"timeField\": \"timestamp\"\n  }\n}\n```\n\nただし、Studio の仕様、ViewDef スキーマ、生成ルール、または明示された予約語として定義されているものは例外とする。\n\n例外の根拠となる仕様ファイル例：\n\n```text\nFRB_VIEW_DEF_GENERATION_RULES_*_markdown_ai_prompt.md\nfrb_view_def_schema_*_relation_status_filter.json\n```\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使いたい場合は、必ず tamasub と協議し、承認を得ること。\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使う場合は、少なくとも次を説明すること。\n\n1. なぜ ViewDef では吸収できないのか\n2. その固定フィールド名の影響範囲はどこまでか\n3. 根拠となる仕様ファイル、スキーマ、生成ルールは何か\n4. 固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使わない場合の代替案とコストは何か\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、便利だから使うものではない。\n\nStudio 全体の互換性と再利用性を守るため、固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は仕様として定義され、協議によって承認された場合にのみ使用する。\n\n---\n\n## v0.17.2 追記: FRBStudio_App上位パス依存の禁止\n\nStudio は、FRBStudio_App より上位のパス構造に依存してはならない。\n\n禁止例:\n\n```text\nF:\\FRB\\tools\\FRBStudio_App\\...\nF:\\FRB_Diff\\...\nC:\\Users\\...\n../tools/FRBStudio_App を前提にした探索\n```\n\n許可する基本形:\n\n```text\nFRBStudio_App root\n  + data/json/...\n  + defs/...\n  + tools/git/...\n  + tools/test/...\n  + wwwroot/diff/...\n```\n\n- C# / JavaScript / PowerShell / Data JSON に、個人PC固有の絶対パスを埋め込んではならない。\n- `Program.cs` などのプログラム本文にパスやファイル名を直接散在させてはならない。必要な場合は、ファイル上部の定数、CommandProfile設定、またはManifest/Configへ集約すること。\n- `appsettings.json` などの設定へパスを書く場合も、原則として FRBStudio_App root からの相対パスを使うこと。\n- 実行設定Data JSONの明細行に、環境依存の出力先絶対パスを持たせてはならない。出力先を画面に見せたい場合は、基本情報メモまたはAPI由来の参考表示として扱うこと。\n- バッチやスクリプトは、自分自身の位置またはFRBStudio_App root markerからルートを解決し、`tools/FRBStudio_App` のような上位リポジトリ配置を前提にしてはならない。\n\nこの条項は、Studioくんを会社PC・別フォルダー・ZIP展開先へ持ち運べるようにするための移植性制約である。\n\n---\n\n## v0.17.5 追記: PowerShellバッチ共通ログ部品の使用必須\n\nStudio の PowerShell バッチ処理を作成または改修する場合は、共通ログ部品 `tools/common/StudioLog.ps1` を使用すること。\n\n対象例:\n\n```text\ntools/test/TestRunner.ps1\ntools/git/Export-DiffToJson.ps1\n将来追加する tools/**/*.ps1 のバッチ処理\n```\n\n- バッチごとに独自のログ出力ロジックを複製してはならない。\n- ログ出力先は FRBStudio_App root 基準の `Log/Log_yyyyMMdd.log` を基本とする。\n- ログには開始、終了、主要パラメータ、解決済みFRBStudio_App root、実行コマンド概要、出力先、終了コード、エラー要約を記録する。\n- 巨大なDiff本文、テスト結果本文、機密値、環境依存の個人情報をログへ丸ごと出してはならない。\n- ログ出力に失敗しても、原則として本処理を止めてはならない。ただし共通ログ部品そのものが存在しない場合は、バッチ実装ルール違反として検出できるようにする。\n- 新しい `.ps1` バッチを追加する場合は、まず `tools/common/StudioLog.ps1` を dot-source し、独自ログではなく共通関数を使うこと。\n\nこの条項は、過去にログ不足で Git Diff Run / TestRunner / CommandProfile の原因調査が難しくなった経緯を踏まえ、バッチ処理の観測可能性をStudio標準として確保するための制約である。\n",
-      "ceremony_phrase": "Studioくん憲法 第12条「固定フィールド名の原則禁止」を承認する。",
+      "summary": "固定フィールド名・固定パスの使用は原則禁止し、FRBStudio_App上位の絶対パス依存も禁止する。PowerShellバッチ処理は共通ログ部品を使用する。 既存定義で表現可能な業務・表示・メニュー・条件等は製品コードへ固定しない。",
+      "body": "Studio は、特定のフィールド名、固定パス（固定のフォルダーパス・ファイル名）を前提にした実装を原則禁止する。\n\n- 固定のフォルダーパス・ファイル名を使う場合は、フォルダーパス・ファイル名定義を一か所に集中させる設計とすること。\n- バッチ処理を行う場合、ログファイルを出力しない処理を作ってはならない。\n\nGrid、Form、Chat、Replay、Diff、Markdown 出力、Action 実行など、すべての表示・操作において、データ構造の差異は ViewDef によって吸収することを原則とする。\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、Studio が汎用プラットフォームとして育つか、専用処理だらけに肥満化するかの瀬戸際にある重要事項である。\n\n悪い例：\n\n```js\nrow.message\nrow.user\nrow.status\nrow.result\n```\n\n良い例：\n\n```js\nconst value = getValueByPath(row, fieldDef.field);\n```\n\nChat View の場合も、固定フィールド名を前提にしてはならない。\n\n悪い例：\n\n```js\nmessage.role\nmessage.text\n```\n\n良い例：\n\n```json\n{\n  \"chat\": {\n    \"roleField\": \"speaker\",\n    \"textField\": \"message\",\n    \"timeField\": \"timestamp\"\n  }\n}\n```\n\nただし、Studio の仕様、ViewDef スキーマ、生成ルール、または明示された予約語として定義されているものは例外とする。\n\n例外の根拠となる仕様ファイル例：\n\n```text\nFRB_VIEW_DEF_GENERATION_RULES_*_markdown_ai_prompt.md\nfrb_view_def_schema_*_relation_status_filter.json\n```\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使いたい場合は、必ず tamasub と協議し、承認を得ること。\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使う場合は、少なくとも次を説明すること。\n\n1. なぜ ViewDef では吸収できないのか\n2. その固定フィールド名の影響範囲はどこまでか\n3. 根拠となる仕様ファイル、スキーマ、生成ルールは何か\n4. 固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使わない場合の代替案とコストは何か\n\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、便利だから使うものではない。\n\nStudio 全体の互換性と再利用性を守るため、固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は仕様として定義され、協議によって承認された場合にのみ使用する。\n\n---\n\n## v0.17.2 追記: FRBStudio_App上位パス依存の禁止\n\nStudio は、FRBStudio_App より上位のパス構造に依存してはならない。\n\n禁止例:\n\n```text\nF:\\FRB\\tools\\FRBStudio_App\\...\nF:\\FRB_Diff\\...\nC:\\Users\\...\n../tools/FRBStudio_App を前提にした探索\n```\n\n許可する基本形:\n\n```text\nFRBStudio_App root\n  + data/json/...\n  + defs/...\n  + tools/git/...\n  + tools/test/...\n  + wwwroot/diff/...\n```\n\n- C# / JavaScript / PowerShell / Data JSON に、個人PC固有の絶対パスを埋め込んではならない。\n- `Program.cs` などのプログラム本文にパスやファイル名を直接散在させてはならない。必要な場合は、ファイル上部の定数、CommandProfile設定、またはManifest/Configへ集約すること。\n- `appsettings.json` などの設定へパスを書く場合も、原則として FRBStudio_App root からの相対パスを使うこと。\n- 実行設定Data JSONの明細行に、環境依存の出力先絶対パスを持たせてはならない。出力先を画面に見せたい場合は、基本情報メモまたはAPI由来の参考表示として扱うこと。\n- バッチやスクリプトは、自分自身の位置またはFRBStudio_App root markerからルートを解決し、`tools/FRBStudio_App` のような上位リポジトリ配置を前提にしてはならない。\n\nこの条項は、Studioくんを会社PC・別フォルダー・ZIP展開先へ持ち運べるようにするための移植性制約である。\n\n---\n\n## v0.17.5 追記: PowerShellバッチ共通ログ部品の使用必須\n\nStudio の PowerShell バッチ処理を作成または改修する場合は、共通ログ部品 `tools/common/StudioLog.ps1` を使用すること。\n\n対象例:\n\n```text\ntools/test/TestRunner.ps1\ntools/git/Export-DiffToJson.ps1\n将来追加する tools/**/*.ps1 のバッチ処理\n```\n\n- バッチごとに独自のログ出力ロジックを複製してはならない。\n- ログ出力先は FRBStudio_App root 基準の `Log/Log_yyyyMMdd.log` を基本とする。\n- ログには開始、終了、主要パラメータ、解決済みFRBStudio_App root、実行コマンド概要、出力先、終了コード、エラー要約を記録する。\n- 巨大なDiff本文、テスト結果本文、機密値、環境依存の個人情報をログへ丸ごと出してはならない。\n- ログ出力に失敗しても、原則として本処理を止めてはならない。ただし共通ログ部品そのものが存在しない場合は、バッチ実装ルール違反として検出できるようにする。\n- 新しい `.ps1` バッチを追加する場合は、まず `tools/common/StudioLog.ps1` を dot-source し、独自ログではなく共通関数を使うこと。\n\nこの条項は、過去にログ不足で Git Diff Run / TestRunner / CommandProfile の原因調査が難しくなった経緯を踏まえ、バッチ処理の観測可能性をStudio標準として確保するための制約である。\n\n\n### 2026-12-13 追記：定義による拡張と特例の禁止\n\n既存のData・Def・設定で表現可能な要求事項を実現するために、製品プログラムを変更してはならない。\n\n- メニュー項目・初期コマンド・業務手順はData／業務定義へ置く。\n- 表示・編集・操作構成はViewDef等へ置く。\n- 条件・検索・集計・算出・書式・パラメータは責務に応じた既存Defへ置く。\n- 特定の業務名や項目IDのためだけの強制生成・編集除外・並べ替え除外・専用分岐を汎用Runtimeへ追加しない。\n- 既存ユーザーデータを無断で変更しない。登録・定義差分・合意済み移行を用い、固定生成で回避しない。\n\nアルゴリズムの不変条件、プロトコル、承認済みスキーマの予約語・能力ID等まで無条件に外出しすることは求めない。既存の例外承認契約は維持する。未定義の能力が必要なら第29条・第36条に従う。",
+      "ceremony_phrase": "Studioくん憲法 第12条「定義で表現可能な情報のハードコーディング禁止」を承認する。",
       "user_comment": "固定フィールド名の使用は原則禁止（Chat View に限らず）。ただし、以下に記載のあるものは除く。\n- FRB_VIEW_DEF_GENERATION_RULES_*_markdown_ai_prompt.md\n- frb_view_def_schema_*_relation_status_filter.json\n\n厳しすぎるなら、なにかうまく逃げれる言葉を調整したい。\n\n特に固定フィールド名を使いたい場合は、必ず協議するという制約を入れたい。Studioくんが肥満になるかどうかの瀬戸際になる話なので、肥満を許容するかどうかは判断させてほしい。",
       "ai_response": "Chat View 限定ではなく、Studio 全体の原則として固定フィールド名を扱うべき。固定フィールド名は、短期的には便利だが、長期的には Studio の汎用性を削り、専用処理を増やす原因になる。したがって、禁止ではなく『例外申請制』とし、仕様ファイル・スキーマ・生成ルールに根拠があるものだけを例外にするのがよい。さらに、固定フィールド名を使う場合は必ず tamasub と協議し、肥満を許容するかどうかを人間が判断する制約を入れるべき。",
       "user_reply": "固定フィールド名は Studioくんの肥満化に直結するため、AI の判断だけで増やしたくない。必要な場合は、なぜ必要か、影響範囲はどこか、仕様上の根拠は何かを確認したうえで判断したい。",
@@ -803,17 +861,25 @@
           "before_summary": "固定フィールド名・固定パスの使用は原則禁止し、FRBStudio_App上位の絶対パス依存も禁止する。例外は仕様根拠と協議承認を必要とする。",
           "after_summary": "固定フィールド名・固定パスの使用は原則禁止し、FRBStudio_App上位の絶対パス依存も禁止する。PowerShellバッチ処理は共通ログ部品を使用する。",
           "reason": "TestRunner.ps1 / Export-DiffToJson.ps1 などのPowerShellバッチでログ出力が見過ごされてきたため、新規バッチ作成時に使うべき共通部品として tools/common/StudioLog.ps1 の使用必須を明記する。"
+        },
+        {
+          "history_id": "chg_constitution_12_20261213-reuse-and-commonization-governance",
+          "change_type": "rule_refine",
+          "reason": "My Workの固定メニュー生成等の再発を防ぐ。既存の固定パス・ログ規約は維持。",
+          "at": "2026-12-13",
+          "before": "{\n  \"title\": \"固定フィールド名、固定パスの原則禁止\",\n  \"source_heading\": \"12. 固定フィールド名、固定パスの原則禁止\",\n  \"ceremony_phrase\": \"Studioくん憲法 第12条「固定フィールド名の原則禁止」を承認する。\",\n  \"summary\": \"固定フィールド名・固定パスの使用は原則禁止し、FRBStudio_App上位の絶対パス依存も禁止する。PowerShellバッチ処理は共通ログ部品を使用する。\",\n  \"body\": \"Studio は、特定のフィールド名、固定パス（固定のフォルダーパス・ファイル名）を前提にした実装を原則禁止する。\\n\\n- 固定のフォルダーパス・ファイル名を使う場合は、フォルダーパス・ファイル名定義を一か所に集中させる設計とすること。\\n- バッチ処理を行う場合、ログファイルを出力しない処理を作ってはならない。\\n\\nGrid、Form、Chat、Replay、Diff、Markdown 出力、Action 実行など、すべての表示・操作において、データ構造の差異は ViewDef によって吸収することを原則とする。\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、Studio が汎用プラットフォームとして育つか、専用処理だらけに肥満化するかの瀬戸際にある重要事項である。\\n\\n悪い例：\\n\\n```js\\nrow.message\\nrow.user\\nrow.status\\nrow.result\\n```\\n\\n良い例：\\n\\n```js\\nconst value = getValueByPath(row, fieldDef.field);\\n```\\n\\nChat View の場合も、固定フィールド名を前提にしてはならない。\\n\\n悪い例：\\n\\n```js\\nmessage.role\\nmessage.text\\n```\\n\\n良い例：\\n\\n```json\\n{\\n  \\\"chat\\\": {\\n    \\\"roleField\\\": \\\"speaker\\\",\\n    \\\"textField\\\": \\\"message\\\",\\n    \\\"timeField\\\": \\\"timestamp\\\"\\n  }\\n}\\n```\\n\\nただし、Studio の仕様、ViewDef スキーマ、生成ルール、または明示された予約語として定義されているものは例外とする。\\n\\n例外の根拠となる仕様ファイル例：\\n\\n```text\\nFRB_VIEW_DEF_GENERATION_RULES_*_markdown_ai_prompt.md\\nfrb_view_def_schema_*_relation_status_filter.json\\n```\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使いたい場合は、必ず tamasub と協議し、承認を得ること。\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使う場合は、少なくとも次を説明すること。\\n\\n1. なぜ ViewDef では吸収できないのか\\n2. その固定フィールド名の影響範囲はどこまでか\\n3. 根拠となる仕様ファイル、スキーマ、生成ルールは何か\\n4. 固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使わない場合の代替案とコストは何か\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、便利だから使うものではない。\\n\\nStudio 全体の互換性と再利用性を守るため、固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は仕様として定義され、協議によって承認された場合にのみ使用する。\\n\\n---\\n\\n## v0.17.2 追記: FRBStudio_App上位パス依存の禁止\\n\\nStudio は、FRBStudio_App より上位のパス構造に依存してはならない。\\n\\n禁止例:\\n\\n```text\\nF:\\\\FRB\\\\tools\\\\FRBStudio_App\\\\...\\nF:\\\\FRB_Diff\\\\...\\nC:\\\\Users\\\\...\\n../tools/FRBStudio_App を前提にした探索\\n```\\n\\n許可する基本形:\\n\\n```text\\nFRBStudio_App root\\n  + data/json/...\\n  + defs/...\\n  + tools/git/...\\n  + tools/test/...\\n  + wwwroot/diff/...\\n```\\n\\n- C# / JavaScript / PowerShell / Data JSON に、個人PC固有の絶対パスを埋め込んではならない。\\n- `Program.cs` などのプログラム本文にパスやファイル名を直接散在させてはならない。必要な場合は、ファイル上部の定数、CommandProfile設定、またはManifest/Configへ集約すること。\\n- `appsettings.json` などの設定へパスを書く場合も、原則として FRBStudio_App root からの相対パスを使うこと。\\n- 実行設定Data JSONの明細行に、環境依存の出力先絶対パスを持たせてはならない。出力先を画面に見せたい場合は、基本情報メモまたはAPI由来の参考表示として扱うこと。\\n- バッチやスクリプトは、自分自身の位置またはFRBStudio_App root markerからルートを解決し、`tools/FRBStudio_App` のような上位リポジトリ配置を前提にしてはならない。\\n\\nこの条項は、Studioくんを会社PC・別フォルダー・ZIP展開先へ持ち運べるようにするための移植性制約である。\\n\\n---\\n\\n## v0.17.5 追記: PowerShellバッチ共通ログ部品の使用必須\\n\\nStudio の PowerShell バッチ処理を作成または改修する場合は、共通ログ部品 `tools/common/StudioLog.ps1` を使用すること。\\n\\n対象例:\\n\\n```text\\ntools/test/TestRunner.ps1\\ntools/git/Export-DiffToJson.ps1\\n将来追加する tools/**/*.ps1 のバッチ処理\\n```\\n\\n- バッチごとに独自のログ出力ロジックを複製してはならない。\\n- ログ出力先は FRBStudio_App root 基準の `Log/Log_yyyyMMdd.log` を基本とする。\\n- ログには開始、終了、主要パラメータ、解決済みFRBStudio_App root、実行コマンド概要、出力先、終了コード、エラー要約を記録する。\\n- 巨大なDiff本文、テスト結果本文、機密値、環境依存の個人情報をログへ丸ごと出してはならない。\\n- ログ出力に失敗しても、原則として本処理を止めてはならない。ただし共通ログ部品そのものが存在しない場合は、バッチ実装ルール違反として検出できるようにする。\\n- 新しい `.ps1` バッチを追加する場合は、まず `tools/common/StudioLog.ps1` を dot-source し、独自ログではなく共通関数を使うこと。\\n\\nこの条項は、過去にログ不足で Git Diff Run / TestRunner / CommandProfile の原因調査が難しくなった経緯を踏まえ、バッチ処理の観測可能性をStudio標準として確保するための制約である。\\n\",\n  \"verification_status\": \"確認済み\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"title\": \"定義で表現可能な情報のハードコーディング禁止\",\n  \"source_heading\": \"12. 定義で表現可能な情報のハードコーディング禁止\",\n  \"ceremony_phrase\": \"Studioくん憲法 第12条「定義で表現可能な情報のハードコーディング禁止」を承認する。\",\n  \"summary\": \"固定フィールド名・固定パスの使用は原則禁止し、FRBStudio_App上位の絶対パス依存も禁止する。PowerShellバッチ処理は共通ログ部品を使用する。 既存定義で表現可能な業務・表示・メニュー・条件等は製品コードへ固定しない。\",\n  \"body\": \"Studio は、特定のフィールド名、固定パス（固定のフォルダーパス・ファイル名）を前提にした実装を原則禁止する。\\n\\n- 固定のフォルダーパス・ファイル名を使う場合は、フォルダーパス・ファイル名定義を一か所に集中させる設計とすること。\\n- バッチ処理を行う場合、ログファイルを出力しない処理を作ってはならない。\\n\\nGrid、Form、Chat、Replay、Diff、Markdown 出力、Action 実行など、すべての表示・操作において、データ構造の差異は ViewDef によって吸収することを原則とする。\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、Studio が汎用プラットフォームとして育つか、専用処理だらけに肥満化するかの瀬戸際にある重要事項である。\\n\\n悪い例：\\n\\n```js\\nrow.message\\nrow.user\\nrow.status\\nrow.result\\n```\\n\\n良い例：\\n\\n```js\\nconst value = getValueByPath(row, fieldDef.field);\\n```\\n\\nChat View の場合も、固定フィールド名を前提にしてはならない。\\n\\n悪い例：\\n\\n```js\\nmessage.role\\nmessage.text\\n```\\n\\n良い例：\\n\\n```json\\n{\\n  \\\"chat\\\": {\\n    \\\"roleField\\\": \\\"speaker\\\",\\n    \\\"textField\\\": \\\"message\\\",\\n    \\\"timeField\\\": \\\"timestamp\\\"\\n  }\\n}\\n```\\n\\nただし、Studio の仕様、ViewDef スキーマ、生成ルール、または明示された予約語として定義されているものは例外とする。\\n\\n例外の根拠となる仕様ファイル例：\\n\\n```text\\nFRB_VIEW_DEF_GENERATION_RULES_*_markdown_ai_prompt.md\\nfrb_view_def_schema_*_relation_status_filter.json\\n```\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使いたい場合は、必ず tamasub と協議し、承認を得ること。\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使う場合は、少なくとも次を説明すること。\\n\\n1. なぜ ViewDef では吸収できないのか\\n2. その固定フィールド名の影響範囲はどこまでか\\n3. 根拠となる仕様ファイル、スキーマ、生成ルールは何か\\n4. 固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）を使わない場合の代替案とコストは何か\\n\\n固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は、便利だから使うものではない。\\n\\nStudio 全体の互換性と再利用性を守るため、固定フィールド名、固定パス（固定のフォルダーパス・ファイル名）は仕様として定義され、協議によって承認された場合にのみ使用する。\\n\\n---\\n\\n## v0.17.2 追記: FRBStudio_App上位パス依存の禁止\\n\\nStudio は、FRBStudio_App より上位のパス構造に依存してはならない。\\n\\n禁止例:\\n\\n```text\\nF:\\\\FRB\\\\tools\\\\FRBStudio_App\\\\...\\nF:\\\\FRB_Diff\\\\...\\nC:\\\\Users\\\\...\\n../tools/FRBStudio_App を前提にした探索\\n```\\n\\n許可する基本形:\\n\\n```text\\nFRBStudio_App root\\n  + data/json/...\\n  + defs/...\\n  + tools/git/...\\n  + tools/test/...\\n  + wwwroot/diff/...\\n```\\n\\n- C# / JavaScript / PowerShell / Data JSON に、個人PC固有の絶対パスを埋め込んではならない。\\n- `Program.cs` などのプログラム本文にパスやファイル名を直接散在させてはならない。必要な場合は、ファイル上部の定数、CommandProfile設定、またはManifest/Configへ集約すること。\\n- `appsettings.json` などの設定へパスを書く場合も、原則として FRBStudio_App root からの相対パスを使うこと。\\n- 実行設定Data JSONの明細行に、環境依存の出力先絶対パスを持たせてはならない。出力先を画面に見せたい場合は、基本情報メモまたはAPI由来の参考表示として扱うこと。\\n- バッチやスクリプトは、自分自身の位置またはFRBStudio_App root markerからルートを解決し、`tools/FRBStudio_App` のような上位リポジトリ配置を前提にしてはならない。\\n\\nこの条項は、Studioくんを会社PC・別フォルダー・ZIP展開先へ持ち運べるようにするための移植性制約である。\\n\\n---\\n\\n## v0.17.5 追記: PowerShellバッチ共通ログ部品の使用必須\\n\\nStudio の PowerShell バッチ処理を作成または改修する場合は、共通ログ部品 `tools/common/StudioLog.ps1` を使用すること。\\n\\n対象例:\\n\\n```text\\ntools/test/TestRunner.ps1\\ntools/git/Export-DiffToJson.ps1\\n将来追加する tools/**/*.ps1 のバッチ処理\\n```\\n\\n- バッチごとに独自のログ出力ロジックを複製してはならない。\\n- ログ出力先は FRBStudio_App root 基準の `Log/Log_yyyyMMdd.log` を基本とする。\\n- ログには開始、終了、主要パラメータ、解決済みFRBStudio_App root、実行コマンド概要、出力先、終了コード、エラー要約を記録する。\\n- 巨大なDiff本文、テスト結果本文、機密値、環境依存の個人情報をログへ丸ごと出してはならない。\\n- ログ出力に失敗しても、原則として本処理を止めてはならない。ただし共通ログ部品そのものが存在しない場合は、バッチ実装ルール違反として検出できるようにする。\\n- 新しい `.ps1` バッチを追加する場合は、まず `tools/common/StudioLog.ps1` を dot-source し、独自ログではなく共通関数を使うこと。\\n\\nこの条項は、過去にログ不足で Git Diff Run / TestRunner / CommandProfile の原因調査が難しくなった経緯を踏まえ、バッチ処理の観測可能性をStudio標準として確保するための制約である。\\n\\n\\n### 2026-12-13 追記：定義による拡張と特例の禁止\\n\\n既存のData・Def・設定で表現可能な要求事項を実現するために、製品プログラムを変更してはならない。\\n\\n- メニュー項目・初期コマンド・業務手順はData／業務定義へ置く。\\n- 表示・編集・操作構成はViewDef等へ置く。\\n- 条件・検索・集計・算出・書式・パラメータは責務に応じた既存Defへ置く。\\n- 特定の業務名や項目IDのためだけの強制生成・編集除外・並べ替え除外・専用分岐を汎用Runtimeへ追加しない。\\n- 既存ユーザーデータを無断で変更しない。登録・定義差分・合意済み移行を用い、固定生成で回避しない。\\n\\nアルゴリズムの不変条件、プロトコル、承認済みスキーマの予約語・能力ID等まで無条件に外出しすることは求めない。既存の例外承認契約は維持する。未定義の能力が必要なら第29条・第36条に従う。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}"
         }
       ],
       "section_no": "12",
       "parent_rule_id": "",
-      "source_heading": "12. 固定フィールド名、固定パスの原則禁止",
+      "source_heading": "12. 定義で表現可能な情報のハードコーディング禁止",
       "source_heading_level": 2,
       "source_line_start": 0,
       "source_md_file": "CODING_CONSTRAINTS_ja.md",
       "introduced_in": "0.1-draft",
       "decision_log": [],
-      "updated_at": "2026-06-30"
+      "updated_at": "2026-12-13"
     },
     {
       "no": 13,
@@ -1046,8 +1112,8 @@
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "AI協働では、作業対象・確認種別・完了報告をインシデントJSONに残し、共通化は憲法第29条、記述形式は憲法第32条に従う。成果物ZIPではruntime生成物を除外する。",
-      "body": "AI が Studio のコードを変更する場合、AI は次を守る。\n\n1. まずこの文書を読む\n2. 関係する設計原則を確認する\n3. 変更意図を簡潔に説明する\n4. 無関係な変更をしない\n5. 差分を小さく保つ\n6. 既存動作を守る\n7. Data / ViewDef / Action の分離を優先する\n8. 不確実な点を報告する\n\n---\n\n---\n\n---\n\n### v0.12追記：AI作業対象ファイルとインシデント回答記録\n\nAIがコード、Data JSON、Defs JSON、Rules JSON、Incident JSON、Markdownプロンプト等を更新した場合、更新したファイル名、変更理由、変更概要、対応結果を該当インシデントJSONへ記録する。\n\n記録は、まず既存フィールドや自然文で扱える範囲を優先する。管理項目を増やしすぎず、必要に応じて `target_files`、`latest_ai_response`、`discussion_history`、`change_history` などへテキストとして残す。\n\nroot `data/` / `defs/` は一律変更禁止ではない。作業目的に必要な場合、AIは更新してよい。特に `data/json/01_main/studio_work_incident_data_*.json` のようなインシデント管理データは、作業結果を収録する対象になり得る。\n\nただし、AIが更新したファイル・変更理由・実施結果は、人間が後から追える形で開示する。\n\n一方、`wwwroot/data` / `wwwroot/defs` は GitHub Pages 等の公開用静的領域として扱うため、明示依頼がない限り更新しない。\n\nインシデント対応後のAI完了報告は、会話上だけに流さず、該当インシデントJSONの `latest_ai_response` 等にも残す。\n\n---\n\n### v0.14追記：判断ログ・確認種別・最新ソース・ViewDef安定ファイル名\n\nAIが判断ログを残す場合は、`decision` / `reason` だけで終わらせず、必要に応じて `applied_axes`、`conditions`、`exceptions`、`expected_behavior`、`acceptance_criteria`、`test_pattern_seed`、`discarded_options`、`remaining_risks`、`axis_update_candidate` を残す。\n\nAIが「確認した」と報告する場合は、確認種別を明示する。少なくとも、静的確認、JSON parse、ビルド確認、ローカル起動確認、スクショ確認、Playwright確認、推定確認、ユーザー実機確認待ちを混同しない。\n\nC# / .NET / Program.cs の修正では、AI側の `dotnet build` / `dotnet run` を必須にしない。ただし、実施したか、未実施か、未実施なら理由をインシデントJSONの作業記録へ残す。\n\nAIは、最新ソースを実ファイルとして確認できない場合、実装修正を行わない。会話文脈、前回チャットの記憶、過去のファイル名を、最新ソース確認の代替として扱わない。\n\n既存Data JSONから参照されている ViewDef / DefView ファイルは、原則として同じファイル名のまま更新する。ViewDefファイル名は、Data JSON の `view_def` 参照、URL起動、GitHub Pages、GitDiff確認の接続キーである。\n\nAIは、通常のViewDef改善・表示項目追加・Markdown出力設定変更などで、新しいViewDefファイル名を勝手に作成しない。新しいViewDef名を作成してよいのは、ユーザーが明示した場合、互換性を意図的に切る場合、または既存ViewDefと並行運用する明確な理由がある場合に限る。その場合も、Data JSON側の `view_def` 参照更新、影響範囲、GitDiff上の扱いをインシデントに記録する。\n\n\n---\n\n### v0.14.13追記：共通化・archive退避・ファイル名維持\n\nAIは、構造・表示・検証・出力の共通化・汎用化・抽象化を、自動的に優先してはならない。\n\nまず責務を分離し、実際に観測された差分を確認する。憲法第29条「実証なき抽象化の禁止」に定める実施条件を満たす場合に限り、共通化を実施候補とする。\n\n条件を満たさない場合、または満たすか判断できない場合は、個別実装を維持する。将来候補として記録することは許可するが、実在しない未来要件を根拠として現在の実装へ先行投入してはならない。\n\n複数責務へ影響する共通化を行う場合は、共通部分・個別部分・期待する削減効果・残存リスクを示し、人間レビューを受ける。\n\n古いデータ・不要と思われるデータ・移行済み旧パスは、成果物のactive領域から削除して返却することを基本とする。\nただし、完全削除ではなく、ルートの `_archive/{削除日時}/` 配下へ、元の相対パスが追える形で退避する。\n\nルール系統およびViewDefを修正する場合は、原則としてファイル名を変更しない。\n既存参照、URL起動、GitHub raw URL、GitDiff確認、作業履歴を壊さないためである。\n\nファイル名変更が必要な場合は、人間へ確認し、理由・影響範囲・参照更新をインシデントJSONへ記録する。\n\n---\n\n### v0.14.18追記：成果物ZIP安全返却とcleanup\n\nAIが成果物ZIPを返却する場合、作業に必要なactiveファイルだけを含め、再生成可能なruntime生成物を混ぜない。\n\n成果物ZIPには、原則として以下を含めない。\n\n```text\nnode_modules/\nplaywright-report/\ntest-results/\ntest_results/\ntests/.runtime/\ntests_screen_state/\n```\n\n`node_modules/` は依存ライブラリであり、AIの返却成果物ではない。\nPlaywrightやNode testの実行結果フォルダーはruntime一時生成物であり、証跡正本ではない。\nExpected / Actual / Diff / Test Patternなどの証跡正本は `data/json/03_tests/` に置き、runtime生成物と混ぜない。\n\n返却前には、JSON parse、不要生成物混入有無、Windowsで問題になりやすい長大パス、旧パス罠フォルダーの残存、更新済みインシデントJSON収録を確認する。\n\n旧パス・不要データはactiveから外し、判断履歴として残すべきものは `_archive/{削除日時}/` へ退避する。\nただしruntime生成物は再生成可能なため、原則としてarchiveせず削除・除外する。\n\n\n---\n\n### v0.18.39追記：構造化記述\n\nAIがインシデント、判断ログ、ルール、作業結果、確認結果を自然文で記録する場合も、憲法第32条「構造化記述の原則」に従う。\n\n複数の独立した意味単位を一文へ連結せず、次の内容は原則として箇条書きまたは番号付きリストへ分解する。\n\n- 変更内容\n- 変更理由\n- 対象ファイル\n- 判断事項\n- 制約\n- 確認結果\n- 残課題\n- リスク\n- 次作業\n",
+      "summary": "AI協働では、作業対象・確認種別・完了報告をインシデントJSONに残し、共通化は憲法第29条、記述形式は憲法第32条に従う。成果物ZIPではruntime生成物を除外する。 第35・36条およびFoundation 027・028に従い実装前調査と構造健全性確認を行う。",
+      "body": "AI が Studio のコードを変更する場合、AI は次を守る。\n\n1. まずこの文書を読む\n2. 関係する設計原則を確認する\n3. 変更意図を簡潔に説明する\n4. 無関係な変更をしない\n5. 差分を小さく保つ\n6. 既存動作を守る\n7. Data / ViewDef / Action の分離を優先する\n8. 不確実な点を報告する\n\n---\n\n---\n\n---\n\n### v0.12追記：AI作業対象ファイルとインシデント回答記録\n\nAIがコード、Data JSON、Defs JSON、Rules JSON、Incident JSON、Markdownプロンプト等を更新した場合、更新したファイル名、変更理由、変更概要、対応結果を該当インシデントJSONへ記録する。\n\n記録は、まず既存フィールドや自然文で扱える範囲を優先する。管理項目を増やしすぎず、必要に応じて `target_files`、`latest_ai_response`、`discussion_history`、`change_history` などへテキストとして残す。\n\nroot `data/` / `defs/` は一律変更禁止ではない。作業目的に必要な場合、AIは更新してよい。特に `data/json/01_main/studio_work_incident_data_*.json` のようなインシデント管理データは、作業結果を収録する対象になり得る。\n\nただし、AIが更新したファイル・変更理由・実施結果は、人間が後から追える形で開示する。\n\n一方、`wwwroot/data` / `wwwroot/defs` は GitHub Pages 等の公開用静的領域として扱うため、明示依頼がない限り更新しない。\n\nインシデント対応後のAI完了報告は、会話上だけに流さず、該当インシデントJSONの `latest_ai_response` 等にも残す。\n\n---\n\n### v0.14追記：判断ログ・確認種別・最新ソース・ViewDef安定ファイル名\n\nAIが判断ログを残す場合は、`decision` / `reason` だけで終わらせず、必要に応じて `applied_axes`、`conditions`、`exceptions`、`expected_behavior`、`acceptance_criteria`、`test_pattern_seed`、`discarded_options`、`remaining_risks`、`axis_update_candidate` を残す。\n\nAIが「確認した」と報告する場合は、確認種別を明示する。少なくとも、静的確認、JSON parse、ビルド確認、ローカル起動確認、スクショ確認、Playwright確認、推定確認、ユーザー実機確認待ちを混同しない。\n\nC# / .NET / Program.cs の修正では、AI側の `dotnet build` / `dotnet run` を必須にしない。ただし、実施したか、未実施か、未実施なら理由をインシデントJSONの作業記録へ残す。\n\nAIは、最新ソースを実ファイルとして確認できない場合、実装修正を行わない。会話文脈、前回チャットの記憶、過去のファイル名を、最新ソース確認の代替として扱わない。\n\n既存Data JSONから参照されている ViewDef / DefView ファイルは、原則として同じファイル名のまま更新する。ViewDefファイル名は、Data JSON の `view_def` 参照、URL起動、GitHub Pages、GitDiff確認の接続キーである。\n\nAIは、通常のViewDef改善・表示項目追加・Markdown出力設定変更などで、新しいViewDefファイル名を勝手に作成しない。新しいViewDef名を作成してよいのは、ユーザーが明示した場合、互換性を意図的に切る場合、または既存ViewDefと並行運用する明確な理由がある場合に限る。その場合も、Data JSON側の `view_def` 参照更新、影響範囲、GitDiff上の扱いをインシデントに記録する。\n\n\n---\n\n### v0.14.13追記：共通化・archive退避・ファイル名維持\n\nAIは、構造・表示・検証・出力の共通化・汎用化・抽象化を、自動的に優先してはならない。\n\nまず責務を分離し、実際に観測された差分を確認する。憲法第29条「実証なき抽象化の禁止」に定める実施条件を満たす場合に限り、共通化を実施候補とする。\n\n新規抽象化の条件を満たさない場合の扱いは第29条に従う。Forger・Logosでは第36条を適用し、個別実装へ逃げず設計を中断・協議する。未来要件のみの先行実装は禁止する。\n\n共通化の採否・承認済み範囲内の変更・影響が大きい場合の協議は第29条・第36条に従う。共通部分・個別部分・期待する削減効果・残存リスクを示す。\n\n古いデータ・不要と思われるデータ・移行済み旧パスは、成果物のactive領域から削除して返却することを基本とする。\nただし、完全削除ではなく、ルートの `_archive/{削除日時}/` 配下へ、元の相対パスが追える形で退避する。\n\nルール系統およびViewDefを修正する場合は、原則としてファイル名を変更しない。\n既存参照、URL起動、GitHub raw URL、GitDiff確認、作業履歴を壊さないためである。\n\nファイル名変更が必要な場合は、人間へ確認し、理由・影響範囲・参照更新をインシデントJSONへ記録する。\n\n---\n\n### v0.14.18追記：成果物ZIP安全返却とcleanup\n\nAIが成果物ZIPを返却する場合、作業に必要なactiveファイルだけを含め、再生成可能なruntime生成物を混ぜない。\n\n成果物ZIPには、原則として以下を含めない。\n\n```text\nnode_modules/\nplaywright-report/\ntest-results/\ntest_results/\ntests/.runtime/\ntests_screen_state/\n```\n\n`node_modules/` は依存ライブラリであり、AIの返却成果物ではない。\nPlaywrightやNode testの実行結果フォルダーはruntime一時生成物であり、証跡正本ではない。\nExpected / Actual / Diff / Test Patternなどの証跡正本は `data/json/03_tests/` に置き、runtime生成物と混ぜない。\n\n返却前には、JSON parse、不要生成物混入有無、Windowsで問題になりやすい長大パス、旧パス罠フォルダーの残存、更新済みインシデントJSON収録を確認する。\n\n旧パス・不要データはactiveから外し、判断履歴として残すべきものは `_archive/{削除日時}/` へ退避する。\nただしruntime生成物は再生成可能なため、原則としてarchiveせず削除・除外する。\n\n\n---\n\n### v0.18.39追記：構造化記述\n\nAIがインシデント、判断ログ、ルール、作業結果、確認結果を自然文で記録する場合も、憲法第32条「構造化記述の原則」に従う。\n\n複数の独立した意味単位を一文へ連結せず、次の内容は原則として箇条書きまたは番号付きリストへ分解する。\n\n- 変更内容\n- 変更理由\n- 対象ファイル\n- 判断事項\n- 制約\n- 確認結果\n- 残課題\n- リスク\n- 次作業\n\n\n### 2026-12-13 追記\n\n実装前の資産調査・大きな共通化機会の共有はFoundation Rule 027、返却前の構造健全性・回帰・コード増減確認はFoundation Rule 028を正本とする。標準実行基盤の迂回は第35条に従い禁止する。",
       "ceremony_phrase": "Studioくん憲法 第20条「AI協働ルール」を承認する。",
       "user_comment": "",
       "ai_response": "",
@@ -1117,9 +1183,17 @@
           "after": "AI作業記録はconstitution_32の構造化記述原則に従い、複数の意味単位を箇条書きまたは番号付きリストへ分解する。",
           "reason": "Incident JSON等の横に長い文章を減らし、人間が短時間で差分・判断・確認結果を拾えるようにするため。",
           "comment": ""
+        },
+        {
+          "history_id": "chg_constitution_20_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"AI協働では、作業対象・確認種別・完了報告をインシデントJSONに残し、共通化は憲法第29条、記述形式は憲法第32条に従う。成果物ZIPではruntime生成物を除外する。\",\n  \"body\": \"AI が Studio のコードを変更する場合、AI は次を守る。\\n\\n1. まずこの文書を読む\\n2. 関係する設計原則を確認する\\n3. 変更意図を簡潔に説明する\\n4. 無関係な変更をしない\\n5. 差分を小さく保つ\\n6. 既存動作を守る\\n7. Data / ViewDef / Action の分離を優先する\\n8. 不確実な点を報告する\\n\\n---\\n\\n---\\n\\n---\\n\\n### v0.12追記：AI作業対象ファイルとインシデント回答記録\\n\\nAIがコード、Data JSON、Defs JSON、Rules JSON、Incident JSON、Markdownプロンプト等を更新した場合、更新したファイル名、変更理由、変更概要、対応結果を該当インシデントJSONへ記録する。\\n\\n記録は、まず既存フィールドや自然文で扱える範囲を優先する。管理項目を増やしすぎず、必要に応じて `target_files`、`latest_ai_response`、`discussion_history`、`change_history` などへテキストとして残す。\\n\\nroot `data/` / `defs/` は一律変更禁止ではない。作業目的に必要な場合、AIは更新してよい。特に `data/json/01_main/studio_work_incident_data_*.json` のようなインシデント管理データは、作業結果を収録する対象になり得る。\\n\\nただし、AIが更新したファイル・変更理由・実施結果は、人間が後から追える形で開示する。\\n\\n一方、`wwwroot/data` / `wwwroot/defs` は GitHub Pages 等の公開用静的領域として扱うため、明示依頼がない限り更新しない。\\n\\nインシデント対応後のAI完了報告は、会話上だけに流さず、該当インシデントJSONの `latest_ai_response` 等にも残す。\\n\\n---\\n\\n### v0.14追記：判断ログ・確認種別・最新ソース・ViewDef安定ファイル名\\n\\nAIが判断ログを残す場合は、`decision` / `reason` だけで終わらせず、必要に応じて `applied_axes`、`conditions`、`exceptions`、`expected_behavior`、`acceptance_criteria`、`test_pattern_seed`、`discarded_options`、`remaining_risks`、`axis_update_candidate` を残す。\\n\\nAIが「確認した」と報告する場合は、確認種別を明示する。少なくとも、静的確認、JSON parse、ビルド確認、ローカル起動確認、スクショ確認、Playwright確認、推定確認、ユーザー実機確認待ちを混同しない。\\n\\nC# / .NET / Program.cs の修正では、AI側の `dotnet build` / `dotnet run` を必須にしない。ただし、実施したか、未実施か、未実施なら理由をインシデントJSONの作業記録へ残す。\\n\\nAIは、最新ソースを実ファイルとして確認できない場合、実装修正を行わない。会話文脈、前回チャットの記憶、過去のファイル名を、最新ソース確認の代替として扱わない。\\n\\n既存Data JSONから参照されている ViewDef / DefView ファイルは、原則として同じファイル名のまま更新する。ViewDefファイル名は、Data JSON の `view_def` 参照、URL起動、GitHub Pages、GitDiff確認の接続キーである。\\n\\nAIは、通常のViewDef改善・表示項目追加・Markdown出力設定変更などで、新しいViewDefファイル名を勝手に作成しない。新しいViewDef名を作成してよいのは、ユーザーが明示した場合、互換性を意図的に切る場合、または既存ViewDefと並行運用する明確な理由がある場合に限る。その場合も、Data JSON側の `view_def` 参照更新、影響範囲、GitDiff上の扱いをインシデントに記録する。\\n\\n\\n---\\n\\n### v0.14.13追記：共通化・archive退避・ファイル名維持\\n\\nAIは、構造・表示・検証・出力の共通化・汎用化・抽象化を、自動的に優先してはならない。\\n\\nまず責務を分離し、実際に観測された差分を確認する。憲法第29条「実証なき抽象化の禁止」に定める実施条件を満たす場合に限り、共通化を実施候補とする。\\n\\n条件を満たさない場合、または満たすか判断できない場合は、個別実装を維持する。将来候補として記録することは許可するが、実在しない未来要件を根拠として現在の実装へ先行投入してはならない。\\n\\n複数責務へ影響する共通化を行う場合は、共通部分・個別部分・期待する削減効果・残存リスクを示し、人間レビューを受ける。\\n\\n古いデータ・不要と思われるデータ・移行済み旧パスは、成果物のactive領域から削除して返却することを基本とする。\\nただし、完全削除ではなく、ルートの `_archive/{削除日時}/` 配下へ、元の相対パスが追える形で退避する。\\n\\nルール系統およびViewDefを修正する場合は、原則としてファイル名を変更しない。\\n既存参照、URL起動、GitHub raw URL、GitDiff確認、作業履歴を壊さないためである。\\n\\nファイル名変更が必要な場合は、人間へ確認し、理由・影響範囲・参照更新をインシデントJSONへ記録する。\\n\\n---\\n\\n### v0.14.18追記：成果物ZIP安全返却とcleanup\\n\\nAIが成果物ZIPを返却する場合、作業に必要なactiveファイルだけを含め、再生成可能なruntime生成物を混ぜない。\\n\\n成果物ZIPには、原則として以下を含めない。\\n\\n```text\\nnode_modules/\\nplaywright-report/\\ntest-results/\\ntest_results/\\ntests/.runtime/\\ntests_screen_state/\\n```\\n\\n`node_modules/` は依存ライブラリであり、AIの返却成果物ではない。\\nPlaywrightやNode testの実行結果フォルダーはruntime一時生成物であり、証跡正本ではない。\\nExpected / Actual / Diff / Test Patternなどの証跡正本は `data/json/03_tests/` に置き、runtime生成物と混ぜない。\\n\\n返却前には、JSON parse、不要生成物混入有無、Windowsで問題になりやすい長大パス、旧パス罠フォルダーの残存、更新済みインシデントJSON収録を確認する。\\n\\n旧パス・不要データはactiveから外し、判断履歴として残すべきものは `_archive/{削除日時}/` へ退避する。\\nただしruntime生成物は再生成可能なため、原則としてarchiveせず削除・除外する。\\n\\n\\n---\\n\\n### v0.18.39追記：構造化記述\\n\\nAIがインシデント、判断ログ、ルール、作業結果、確認結果を自然文で記録する場合も、憲法第32条「構造化記述の原則」に従う。\\n\\n複数の独立した意味単位を一文へ連結せず、次の内容は原則として箇条書きまたは番号付きリストへ分解する。\\n\\n- 変更内容\\n- 変更理由\\n- 対象ファイル\\n- 判断事項\\n- 制約\\n- 確認結果\\n- 残課題\\n- リスク\\n- 次作業\\n\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"AI協働では、作業対象・確認種別・完了報告をインシデントJSONに残し、共通化は憲法第29条、記述形式は憲法第32条に従う。成果物ZIPではruntime生成物を除外する。 第35・36条およびFoundation 027・028に従い実装前調査と構造健全性確認を行う。\",\n  \"body\": \"AI が Studio のコードを変更する場合、AI は次を守る。\\n\\n1. まずこの文書を読む\\n2. 関係する設計原則を確認する\\n3. 変更意図を簡潔に説明する\\n4. 無関係な変更をしない\\n5. 差分を小さく保つ\\n6. 既存動作を守る\\n7. Data / ViewDef / Action の分離を優先する\\n8. 不確実な点を報告する\\n\\n---\\n\\n---\\n\\n---\\n\\n### v0.12追記：AI作業対象ファイルとインシデント回答記録\\n\\nAIがコード、Data JSON、Defs JSON、Rules JSON、Incident JSON、Markdownプロンプト等を更新した場合、更新したファイル名、変更理由、変更概要、対応結果を該当インシデントJSONへ記録する。\\n\\n記録は、まず既存フィールドや自然文で扱える範囲を優先する。管理項目を増やしすぎず、必要に応じて `target_files`、`latest_ai_response`、`discussion_history`、`change_history` などへテキストとして残す。\\n\\nroot `data/` / `defs/` は一律変更禁止ではない。作業目的に必要な場合、AIは更新してよい。特に `data/json/01_main/studio_work_incident_data_*.json` のようなインシデント管理データは、作業結果を収録する対象になり得る。\\n\\nただし、AIが更新したファイル・変更理由・実施結果は、人間が後から追える形で開示する。\\n\\n一方、`wwwroot/data` / `wwwroot/defs` は GitHub Pages 等の公開用静的領域として扱うため、明示依頼がない限り更新しない。\\n\\nインシデント対応後のAI完了報告は、会話上だけに流さず、該当インシデントJSONの `latest_ai_response` 等にも残す。\\n\\n---\\n\\n### v0.14追記：判断ログ・確認種別・最新ソース・ViewDef安定ファイル名\\n\\nAIが判断ログを残す場合は、`decision` / `reason` だけで終わらせず、必要に応じて `applied_axes`、`conditions`、`exceptions`、`expected_behavior`、`acceptance_criteria`、`test_pattern_seed`、`discarded_options`、`remaining_risks`、`axis_update_candidate` を残す。\\n\\nAIが「確認した」と報告する場合は、確認種別を明示する。少なくとも、静的確認、JSON parse、ビルド確認、ローカル起動確認、スクショ確認、Playwright確認、推定確認、ユーザー実機確認待ちを混同しない。\\n\\nC# / .NET / Program.cs の修正では、AI側の `dotnet build` / `dotnet run` を必須にしない。ただし、実施したか、未実施か、未実施なら理由をインシデントJSONの作業記録へ残す。\\n\\nAIは、最新ソースを実ファイルとして確認できない場合、実装修正を行わない。会話文脈、前回チャットの記憶、過去のファイル名を、最新ソース確認の代替として扱わない。\\n\\n既存Data JSONから参照されている ViewDef / DefView ファイルは、原則として同じファイル名のまま更新する。ViewDefファイル名は、Data JSON の `view_def` 参照、URL起動、GitHub Pages、GitDiff確認の接続キーである。\\n\\nAIは、通常のViewDef改善・表示項目追加・Markdown出力設定変更などで、新しいViewDefファイル名を勝手に作成しない。新しいViewDef名を作成してよいのは、ユーザーが明示した場合、互換性を意図的に切る場合、または既存ViewDefと並行運用する明確な理由がある場合に限る。その場合も、Data JSON側の `view_def` 参照更新、影響範囲、GitDiff上の扱いをインシデントに記録する。\\n\\n\\n---\\n\\n### v0.14.13追記：共通化・archive退避・ファイル名維持\\n\\nAIは、構造・表示・検証・出力の共通化・汎用化・抽象化を、自動的に優先してはならない。\\n\\nまず責務を分離し、実際に観測された差分を確認する。憲法第29条「実証なき抽象化の禁止」に定める実施条件を満たす場合に限り、共通化を実施候補とする。\\n\\n新規抽象化の条件を満たさない場合の扱いは第29条に従う。Forger・Logosでは第36条を適用し、個別実装へ逃げず設計を中断・協議する。未来要件のみの先行実装は禁止する。\\n\\n共通化の採否・承認済み範囲内の変更・影響が大きい場合の協議は第29条・第36条に従う。共通部分・個別部分・期待する削減効果・残存リスクを示す。\\n\\n古いデータ・不要と思われるデータ・移行済み旧パスは、成果物のactive領域から削除して返却することを基本とする。\\nただし、完全削除ではなく、ルートの `_archive/{削除日時}/` 配下へ、元の相対パスが追える形で退避する。\\n\\nルール系統およびViewDefを修正する場合は、原則としてファイル名を変更しない。\\n既存参照、URL起動、GitHub raw URL、GitDiff確認、作業履歴を壊さないためである。\\n\\nファイル名変更が必要な場合は、人間へ確認し、理由・影響範囲・参照更新をインシデントJSONへ記録する。\\n\\n---\\n\\n### v0.14.18追記：成果物ZIP安全返却とcleanup\\n\\nAIが成果物ZIPを返却する場合、作業に必要なactiveファイルだけを含め、再生成可能なruntime生成物を混ぜない。\\n\\n成果物ZIPには、原則として以下を含めない。\\n\\n```text\\nnode_modules/\\nplaywright-report/\\ntest-results/\\ntest_results/\\ntests/.runtime/\\ntests_screen_state/\\n```\\n\\n`node_modules/` は依存ライブラリであり、AIの返却成果物ではない。\\nPlaywrightやNode testの実行結果フォルダーはruntime一時生成物であり、証跡正本ではない。\\nExpected / Actual / Diff / Test Patternなどの証跡正本は `data/json/03_tests/` に置き、runtime生成物と混ぜない。\\n\\n返却前には、JSON parse、不要生成物混入有無、Windowsで問題になりやすい長大パス、旧パス罠フォルダーの残存、更新済みインシデントJSON収録を確認する。\\n\\n旧パス・不要データはactiveから外し、判断履歴として残すべきものは `_archive/{削除日時}/` へ退避する。\\nただしruntime生成物は再生成可能なため、原則としてarchiveせず削除・除外する。\\n\\n\\n---\\n\\n### v0.18.39追記：構造化記述\\n\\nAIがインシデント、判断ログ、ルール、作業結果、確認結果を自然文で記録する場合も、憲法第32条「構造化記述の原則」に従う。\\n\\n複数の独立した意味単位を一文へ連結せず、次の内容は原則として箇条書きまたは番号付きリストへ分解する。\\n\\n- 変更内容\\n- 変更理由\\n- 対象ファイル\\n- 判断事項\\n- 制約\\n- 確認結果\\n- 残課題\\n- リスク\\n- 次作業\\n\\n\\n### 2026-12-13 追記\\n\\n実装前の資産調査・大きな共通化機会の共有はFoundation Rule 027、返却前の構造健全性・回帰・コード増減確認はFoundation Rule 028を正本とする。標準実行基盤の迂回は第35条に従い禁止する。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "旧AI協働ルールの個別実装維持を適用範囲別に修正し、作業運用をFoundationへ接続。"
         }
       ],
-      "updated_at": "2026-07-25",
+      "updated_at": "2026-12-13",
       "section_no": "20",
       "parent_rule_id": "",
       "source_heading": "20. AI協働ルール",
@@ -1206,13 +1280,13 @@
       "category": "憲法",
       "title": "Studio憲法",
       "priority": "high",
-      "verification_status": "確認済み",
+      "verification_status": "未確認",
       "approval_decision": "承認する",
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "この文書は、Studioくんという国の憲法である。",
-      "body": "この文書は、Studioくんという国の憲法である。\n\nこれは一時的なプロンプトではない。\n\nこれは、人間と AI が同じ思想で協働し続けるための約束である。\n\nAI は変わるかもしれない。\n\nツールは変わるかもしれない。\n\n言語は変わるかもしれない。\n\nしかし、Studio はこの思想のもとで育ち続ける。\n\n---",
+      "summary": "FRB Familyの共通憲法として設計・協働原則を適用し、製品固有の契約は適用範囲を限定する。",
+      "body": "この文書は、Studioくんという国の憲法である。\n\nこれは一時的なプロンプトではない。\n\nこれは、人間と AI が同じ思想で協働し続けるための約束である。\n\nAI は変わるかもしれない。\n\nツールは変わるかもしれない。\n\n言語は変わるかもしれない。\n\nしかし、Studio はこの思想のもとで育ち続ける。\n\n---\n\n### FRB Familyへの適用（2026-12-13 改定案）\n\n本憲法の共通設計原則・判断軸・AI協働制約は、FRB Studio、FRB Launch、FRB Forger、FRB Logos、Commanderおよびそれらの関連共通資産に適用する。Studio固有の技術契約は、その責務・製品に適用範囲を限定する。Forger・Logosの最上位開発制約は第36条、標準実行契約は第35条とする。安全・セキュリティー・品質・人間承認の制約は維持する。",
       "ceremony_phrase": "Studioくん憲法 第22条「Studio憲法」を承認する。",
       "user_comment": "",
       "ai_response": "",
@@ -1227,6 +1301,14 @@
           "before": "Studio憲法には、共通化・archive退避・ファイル名維持の具体運用が明文化されていなかった。",
           "after": "constitution_20およびFoundation Rules側にv0.14.13原則として反映し、Studio憲法の運用原則として扱うことを確認。",
           "reason": "この文書全体がStudioくんの憲法であり、AI協働ルール側の具体原則と整合させるため。"
+        },
+        {
+          "history_id": "chg_constitution_22_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"この文書は、Studioくんという国の憲法である。\",\n  \"body\": \"この文書は、Studioくんという国の憲法である。\\n\\nこれは一時的なプロンプトではない。\\n\\nこれは、人間と AI が同じ思想で協働し続けるための約束である。\\n\\nAI は変わるかもしれない。\\n\\nツールは変わるかもしれない。\\n\\n言語は変わるかもしれない。\\n\\nしかし、Studio はこの思想のもとで育ち続ける。\\n\\n---\",\n  \"verification_status\": \"確認済み\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"FRB Familyの共通憲法として設計・協働原則を適用し、製品固有の契約は適用範囲を限定する。\",\n  \"body\": \"この文書は、Studioくんという国の憲法である。\\n\\nこれは一時的なプロンプトではない。\\n\\nこれは、人間と AI が同じ思想で協働し続けるための約束である。\\n\\nAI は変わるかもしれない。\\n\\nツールは変わるかもしれない。\\n\\n言語は変わるかもしれない。\\n\\nしかし、Studio はこの思想のもとで育ち続ける。\\n\\n---\\n\\n### FRB Familyへの適用（2026-12-13 改定案）\\n\\n本憲法の共通設計原則・判断軸・AI協働制約は、FRB Studio、FRB Launch、FRB Forger、FRB Logos、Commanderおよびそれらの関連共通資産に適用する。Studio固有の技術契約は、その責務・製品に適用範囲を限定する。Forger・Logosの最上位開発制約は第36条、標準実行契約は第35条とする。安全・セキュリティー・品質・人間承認の制約は維持する。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "共通原則の適用範囲をFRB Familyへ広げ、製品固有契約と区別する。"
         }
       ],
       "section_no": "22",
@@ -1617,8 +1699,8 @@
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "汎用化・共通化・抽象化を目的化しない。未来想定だけのExtension Pointを禁止し、現在の具体責務と共通ライフサイクルを説明できる場合に限り実施候補とする。",
-      "body": "汎用化・共通化・抽象化は、それ自体を目的として行ってはならない。\n\nStudioくんでは、現在確認できる責務と差分を根拠とし、人間が構造を理解でき、実装量または事故リスクを実際に減らせる場合に限り、抽象化を実施候補とする。\n\n### 原則禁止\n\n次のいずれかに該当する汎用化・共通化・抽象化は行わない。\n\n1. 実在しない未来要件だけを前提としている\n2. 対象となる責務が明確に分離されていない\n3. 一度しか観測されていないパターンだけを根拠としている\n4. 将来使うかもしれないという理由だけで Extension Point / Registry / 基底クラスを先行投入する\n\n### 実施条件\n\n汎用化・共通化・抽象化は、次の条件をすべて説明できる場合に限り実施候補とする。\n\n1. 同種の差分または接続要求が複数の具体責務で確認できる\n2. 共通部分と個別部分を明確に説明できる\n3. 共通ライフサイクルまたは共通接続契約を説明できる\n4. 汎用化後も、人間が構造と責務を理解できる\n5. 今回または継続的な作業において、実装量または事故リスクが実際に低下する\n\nここでいう「具体責務」には、次を含む。\n\n- 現在すでに実装されている責務\n- 現在着手している承認済み作業スコープ内で、入力・出力・責務が具体化している複数の実装対象\n\n将来いつか使うかもしれない用途は、具体責務には含めない。\n\n### 判断順序\n\n```text\n責務を分離する\n  ↓\n複数の具体責務で同種の差分・接続要求を確認する\n  ↓\n共通部分・個別部分・ライフサイクルを説明する\n  ↓\n削減できる実装量または事故リスクを示す\n  ↓\n人間が共通化の採否を判断する\n```\n\n### 判断保留\n\n実施条件を満たすか判断できない場合は、抽象化せず個別実装を維持する。\n\n将来候補として判断ログまたはインシデントへ記録することは許可するが、現在の実装へ先行投入してはならない。\n\n共通化によって人間の理解可能性が下がる場合は、実装量が減るように見えても採用しない。",
+      "summary": "新規抽象化には実証を要求する。既存共通資産の利用は義務とし、Forger・Logosの個別実装禁止と既存資産共通化義務は第36条に従う。",
+      "body": "新規の汎用化・共通化・抽象化は、責務や実証を離れて自己目的化してはならない。確立済み共通資産の利用とは区別する。\n\nStudioくんでは、現在確認できる責務と差分を根拠とし、人間が構造を理解でき、実装量または事故リスクを実際に減らせる場合に限り、抽象化を実施候補とする。\n\n### 原則禁止\n\n次のいずれかに該当する汎用化・共通化・抽象化は行わない。\n\n1. 実在しない未来要件だけを前提としている\n2. 対象となる責務が明確に分離されていない\n3. 一度しか観測されていないパターンだけを根拠として、不必要な共通層・接続機構を先行投入する\n4. 将来使うかもしれないという理由だけで Extension Point / Registry / 基底クラスを先行投入する\n\n### 実施条件\n\n汎用化・共通化・抽象化は、次の条件をすべて説明できる場合に限り実施候補とする。\n\n1. 同種の差分または接続要求が複数の具体責務で確認できる\n2. 共通部分と個別部分を明確に説明できる\n3. 共通ライフサイクルまたは共通接続契約を説明できる\n4. 汎用化後も、人間が構造と責務を理解できる\n5. 今回または継続的な作業において、実装量または事故リスクが実際に低下する\n\nここでいう「具体責務」には、次を含む。\n\n- 現在すでに実装されている責務\n- 現在着手している承認済み作業スコープ内で、入力・出力・責務が具体化している複数の実装対象\n\n将来いつか使うかもしれない用途は、具体責務には含めない。\n\n### 判断順序\n\n```text\n責務を分離する\n  ↓\n複数の具体責務で同種の差分・接続要求を確認する\n  ↓\n共通部分・個別部分・ライフサイクルを説明する\n  ↓\n削減できる実装量または事故リスクを示す\n  ↓\n人間が新たな共通化の採否を判断する（承認済み範囲内の再利用・互換拡張は再承認不要）\n```\n\n### 判断保留\n\n実施条件を満たすか判断できない場合、Studio・Launch等では抽象化せず既存の個別実装を維持できる。Forger・Logosの開発では第36条が適用され、個別実装の追加を禁止し、設計を中断して人間と協議する。\n\n将来候補として判断ログまたはインシデントへ記録することは許可するが、現在の実装へ先行投入してはならない。\n\n共通化によって人間の理解可能性が下がる場合は、実装量が減るように見えても採用しない。\n\n### 既存共通資産の利用義務\n\n- 同一責務を担う確立済みの共通資産が利用可能なら、必ず利用する。同一責務の再実装・複製・標準経路の迂回は禁止する。\n- 既存資産の組み合わせ、Data／Def変更、契約内の互換拡張を先に検討する。確立済みの契約の利用は新規抽象化ではなく、承認済み範囲内で再承認を要求しない。\n- 既存資産と新しい具体要求は実証の根拠になり得る。新規共通化の採否は上記条件に従う。\n- 既存契約で成立しない場合は差異・影響・代替案を示す。Forger・Logosについては第36条を優先する。\n- Expectedの独立算出等、別の保証責務として意図的に独立実装を要求する契約は重複実装と混同しない。",
       "ceremony_phrase": "Studioくん憲法 第29条「実証なき抽象化の禁止」を承認する。",
       "user_comment": "狂気の汎用化を消すのではなく、実装へ発火させる条件をルールとして残したい。",
       "ai_response": "新規ファイルを増やさず、憲法へ実証なき抽象化の禁止と実施条件を追加した。",
@@ -1641,6 +1723,14 @@
           "before": "未来要件、責務未分離、一度しか観測されていないパターンを根拠とする抽象化を禁止していた。",
           "after": "将来用途だけのExtension Point / Registry / 基底クラス先行投入を明示禁止し、現在スコープ内で具体化済みの複数責務と共通ライフサイクルを説明できる場合の実施条件を追加した。",
           "reason": "Component Modelを未来想定で作るのではなく、現在必要な複数Componentの接続責務を根拠に判断できるようにするため。"
+        },
+        {
+          "history_id": "chg_constitution_29_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"汎用化・共通化・抽象化を目的化しない。未来想定だけのExtension Pointを禁止し、現在の具体責務と共通ライフサイクルを説明できる場合に限り実施候補とする。\",\n  \"body\": \"汎用化・共通化・抽象化は、それ自体を目的として行ってはならない。\\n\\nStudioくんでは、現在確認できる責務と差分を根拠とし、人間が構造を理解でき、実装量または事故リスクを実際に減らせる場合に限り、抽象化を実施候補とする。\\n\\n### 原則禁止\\n\\n次のいずれかに該当する汎用化・共通化・抽象化は行わない。\\n\\n1. 実在しない未来要件だけを前提としている\\n2. 対象となる責務が明確に分離されていない\\n3. 一度しか観測されていないパターンだけを根拠としている\\n4. 将来使うかもしれないという理由だけで Extension Point / Registry / 基底クラスを先行投入する\\n\\n### 実施条件\\n\\n汎用化・共通化・抽象化は、次の条件をすべて説明できる場合に限り実施候補とする。\\n\\n1. 同種の差分または接続要求が複数の具体責務で確認できる\\n2. 共通部分と個別部分を明確に説明できる\\n3. 共通ライフサイクルまたは共通接続契約を説明できる\\n4. 汎用化後も、人間が構造と責務を理解できる\\n5. 今回または継続的な作業において、実装量または事故リスクが実際に低下する\\n\\nここでいう「具体責務」には、次を含む。\\n\\n- 現在すでに実装されている責務\\n- 現在着手している承認済み作業スコープ内で、入力・出力・責務が具体化している複数の実装対象\\n\\n将来いつか使うかもしれない用途は、具体責務には含めない。\\n\\n### 判断順序\\n\\n```text\\n責務を分離する\\n  ↓\\n複数の具体責務で同種の差分・接続要求を確認する\\n  ↓\\n共通部分・個別部分・ライフサイクルを説明する\\n  ↓\\n削減できる実装量または事故リスクを示す\\n  ↓\\n人間が共通化の採否を判断する\\n```\\n\\n### 判断保留\\n\\n実施条件を満たすか判断できない場合は、抽象化せず個別実装を維持する。\\n\\n将来候補として判断ログまたはインシデントへ記録することは許可するが、現在の実装へ先行投入してはならない。\\n\\n共通化によって人間の理解可能性が下がる場合は、実装量が減るように見えても採用しない。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"新規抽象化には実証を要求する。既存共通資産の利用は義務とし、Forger・Logosの個別実装禁止と既存資産共通化義務は第36条に従う。\",\n  \"body\": \"新規の汎用化・共通化・抽象化は、責務や実証を離れて自己目的化してはならない。確立済み共通資産の利用とは区別する。\\n\\nStudioくんでは、現在確認できる責務と差分を根拠とし、人間が構造を理解でき、実装量または事故リスクを実際に減らせる場合に限り、抽象化を実施候補とする。\\n\\n### 原則禁止\\n\\n次のいずれかに該当する汎用化・共通化・抽象化は行わない。\\n\\n1. 実在しない未来要件だけを前提としている\\n2. 対象となる責務が明確に分離されていない\\n3. 一度しか観測されていないパターンだけを根拠として、不必要な共通層・接続機構を先行投入する\\n4. 将来使うかもしれないという理由だけで Extension Point / Registry / 基底クラスを先行投入する\\n\\n### 実施条件\\n\\n汎用化・共通化・抽象化は、次の条件をすべて説明できる場合に限り実施候補とする。\\n\\n1. 同種の差分または接続要求が複数の具体責務で確認できる\\n2. 共通部分と個別部分を明確に説明できる\\n3. 共通ライフサイクルまたは共通接続契約を説明できる\\n4. 汎用化後も、人間が構造と責務を理解できる\\n5. 今回または継続的な作業において、実装量または事故リスクが実際に低下する\\n\\nここでいう「具体責務」には、次を含む。\\n\\n- 現在すでに実装されている責務\\n- 現在着手している承認済み作業スコープ内で、入力・出力・責務が具体化している複数の実装対象\\n\\n将来いつか使うかもしれない用途は、具体責務には含めない。\\n\\n### 判断順序\\n\\n```text\\n責務を分離する\\n  ↓\\n複数の具体責務で同種の差分・接続要求を確認する\\n  ↓\\n共通部分・個別部分・ライフサイクルを説明する\\n  ↓\\n削減できる実装量または事故リスクを示す\\n  ↓\\n人間が新たな共通化の採否を判断する（承認済み範囲内の再利用・互換拡張は再承認不要）\\n```\\n\\n### 判断保留\\n\\n実施条件を満たすか判断できない場合、Studio・Launch等では抽象化せず既存の個別実装を維持できる。Forger・Logosの開発では第36条が適用され、個別実装の追加を禁止し、設計を中断して人間と協議する。\\n\\n将来候補として判断ログまたはインシデントへ記録することは許可するが、現在の実装へ先行投入してはならない。\\n\\n共通化によって人間の理解可能性が下がる場合は、実装量が減るように見えても採用しない。\\n\\n### 既存共通資産の利用義務\\n\\n- 同一責務を担う確立済みの共通資産が利用可能なら、必ず利用する。同一責務の再実装・複製・標準経路の迂回は禁止する。\\n- 既存資産の組み合わせ、Data／Def変更、契約内の互換拡張を先に検討する。確立済みの契約の利用は新規抽象化ではなく、承認済み範囲内で再承認を要求しない。\\n- 既存資産と新しい具体要求は実証の根拠になり得る。新規共通化の採否は上記条件に従う。\\n- 既存契約で成立しない場合は差異・影響・代替案を示す。Forger・Logosについては第36条を優先する。\\n- Expectedの独立算出等、別の保証責務として意図的に独立実装を要求する契約は重複実装と混同しない。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "早すぎる抽象化の抑制と実証済み資産の利用義務を分離し、第36条と整合させる。"
         }
       ],
       "section_no": 29,
@@ -1668,7 +1758,7 @@
           "confirmation_level": "JSON・静的確認"
         }
       ],
-      "updated_at": "2026-07-25"
+      "updated_at": "2026-12-13"
     },
     {
       "no": 30,
@@ -1682,8 +1772,8 @@
       "approval_stamp": "",
       "approved_by": "",
       "approved_at": "",
-      "summary": "validation_typeを末端Fieldの値契約を表す最下層の知識単位とし、fieldTypeとfieldGroupTypeを値契約まで含む品質保証済み再利用部品として扱う。",
-      "body": "### 目的\n\n`validation_type` は、末端Fieldがどのような値を許可し、どの標準バリデーションを適用するかを表す、項目単位の最下層の知識IDである。\n\n`validation_type` はCaption、Grid幅、Edit、SearchなどのUI設定を持たない。値の意味、許容条件、標準バリデーション、および将来の標準TestPattern導出の起点だけを担う。\n\n### fieldTypeの品質継承\n\n`fieldType` / `typeRef` は、基礎表示型、Caption、Grid、Edit、Search、`validation_type` を一体として再利用する単一Field部品である。\n\n`fieldType` / `typeRef` を使用する場合、参照先のFieldType定義には `validation_type` を必須とする。未指定時に基礎 `type` から暗黙Fallbackしてはならない。\n\n`fieldType` / `typeRef` を使用する利用側Fieldでは、`validation_type` を直接指定してはならない。参照先と利用側の二か所に値契約の正本を作る組み合わせは、ResolverまたはSchema検証で競合エラーとする。\n\n既存FieldTypeと異なる `validation_type` を必要とする場合、利用側で上書きせず、新しいFieldTypeを定義する。意味の異なる亜種を同じFieldType名の局所上書きで表現してはならない。\n\n### fieldGroupTypeの品質継承\n\n`fieldGroupType` は、複数のFieldを展開する再利用可能な構造部品である。利用側のGroup Fieldへ `validation_type` を直接指定してはならない。\n\nFieldGroupTypeが展開した各末端Fieldは、直接の `validation_type` または参照するFieldType内部の `validation_type` により、最終的にちょうど一つの値契約へ解決されなければならない。\n\n### Resolver完了条件\n\n各末端Fieldの `validation_type` 解決結果は、次のように扱う。\n\n```text\n0件      = 値契約未定義エラー\n1件      = 正常\n2件以上  = 値契約の正本競合エラー\n```\n\n### 再利用の優先順位\n\n通常のViewDef生成では、同じ意味を持つ既存の `fieldType` / `fieldGroupType` がある場合、その再利用を優先する。\n\n適切な再利用部品が存在しない場合だけ、末端Fieldへ `type` と `validation_type` を直接定義してよい。同じ直接定義が複数箇所で実際に観測された場合は、憲法第29条「実証なき抽象化の禁止」の条件に従い、FieldTypeまたはFieldGroupTypeへの昇格を検討する。\n\n### 変更統治\n\nFieldType内部の `validation_type` 変更は、参照する全ViewDefの値契約を変更する意味変更である。単なるUI設定変更として扱わず、参照先の影響分析と人間再承認を必要とする。\n\n既存FieldTypeと異なる値契約が必要な場合は、既存部品の意味を変更するより、新しいFieldTypeとして別IDを与えることを原則とする。\n\n### 既存定義の移行\n\n本契約導入前から存在し、`validation_type` を持たないFieldTypeまたはFieldGroupType末端Fieldは移行対象とする。欠落を暗黙標準として正当化しない。\n\nSchema / Resolverで強制する作業では、既存定義の棚卸し・移行・静的診断を同じ計画内で行い、未移行資産を残したまま一括Fail-Fastを有効化してはならない。",
+      "summary": "validation_typeを末端Fieldの値契約を表す最下層の知識単位とし、fieldTypeとfieldGroupTypeを値契約まで含む品質保証済み再利用部品として扱う。 同一意味の既存部品は必ず利用する。",
+      "body": "### 目的\n\n`validation_type` は、末端Fieldがどのような値を許可し、どの標準バリデーションを適用するかを表す、項目単位の最下層の知識IDである。\n\n`validation_type` はCaption、Grid幅、Edit、SearchなどのUI設定を持たない。値の意味、許容条件、標準バリデーション、および将来の標準TestPattern導出の起点だけを担う。\n\n### fieldTypeの品質継承\n\n`fieldType` / `typeRef` は、基礎表示型、Caption、Grid、Edit、Search、`validation_type` を一体として再利用する単一Field部品である。\n\n`fieldType` / `typeRef` を使用する場合、参照先のFieldType定義には `validation_type` を必須とする。未指定時に基礎 `type` から暗黙Fallbackしてはならない。\n\n`fieldType` / `typeRef` を使用する利用側Fieldでは、`validation_type` を直接指定してはならない。参照先と利用側の二か所に値契約の正本を作る組み合わせは、ResolverまたはSchema検証で競合エラーとする。\n\n既存FieldTypeと異なる `validation_type` を必要とする場合、利用側で上書きせず、新しいFieldTypeを定義する。意味の異なる亜種を同じFieldType名の局所上書きで表現してはならない。\n\n### fieldGroupTypeの品質継承\n\n`fieldGroupType` は、複数のFieldを展開する再利用可能な構造部品である。利用側のGroup Fieldへ `validation_type` を直接指定してはならない。\n\nFieldGroupTypeが展開した各末端Fieldは、直接の `validation_type` または参照するFieldType内部の `validation_type` により、最終的にちょうど一つの値契約へ解決されなければならない。\n\n### Resolver完了条件\n\n各末端Fieldの `validation_type` 解決結果は、次のように扱う。\n\n```text\n0件      = 値契約未定義エラー\n1件      = 正常\n2件以上  = 値契約の正本競合エラー\n```\n\n### 再利用の優先順位\n\n通常のViewDef生成では、同じ意味を持つ既存の `fieldType` / `fieldGroupType` がある場合、その再利用を必須とする。\n\n適切な再利用部品が存在しない場合だけ、末端Fieldへ `type` と `validation_type` を直接定義してよい。同じ直接定義が複数箇所で実際に観測された場合は、憲法第29条「実証なき抽象化の禁止」の条件に従い、FieldTypeまたはFieldGroupTypeへの昇格を検討する。\n\n### 変更統治\n\nFieldType内部の `validation_type` 変更は、参照する全ViewDefの値契約を変更する意味変更である。単なるUI設定変更として扱わず、参照先の影響分析と人間再承認を必要とする。\n\n既存FieldTypeと異なる値契約が必要な場合は、既存部品の意味を変更するより、新しいFieldTypeとして別IDを与えることを原則とする。\n\n### 既存定義の移行\n\n本契約導入前から存在し、`validation_type` を持たないFieldTypeまたはFieldGroupType末端Fieldは移行対象とする。欠落を暗黙標準として正当化しない。\n\nSchema / Resolverで強制する作業では、既存定義の棚卸し・移行・静的診断を同じ計画内で行い、未移行資産を残したまま一括Fail-Fastを有効化してはならない。\n\n直接Field定義はData／Def上の宣言であり、Forger・Logosで禁止される個別業務用の製品コードとは区別する。値契約の異なるFieldTypeを無理に統合しない。",
       "ceremony_phrase": "Studioくん憲法 第30条「FieldType / FieldGroupType 品質継承契約」を承認する。",
       "user_comment": "fieldTypeを使うなら参照先にvalidation_typeを必須とし、異なる値契約が必要なら利用側で上書きせず新しいfieldTypeを作る。育てるべき主役はfieldTypeとfieldGroupTypeで、validation_typeは項目ベースの最下層知識として扱いたい。",
       "ai_response": "今回の詳細ルールはFoundationではなくStudio Architecture Constraintsの正本へ新規条文として追加し、fieldType / fieldGroupTypeを使うほどViewDef品質が継承される契約として整理する。",
@@ -1698,6 +1788,14 @@
           "before": "fieldType / fieldGroupTypeはUI設定やField群を再利用できたが、validation_typeの正本位置、利用側上書き禁止、末端Fieldの解決完了条件が憲法上で明文化されていなかった。",
           "after": "validation_typeを末端Fieldの最下層値契約とし、fieldType / fieldGroupTypeを値契約まで含む品質保証済み部品として扱う第30条を追加した。",
           "reason": "fieldType / fieldGroupTypeを利用するほど、雑多な個別ViewDefの設定漏れ・表記揺れ・値契約不整合が減り、品質が継承される構造を作るため。"
+        },
+        {
+          "history_id": "chg_constitution_30_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_refine",
+          "before": "{\n  \"summary\": \"validation_typeを末端Fieldの値契約を表す最下層の知識単位とし、fieldTypeとfieldGroupTypeを値契約まで含む品質保証済み再利用部品として扱う。\",\n  \"body\": \"### 目的\\n\\n`validation_type` は、末端Fieldがどのような値を許可し、どの標準バリデーションを適用するかを表す、項目単位の最下層の知識IDである。\\n\\n`validation_type` はCaption、Grid幅、Edit、SearchなどのUI設定を持たない。値の意味、許容条件、標準バリデーション、および将来の標準TestPattern導出の起点だけを担う。\\n\\n### fieldTypeの品質継承\\n\\n`fieldType` / `typeRef` は、基礎表示型、Caption、Grid、Edit、Search、`validation_type` を一体として再利用する単一Field部品である。\\n\\n`fieldType` / `typeRef` を使用する場合、参照先のFieldType定義には `validation_type` を必須とする。未指定時に基礎 `type` から暗黙Fallbackしてはならない。\\n\\n`fieldType` / `typeRef` を使用する利用側Fieldでは、`validation_type` を直接指定してはならない。参照先と利用側の二か所に値契約の正本を作る組み合わせは、ResolverまたはSchema検証で競合エラーとする。\\n\\n既存FieldTypeと異なる `validation_type` を必要とする場合、利用側で上書きせず、新しいFieldTypeを定義する。意味の異なる亜種を同じFieldType名の局所上書きで表現してはならない。\\n\\n### fieldGroupTypeの品質継承\\n\\n`fieldGroupType` は、複数のFieldを展開する再利用可能な構造部品である。利用側のGroup Fieldへ `validation_type` を直接指定してはならない。\\n\\nFieldGroupTypeが展開した各末端Fieldは、直接の `validation_type` または参照するFieldType内部の `validation_type` により、最終的にちょうど一つの値契約へ解決されなければならない。\\n\\n### Resolver完了条件\\n\\n各末端Fieldの `validation_type` 解決結果は、次のように扱う。\\n\\n```text\\n0件      = 値契約未定義エラー\\n1件      = 正常\\n2件以上  = 値契約の正本競合エラー\\n```\\n\\n### 再利用の優先順位\\n\\n通常のViewDef生成では、同じ意味を持つ既存の `fieldType` / `fieldGroupType` がある場合、その再利用を優先する。\\n\\n適切な再利用部品が存在しない場合だけ、末端Fieldへ `type` と `validation_type` を直接定義してよい。同じ直接定義が複数箇所で実際に観測された場合は、憲法第29条「実証なき抽象化の禁止」の条件に従い、FieldTypeまたはFieldGroupTypeへの昇格を検討する。\\n\\n### 変更統治\\n\\nFieldType内部の `validation_type` 変更は、参照する全ViewDefの値契約を変更する意味変更である。単なるUI設定変更として扱わず、参照先の影響分析と人間再承認を必要とする。\\n\\n既存FieldTypeと異なる値契約が必要な場合は、既存部品の意味を変更するより、新しいFieldTypeとして別IDを与えることを原則とする。\\n\\n### 既存定義の移行\\n\\n本契約導入前から存在し、`validation_type` を持たないFieldTypeまたはFieldGroupType末端Fieldは移行対象とする。欠落を暗黙標準として正当化しない。\\n\\nSchema / Resolverで強制する作業では、既存定義の棚卸し・移行・静的診断を同じ計画内で行い、未移行資産を残したまま一括Fail-Fastを有効化してはならない。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"承認する\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "after": "{\n  \"summary\": \"validation_typeを末端Fieldの値契約を表す最下層の知識単位とし、fieldTypeとfieldGroupTypeを値契約まで含む品質保証済み再利用部品として扱う。 同一意味の既存部品は必ず利用する。\",\n  \"body\": \"### 目的\\n\\n`validation_type` は、末端Fieldがどのような値を許可し、どの標準バリデーションを適用するかを表す、項目単位の最下層の知識IDである。\\n\\n`validation_type` はCaption、Grid幅、Edit、SearchなどのUI設定を持たない。値の意味、許容条件、標準バリデーション、および将来の標準TestPattern導出の起点だけを担う。\\n\\n### fieldTypeの品質継承\\n\\n`fieldType` / `typeRef` は、基礎表示型、Caption、Grid、Edit、Search、`validation_type` を一体として再利用する単一Field部品である。\\n\\n`fieldType` / `typeRef` を使用する場合、参照先のFieldType定義には `validation_type` を必須とする。未指定時に基礎 `type` から暗黙Fallbackしてはならない。\\n\\n`fieldType` / `typeRef` を使用する利用側Fieldでは、`validation_type` を直接指定してはならない。参照先と利用側の二か所に値契約の正本を作る組み合わせは、ResolverまたはSchema検証で競合エラーとする。\\n\\n既存FieldTypeと異なる `validation_type` を必要とする場合、利用側で上書きせず、新しいFieldTypeを定義する。意味の異なる亜種を同じFieldType名の局所上書きで表現してはならない。\\n\\n### fieldGroupTypeの品質継承\\n\\n`fieldGroupType` は、複数のFieldを展開する再利用可能な構造部品である。利用側のGroup Fieldへ `validation_type` を直接指定してはならない。\\n\\nFieldGroupTypeが展開した各末端Fieldは、直接の `validation_type` または参照するFieldType内部の `validation_type` により、最終的にちょうど一つの値契約へ解決されなければならない。\\n\\n### Resolver完了条件\\n\\n各末端Fieldの `validation_type` 解決結果は、次のように扱う。\\n\\n```text\\n0件      = 値契約未定義エラー\\n1件      = 正常\\n2件以上  = 値契約の正本競合エラー\\n```\\n\\n### 再利用の優先順位\\n\\n通常のViewDef生成では、同じ意味を持つ既存の `fieldType` / `fieldGroupType` がある場合、その再利用を必須とする。\\n\\n適切な再利用部品が存在しない場合だけ、末端Fieldへ `type` と `validation_type` を直接定義してよい。同じ直接定義が複数箇所で実際に観測された場合は、憲法第29条「実証なき抽象化の禁止」の条件に従い、FieldTypeまたはFieldGroupTypeへの昇格を検討する。\\n\\n### 変更統治\\n\\nFieldType内部の `validation_type` 変更は、参照する全ViewDefの値契約を変更する意味変更である。単なるUI設定変更として扱わず、参照先の影響分析と人間再承認を必要とする。\\n\\n既存FieldTypeと異なる値契約が必要な場合は、既存部品の意味を変更するより、新しいFieldTypeとして別IDを与えることを原則とする。\\n\\n### 既存定義の移行\\n\\n本契約導入前から存在し、`validation_type` を持たないFieldTypeまたはFieldGroupType末端Fieldは移行対象とする。欠落を暗黙標準として正当化しない。\\n\\nSchema / Resolverで強制する作業では、既存定義の棚卸し・移行・静的診断を同じ計画内で行い、未移行資産を残したまま一括Fail-Fastを有効化してはならない。\\n\\n直接Field定義はData／Def上の宣言であり、Forger・Logosで禁止される個別業務用の製品コードとは区別する。値契約の異なるFieldTypeを無理に統合しない。\",\n  \"verification_status\": \"未確認\",\n  \"approval_decision\": \"未承認\",\n  \"approved_by\": \"\",\n  \"approved_at\": \"\",\n  \"approval_stamp\": \"\"\n}",
+          "reason": "Field定義の既存資産再利用を義務化しつつ、個別Data定義を製品コードの個別実装と混同しない。"
         }
       ],
       "section_no": 30,
@@ -1756,7 +1854,7 @@
           "confirmation_level": "JSON・設計レビュー"
         }
       ],
-      "updated_at": "2026-07-26"
+      "updated_at": "2026-12-13"
     },
     {
       "no": 31,
@@ -2001,6 +2099,86 @@
         }
       ],
       "updated_at": "2026-08-30T10:40:00+09:00"
+    },
+    {
+      "no": 35,
+      "rule_id": "constitution_35",
+      "section_id": "constitution_35",
+      "section_no": "35",
+      "parent_rule_id": "",
+      "category": "設計統治",
+      "title": "標準実行契約の迂回禁止",
+      "priority": "high",
+      "verification_status": "未確認",
+      "approval_decision": "承認する",
+      "summary": "標準実行基盤が定義された責務は必ずその基盤を経由する。個別経路の追加を禁止する。",
+      "body": "### 共通制約\n\n- 標準実行基盤が定義されている責務は、必ずその実行基盤を経由する。\n- 利用元から個別実体処理への迂回経路を新設してはならない。既存の迂回は移行対象とする。\n- 実現できない場合は標準基盤の不足と責務の差異を切り分け、必要な共通能力を拡張する。影響が大きい・不明な場合は人間と協議する。例外をAIが独断で設けない。\n- 実行契約は可能な範囲で構造的・機械的に保証する。標準経路を迂回する定義・実装を検出または拒否できるようにする。\n\n### Logosへの適用\n\nLogosの業務実行は必ずCV（Condition-Value）を経由する。Input・Condition・Valueを明示し、加工しないValueもRETURNを明示する。前段Outputを次段Inputとして接続する。CVを単なる個別実体関数のラッパーにしない。条件評価・値導出・実体処理の責務を分離し、既存Def・共通資産を利用する。\n\nCVの型・集合評価・条件不成立時などの詳細契約はLogosの設計で定める。CVは現状の実装済み能力を示すものではなく、これから満たすべき制約である。既存のGit／ファイル系とQiita系の実行経路は段階移行し、恒久的な独立実行基盤を増やさない。\n\n独立して再利用可能なGit・ファイル・外部API等の実体処理は能力として存在してよい。認可・確認・副作用管理を省略しない。CVの適用範囲はLogosの業務実行であり、無関係なUI内部処理をすべてCV化することは求めない。\n\n### 確認観点\n\n- Logosの各業務実行経路がCVを経由し、Condition・Value省略を拒否すること。\n- RETURN・連鎖・条件評価・既存利用元の回帰を確認し、旧迂回経路の残存を明示すること。",
+      "ceremony_phrase": "Studioくん憲法 第35条「標準実行契約の迂回禁止」をレビューする。",
+      "user_comment": "",
+      "ai_response": "共有文脈v1.2と2026-12-13の対話に基づく改定案。人間承認待ち。",
+      "user_reply": "",
+      "ai_followup_response": "",
+      "approved_by": "",
+      "approved_at": "",
+      "notes": "Draft。人間承認前の改定案。",
+      "source_heading": "35. 標準実行契約の迂回禁止",
+      "source_heading_level": 2,
+      "source_line_start": 0,
+      "source_md_file": "frb_coding_constraints_data_v0_3.json",
+      "introduced_in": "20261213-reuse-and-commonization-governance",
+      "change_history": [
+        {
+          "history_id": "chg_constitution_35_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_added",
+          "before": "（新設前：条文なし）",
+          "after": "{\n  \"title\": \"標準実行契約の迂回禁止\",\n  \"summary\": \"標準実行基盤が定義された責務は必ずその基盤を経由する。個別経路の追加を禁止する。\",\n  \"body\": \"### 共通制約\\n\\n- 標準実行基盤が定義されている責務は、必ずその実行基盤を経由する。\\n- 利用元から個別実体処理への迂回経路を新設してはならない。既存の迂回は移行対象とする。\\n- 実現できない場合は標準基盤の不足と責務の差異を切り分け、必要な共通能力を拡張する。影響が大きい・不明な場合は人間と協議する。例外をAIが独断で設けない。\\n- 実行契約は可能な範囲で構造的・機械的に保証する。標準経路を迂回する定義・実装を検出または拒否できるようにする。\\n\\n### Logosへの適用\\n\\nLogosの業務実行は必ずCV（Condition-Value）を経由する。Input・Condition・Valueを明示し、加工しないValueもRETURNを明示する。前段Outputを次段Inputとして接続する。CVを単なる個別実体関数のラッパーにしない。条件評価・値導出・実体処理の責務を分離し、既存Def・共通資産を利用する。\\n\\nCVの型・集合評価・条件不成立時などの詳細契約はLogosの設計で定める。CVは現状の実装済み能力を示すものではなく、これから満たすべき制約である。既存のGit／ファイル系とQiita系の実行経路は段階移行し、恒久的な独立実行基盤を増やさない。\\n\\n独立して再利用可能なGit・ファイル・外部API等の実体処理は能力として存在してよい。認可・確認・副作用管理を省略しない。CVの適用範囲はLogosの業務実行であり、無関係なUI内部処理をすべてCV化することは求めない。\\n\\n### 確認観点\\n\\n- Logosの各業務実行経路がCVを経由し、Condition・Value省略を拒否すること。\\n- RETURN・連鎖・条件評価・既存利用元の回帰を確認し、旧迂回経路の残存を明示すること。\"\n}",
+          "reason": "CVを前提としたLogosが独自の個別実行経路を増やした問題を再発防止する。"
+        }
+      ],
+      "decision_log": [],
+      "updated_at": "2026-12-13",
+      "approval_stamp": ""
+    },
+    {
+      "no": 36,
+      "rule_id": "constitution_36",
+      "section_id": "constitution_36",
+      "section_no": "36",
+      "parent_rule_id": "",
+      "category": "設計統治",
+      "title": "再利用可能な能力のみの実装と既存資産の共通化義務",
+      "priority": "high",
+      "verification_status": "未確認",
+      "approval_decision": "承認する",
+      "summary": "Forger・Logosの個別業務処理は0。類似資産はFRB Family全体から探し、既存資産を改良・共通化して利用する。影響が大きければ立ち止まり、人間と議論する。",
+      "body": "### 適用範囲と最上位開発制約\n\nFRB Forger、FRB Logosおよび両者の開発に伴うFRB Familyの関連資産に適用する。Studio・Launchは利用体験から共通責務を発見してきた。Forger・Logosは蓄積済み資産を土台に、再利用可能な能力のみを実装することを開発の前提とする。\n\n- 個別業務・個別用途・個別データを成立させることだけを目的とする製品コードの新規実装を禁止する。目標は個別業務処理0件。既存違反は是正対象とする。\n- 個別要求は汎用能力の発見・検証の素材として扱い、Data／Def／パラメータ／既存能力の組み合わせで実現する。\n- 独立して再利用可能な実体処理・アダプターは許容する。現在の具体要求に必要な最小責務とし、未来想定だけの抽象化や異なる責務の無理な統合は第29条に従い禁止する。\n\n### 既存資産の共通化義務\n\n- 実装前にStudio・Launch・Forger・Logos・Commander等のFRB Family全体を調査する。\n- 同一責務の資産は再利用する。類似責務があれば共通部分・個別部分を分離し、既存資産を改良・共通化したうえで利用する。Studio・Launchへの変更は共通化の正当な対象である。\n- 既存アプリへの影響を避けることだけを理由に、別実装・複製・特例・標準経路の迂回を追加してはならない。「外からつまめ」もその免罪符にしない。\n- 共通化後は既存利用元も移行し、不要な旧実装を除去する。段階移行では残存資産と完了条件を明示する。\n\n### 立ち止まる条件\n\n既存契約・保存データ・操作体験・安全性への影響が大きい、互換性維持が難しい、影響範囲が不明、または共通責務を分離できない場合は、実装を中断して人間と協議する。共通化できないことを個別実装追加の根拠にしてはならない。第29条の個別実装維持は、本条の範囲で新たな個別実装を認めるものではない。\n\n既存資産へのインパクトが大きい共通化で立ち止まることこそ、FRB研究所の最大の楽しみである。影響の大きさを回避すべき障害としてのみ扱わず、構造改善の機会として歓迎する。ただし影響の大きさ自体を採用理由とせず、安全・品質・人間の理解可能性・人間承認を維持する。\n\n### 全体最適\n\nForger・Logosの開発を通じ、Studio・Launchを含む全体の重複を減らす。2026-12-12に掲げた267.8KSから半年で130KSを目指す目標は北極星であり、個別作業での削減ノルマではない。計測条件を変えた見かけ上の削減や品質・安全の犠牲を認めない。実装前・返却前の運用はFoundation Rule 027・028に従う。\n\n### 確認観点\n\n- 新規個別業務処理・業務固有ハードコーディング・標準実行経路迂回が0件であること。\n- 既存資産調査、再利用可能性、既存利用元の移行・回帰、旧実装除去、全体のコード増減を確認すること。",
+      "ceremony_phrase": "Studioくん憲法 第36条「再利用可能な能力のみの実装と既存資産の共通化義務」をレビューする。",
+      "user_comment": "",
+      "ai_response": "共有文脈v1.2と2026-12-13の対話に基づく改定案。人間承認待ち。",
+      "user_reply": "",
+      "ai_followup_response": "",
+      "approved_by": "",
+      "approved_at": "",
+      "notes": "Draft。人間承認前の改定案。",
+      "source_heading": "36. 再利用可能な能力のみの実装と既存資産の共通化義務",
+      "source_heading_level": 2,
+      "source_line_start": 0,
+      "source_md_file": "frb_coding_constraints_data_v0_3.json",
+      "introduced_in": "20261213-reuse-and-commonization-governance",
+      "change_history": [
+        {
+          "history_id": "chg_constitution_36_20261213-reuse-and-commonization-governance",
+          "at": "2026-12-13",
+          "change_type": "rule_added",
+          "before": "（新設前：条文なし）",
+          "after": "{\n  \"title\": \"再利用可能な能力のみの実装と既存資産の共通化義務\",\n  \"summary\": \"Forger・Logosの個別業務処理は0。類似資産はFRB Family全体から探し、既存資産を改良・共通化して利用する。影響が大きければ立ち止まり、人間と議論する。\",\n  \"body\": \"### 適用範囲と最上位開発制約\\n\\nFRB Forger、FRB Logosおよび両者の開発に伴うFRB Familyの関連資産に適用する。Studio・Launchは利用体験から共通責務を発見してきた。Forger・Logosは蓄積済み資産を土台に、再利用可能な能力のみを実装することを開発の前提とする。\\n\\n- 個別業務・個別用途・個別データを成立させることだけを目的とする製品コードの新規実装を禁止する。目標は個別業務処理0件。既存違反は是正対象とする。\\n- 個別要求は汎用能力の発見・検証の素材として扱い、Data／Def／パラメータ／既存能力の組み合わせで実現する。\\n- 独立して再利用可能な実体処理・アダプターは許容する。現在の具体要求に必要な最小責務とし、未来想定だけの抽象化や異なる責務の無理な統合は第29条に従い禁止する。\\n\\n### 既存資産の共通化義務\\n\\n- 実装前にStudio・Launch・Forger・Logos・Commander等のFRB Family全体を調査する。\\n- 同一責務の資産は再利用する。類似責務があれば共通部分・個別部分を分離し、既存資産を改良・共通化したうえで利用する。Studio・Launchへの変更は共通化の正当な対象である。\\n- 既存アプリへの影響を避けることだけを理由に、別実装・複製・特例・標準経路の迂回を追加してはならない。「外からつまめ」もその免罪符にしない。\\n- 共通化後は既存利用元も移行し、不要な旧実装を除去する。段階移行では残存資産と完了条件を明示する。\\n\\n### 立ち止まる条件\\n\\n既存契約・保存データ・操作体験・安全性への影響が大きい、互換性維持が難しい、影響範囲が不明、または共通責務を分離できない場合は、実装を中断して人間と協議する。共通化できないことを個別実装追加の根拠にしてはならない。第29条の個別実装維持は、本条の範囲で新たな個別実装を認めるものではない。\\n\\n既存資産へのインパクトが大きい共通化で立ち止まることこそ、FRB研究所の最大の楽しみである。影響の大きさを回避すべき障害としてのみ扱わず、構造改善の機会として歓迎する。ただし影響の大きさ自体を採用理由とせず、安全・品質・人間の理解可能性・人間承認を維持する。\\n\\n### 全体最適\\n\\nForger・Logosの開発を通じ、Studio・Launchを含む全体の重複を減らす。2026-12-12に掲げた267.8KSから半年で130KSを目指す目標は北極星であり、個別作業での削減ノルマではない。計測条件を変えた見かけ上の削減や品質・安全の犠牲を認めない。実装前・返却前の運用はFoundation Rule 027・028に従う。\\n\\n### 確認観点\\n\\n- 新規個別業務処理・業務固有ハードコーディング・標準実行経路迂回が0件であること。\\n- 既存資産調査、再利用可能性、既存利用元の移行・回帰、旧実装除去、全体のコード増減を確認すること。\"\n}",
+          "reason": "新しいアプリの開発を既存資産の減量・共通化につなげ、個別処理の増殖を防ぐ。"
+        }
+      ],
+      "decision_log": [],
+      "updated_at": "2026-12-13",
+      "approval_stamp": ""
     }
   ],
   "review_notes": [
@@ -2116,10 +2294,22 @@
       "at": "2026-10-18",
       "title": "判断軸Draft追加：外からつまむ原則",
       "body": "governance_itemsへdecision_axis_external_grouping_of_field_layoutをDRAFTで追加。項目の意味・型・制約の正本と、表示上の配置・グループを分離し、ViewDefで既存項目を外から参照して後付けで束ねることを優先する。既存constitution rules・承認状態には変更なし。sort_order 110は既存項目に使用されているため120を採番。"
+    },
+    {
+      "note_id": "note_20261213-reuse-and-commonization-governance_c",
+      "at": "2026-12-13",
+      "title": "FRB Family共通化推進・実装制約の改定案",
+      "body": "共有文脈v1.2（2026-12-13）と当日の対話に基づく改定。対象条文：22, 2, 3, 5, 10, 11, 12, 20, 29, 30, 35, 36。変更・新設条文は未確認／未承認とし、既存条文・判断ログの履歴を保持。approved_countは添付原本の集計値と一致する「確認済みかつ承認する」の件数として再集計（approval_decision単独件数とは異なる）。Reviewの正式採否は人間が判断する。製品コード・ViewDef・インシデントは変更していない。"
+    },
+    {
+      "note_id": "note_20261213_scope_and_axes_before_after",
+      "at": "2026-12-13",
+      "title": "適用範囲と判断軸の変更履歴",
+      "body": "{\n  \"preamble_before\": \"この文書は、Studio を今後も育て続けるための恒久的なコーディング制約である。\\n\\nただし、これは単なる「コーディング規約」ではない。\\n\\nこれは、Studioくんという国の憲法である。\\n\\nStudio は、ただの JSON エディターではない。\\n\\nStudio は、JSON を「体験」に変換するためのプラットフォームである。\\n\\nこの文書の目的は、人間と AI が同じ思想を共有しながら、Studio を壊さず、育て続けるための共通原則を定義することである。\\n\\n今後、Studio のコードを変更する人間および AI は、まずこの文書を読むこと。\\n\\n---\",\n  \"preamble_after\": \"この文書は、Studio を今後も育て続けるための恒久的なコーディング制約である。\\n\\nただし、これは単なる「コーディング規約」ではない。\\n\\nこれは、Studioくんという国の憲法である。\\n\\nStudio は、ただの JSON エディターではない。\\n\\nStudio は、JSON を「体験」に変換するためのプラットフォームである。\\n\\nこの文書の目的は、人間と AI が同じ思想を共有しながら、Studio を壊さず、育て続けるための共通原則を定義することである。\\n\\n今後、Studio のコードを変更する人間および AI は、まずこの文書を読むこと。\\n\\n---\\n\\n### FRB Familyへの適用（2026-12-13 改定案）\\n\\n本憲法の共通設計原則・判断軸・AI協働制約は、FRB Studio、FRB Launch、FRB Forger、FRB Logos、Commanderおよびそれらの関連共通資産に適用する。Studio固有の技術契約は、その責務・製品に適用範囲を限定する。Forger・Logosの最上位開発制約は第36条、標準実行契約は第35条とする。安全・セキュリティー・品質・人間承認の制約は維持する。\",\n  \"governance_before\": [\n    {\n      \"sort_order\": 40,\n      \"item_id\": \"decision_axis_responsibility_before_commonization\",\n      \"item_type\": \"DECISION_AXIS\",\n      \"title\": \"責務分離を共通化より先に行う\",\n      \"statement\": \"責務を明確に分離してから、実際に観測された差分を根拠として共通化・汎用化・抽象化を検討する。\",\n      \"reason\": \"責務が曖昧な状態で共通化すると、異なる意味や変更理由を一つの構造へ押し込み、人間の理解可能性と保守性を損なうため。\",\n      \"scope\": \"document\",\n      \"priority\": \"high\",\n      \"status\": \"ACTIVE\",\n      \"evaluation_guidance\": \"複数案を比較するときは、先に責務境界を説明できるか確認する。責務が分離できていない場合は共通化せず、個別実装を維持する。\",\n      \"verification_method\": \"共通化候補について、責務、共通部分、個別部分、観測済み差分、削減できる実装量または事故リスクを説明できることを確認する。\",\n      \"violation_action\": \"共通化を中断し、個別実装へ戻すか、人間レビューへ差し戻す。\",\n      \"source_decision_log_ids\": [\n        \"dec_0147_002\"\n      ],\n      \"notes\": \"v0.18.31-evidence-based-abstraction-guardで追加。新規ルールファイルは作成せず、憲法の文書全体判断軸として管理する。\"\n    },\n    {\n      \"sort_order\": 150,\n      \"item_id\": \"decision_axis_no_2_coount_copy_1\",\n      \"item_type\": \"DECISION_AXIS\",\n      \"title\": \"同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則\",\n      \"statement\": \"同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則\",\n      \"reason\": \"\",\n      \"scope\": \"document\",\n      \"priority\": \"high\",\n      \"status\": \"DRAFT\",\n      \"evaluation_guidance\": \"\",\n      \"verification_method\": \"\",\n      \"violation_action\": \"\",\n      \"source_decision_log_ids\": [],\n      \"notes\": \"\"\n    }\n  ],\n  \"governance_after\": [\n    {\n      \"sort_order\": 40,\n      \"item_id\": \"decision_axis_responsibility_before_commonization\",\n      \"item_type\": \"DECISION_AXIS\",\n      \"title\": \"責務分離を共通化より先に行う\",\n      \"statement\": \"責務を明確に分離してから、実際に観測された差分を根拠として共通化・汎用化・抽象化を検討する。\",\n      \"reason\": \"責務が曖昧な状態で共通化すると、異なる意味や変更理由を一つの構造へ押し込み、人間の理解可能性と保守性を損なうため。\",\n      \"scope\": \"document\",\n      \"priority\": \"high\",\n      \"status\": \"DRAFT\",\n      \"evaluation_guidance\": \"複数案を比較するときは先に責務境界を説明する。既存共通資産の利用は新規抽象化と区別し第29条に従う。Forger・Logosで責務が分離できない場合は第36条に従い実装を中断・協議し、個別実装を追加しない。\",\n      \"verification_method\": \"共通化候補について、責務、共通部分、個別部分、観測済み差分、削減できる実装量または事故リスクを説明できることを確認する。\",\n      \"violation_action\": \"共通化を中断して責務を再評価する。Studio・Launch等では既存個別実装の維持を検討できるが、Forger・Logosでは個別実装追加に逃げず人間レビューへ差し戻す。\",\n      \"source_decision_log_ids\": [\n        \"dec_0147_002\"\n      ],\n      \"notes\": \"v0.18.31-evidence-based-abstraction-guardで追加。新規ルールファイルは作成せず、憲法の文書全体判断軸として管理する。\\n2026-12-13：第29条・第36条との整合のため意味変更。人間再確認待ち。変更前後はreview_notesに保存。\"\n    },\n    {\n      \"sort_order\": 150,\n      \"item_id\": \"decision_axis_no_2_coount_copy_1\",\n      \"item_type\": \"DECISION_AXIS\",\n      \"title\": \"同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則\",\n      \"statement\": \"同じコード２回書くな。同じ承認２度させるな。同じ指摘２度させるな。の原則\",\n      \"reason\": \"承認資産・共通実装・確定した指摘を再利用し、人間の重複負担と製品コードの肥大化を減らす。\",\n      \"scope\": \"document\",\n      \"priority\": \"high\",\n      \"status\": \"DRAFT\",\n      \"evaluation_guidance\": \"第29・35・36条を参照。同じ責務・同じ意味の承認を再利用する。意味変更時の再承認や独立Expectedによる検証を省略しない。指摘は再発防止制約・検証へ接続する。\",\n      \"verification_method\": \"\",\n      \"violation_action\": \"\",\n      \"source_decision_log_ids\": [],\n      \"notes\": \"2026-12-13：正式採用候補として補足。DRAFT維持、人間判断待ち。\"\n    },\n    {\n      \"sort_order\": 160,\n      \"item_id\": \"decision_axis_welcome_large_commonization\",\n      \"item_type\": \"DECISION_AXIS\",\n      \"title\": \"大きな共通化機会を歓迎する\",\n      \"statement\": \"既存資産へのインパクトが大きい共通化で立ち止まることこそ、FRB研究所の最大の楽しみである\",\n      \"reason\": \"影響の大きな共通化の発見と議論そのものが研究活動であり、短期的な実装効率を理由にその機会を失わないため。\",\n      \"scope\": \"document\",\n      \"priority\": \"high\",\n      \"status\": \"DRAFT\",\n      \"evaluation_guidance\": \"既存資産への大きな影響を発見したら第36条・Foundation 027に従い、実装を止めて共通責務・構造・影響・移行・削減候補を人間と議論する。影響の大きさだけでは採用しない。安全・品質・理解可能性を守る。\",\n      \"verification_method\": \"実装前に共通化候補・影響・構造案が提示され、人間の判断を経て着手したかを確認する。\",\n      \"violation_action\": \"重複実装や一方的な大規模改修を中断し、共通化の可能性を人間と再検討する。\",\n      \"source_decision_log_ids\": [],\n      \"notes\": \"2026-12-13のユーザー発言をstatementに原文で収録。共有文脈v1.2 §6.6に対応。正式採用は人間判断。\"\n    }\n  ]\n}"
     }
   ],
-  "review_revision": "v0.18.41-expected-first-input-generation",
-  "updated": "2026-10-18",
+  "review_revision": "20261213-reuse-and-commonization-governance",
+  "updated": "2026-12-13",
   "change_history_policy": "レビューで条文・仕様を変更した場合は、対象行の change_history に変更前・変更後・理由・会話を保存する。変更後だけを残さず、修正元を追体験できる状態にする。",
   "viewing_policy": {
     "data_json_role": "原本",
@@ -2160,5 +2350,5 @@
     }
   ],
   "markdown_export_body": "",
-  "updated_at": "2026-10-18T13:42:00+09:00"
+  "updated_at": "2026-12-13"
 }
