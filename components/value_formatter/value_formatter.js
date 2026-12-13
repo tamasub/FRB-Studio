@@ -32,5 +32,18 @@ function format(value,def){
  }catch{/* invalid config/value never changes raw value */}
  return original;
 }
-g.FRBValueFormatter=Object.freeze({resolve,format});
+// Data bars use the unrounded numeric column, with zero in the domain.
+function dataBarDomain(values){
+ let min=0,max=0;for(const v of values)if(typeof v==='number'&&Number.isFinite(v)){min=Math.min(min,v);max=Math.max(max,v);}
+ return {min,max};
+}
+function dataBarRange(value,{min,max}){
+ if(typeof value!=='number'||!Number.isFinite(value)||value===0||max===min)return null;
+ const magnitude=Math.max(Math.abs(min),Math.abs(max));
+ const lo=min/magnitude,hi=max/magnitude;
+ const point=v=>Math.max(0,Math.min(100,(v/magnitude-lo)/(hi-lo)*100));
+ const zero=point(0),end=point(value);
+ return {start:Math.min(zero,end),end:Math.max(zero,end),negative:value<0};
+}
+g.FRBValueFormatter=Object.freeze({resolve,format,dataBarDomain,dataBarRange});
 })(globalThis);

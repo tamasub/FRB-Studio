@@ -291,7 +291,7 @@
 /* Common compact list controls; host owns outer window dimensions only. */
 .frb-wls-standard .frb-wagamama-list-set button:not(.frb-wls-icon):not(.frb-data-row){font:inherit;padding:2px 6px;border-radius:4px;min-height:24px;box-sizing:border-box}
 .frb-wls-standard .frb-wagamama-list-set .frb-sort-header{font-weight:600;padding:0 2px;min-height:0}
-.frb-wls-standard .frb-wagamama-list-set :is(.frb-json-drill,.frb-air-cell){min-height:0;height:19px;padding:0 3px;line-height:16px;align-self:center}
+.frb-wls-standard .frb-wagamama-list-set .frb-json-result-row > button:is(.frb-json-drill,.frb-air-cell){min-height:0;height:19px;padding:0 3px;line-height:16px;align-self:center}
 .frb-wls-standard .frb-wagamama-list-set .frb-data-controls>span,.frb-wls-standard .frb-data-pager small{font-size:11px}
 .frb-wls-standard .frb-wagamama-list-set .frb-data-list{margin:4px 0;border-radius:4px}
 
@@ -302,3 +302,13 @@
 .frb-history-row:hover>button.frb-history-delete,.frb-history-row>button.frb-history-delete:focus-visible{opacity:.85}
 .frb-history-row>button.frb-history-delete:hover{opacity:1;color:#b33b39;background:#b33b3915}
 .frb-history-row>button.frb-history-delete:disabled{opacity:.25;cursor:default}
+
+/* Presentation only; text, selection and raw data remain intact. */
+.frb-json-result-row>span.frb-data-bar{
+  --frb-bar-color:rgba(71,129,190,.36);
+  background-image:linear-gradient(to right,transparent var(--frb-bar-start),var(--frb-bar-color) var(--frb-bar-start),var(--frb-bar-color) var(--frb-bar-end),transparent var(--frb-bar-end));
+  background-repeat:no-repeat;
+  background-size:100% 80%;
+  background-position:center ;
+}
+.frb-json-result-row>span.frb-data-bar-negative{--frb-bar-color:rgba(190,83,77,.36)}

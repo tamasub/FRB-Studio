@@ -33,3 +33,13 @@ test('delete is scoped by kind, name and data source, and persists',async()=>{
  assert.equal((await store(args,'A')).search.length,1);
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+test('optional total presentation is persisted and legacy definitions remain valid',async()=>{
+ const base=await mkdtemp(path.join(tmpdir(),'frb-wls-total-'));try{
+ const args={userRoot:path.join(base,'UserConfig'),systemRoot:path.join(base,'config')};
+ const aggregate={name:'全体合計',dimensions:['repository'],metrics:[{operator:'sum',field:'code_lines',as:'code_lines'}],formats:{code_lines:'ks'}};
+ await store(args,'A',{kind:'aggregate',definition:{...aggregate,show_total:true}});assert.deepEqual((await store(args,'A')).aggregate,[{...aggregate,show_total:true}]);
+ await assert.rejects(store(args,'A',{kind:'aggregate',definition:{...aggregate,show_total:'true'}}));
+ await store(args,'A',{kind:'aggregate',definition:{...aggregate,show_total:false}});assert.deepEqual((await store(args,'A')).aggregate,[aggregate]);
+ }finally{await rm(base,{recursive:true,force:true});}
+});

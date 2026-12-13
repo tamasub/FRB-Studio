@@ -13,7 +13,8 @@ function normalize(kind,d){
  const seen=new Set(),outputs=new Set();const metrics=d.metrics.map(m=>{if(!m||!['count','sum'].includes(m.operator)||!str(m.as,512)||outputs.has(m.as)||m.operator==='sum'&&!str(m.field,512))throw Error('集計対象が不正です');const key=m.operator==='count'?null:m.field;if(seen.has(key))throw Error('集計対象が重複しています');seen.add(key);outputs.add(m.as);return {operator:m.operator,...(key===null?{}:{field:key}),as:m.as};});
  if(!d.formats||typeof d.formats!=='object'||Array.isArray(d.formats)||Object.keys(d.formats).length>129)throw Error('表示形式が不正です');
  const columns=new Set([...d.dimensions,...outputs]);const formats=Object.fromEntries(Object.entries(d.formats).map(([k,v])=>{if(!columns.has(k)||!str(v,120))throw Error('表示形式が不正です');return [k,v];}));
- return {name,dimensions:d.dimensions,metrics,formats};
+ if(d.show_total!==undefined&&typeof d.show_total!=='boolean')throw Error('合計行の指定が不正です');
+ return {name,dimensions:d.dimensions,metrics,formats,...(d.show_total?{show_total:true}:{})};
 }
 export async function wagamamaDefinitions({userRoot,systemRoot},scope,body){
  if(!str(scope,16384))throw Error('定義の対象が不正です');

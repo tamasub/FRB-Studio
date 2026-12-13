@@ -38,6 +38,13 @@ with sync_playwright() as p:
     assert page.evaluate('explorer.fields.map(f=>f.width)')==[120,85,80,92,110]
     assert page.locator('.frb-agg-group').first.locator('input').count()==0
     assert not page.get_by_role('button',name='国 ＋',exact=True).count()
+    total=page.get_by_role('checkbox',name='合計行',exact=True)
+    total.check()
+    assert page.locator('.frb-agg-total').inner_text().split()==['合計','120','120','240']
+    assert page.evaluate('explorer.rows.length===2 && explorer.hits.length===2 && explorer.selected.size===0')
+    assert page.evaluate('explorer.aggregation.captureDefinition().show_total===true')
+    total.uncheck()
+    assert page.locator('.frb-agg-total').count()==0
     # Actual browser DnD: move second axis before the first.
     a=page.locator('.frb-agg-axis[data-field="service"]');b=page.locator('.frb-agg-axis[data-field="country"]')
     a.drag_to(b,target_position={'x':15,'y':3})

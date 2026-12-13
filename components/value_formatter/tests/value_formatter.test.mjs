@@ -18,3 +18,21 @@ test('date, clock time, timezone and invalid calendar date',()=>{
 test('explicit format resolution, extension slots, standard and raw fallback',()=>{
  assert.equal(resolve(cfg,{type:'integer'}).id,'integer');assert.equal(resolve(cfg,{type:'integer',explicit:'raw'}).id,'raw');assert.equal(resolve(cfg,{type:'text',fieldTypeFormat:'date',fieldFormat:'datetime'}).id,'datetime');assert.equal(resolve(cfg,{type:'other'}).id,'raw');assert.equal(format(12,resolve(cfg,{explicit:'unknown'}).definition),'12');
 });
+
+test('KS is a presentation-only divisor, preserving individual steps',()=>{assert.equal(f(131234,'ks'),'131.234 KS');assert.equal(f(1,'ks'),'0.001 KS');assert.equal(f(1000000,'ks'),'1,000 KS');assert.equal(f(-1234,'ks'),'-1.234 KS');assert.equal(f(null,'ks'),'');});
+
+test('KS integer rounds for display only and retains precise format',()=>{for(const [v,expected] of [[131234,'131 KS'],[131499,'131 KS'],[131500,'132 KS'],[1000000,'1,000 KS'],[0,'0 KS'],[null,'']])assert.equal(f(v,'ks_integer'),expected);assert.equal(f(131234,'ks'),'131.234 KS');});
+
+test('data bar formats preserve numeric display and use raw values',()=>{
+ assert.equal(f(131234,'ks_integer_data_bar'),'131 KS');assert.equal(f(131234,'integer_data_bar'),'131,234');
+ const {dataBarDomain,dataBarRange}=globalThis.FRBValueFormatter;
+ const domain=dataBarDomain([27123,131234,107832,null,'999999',NaN]);
+ assert.deepEqual(domain,{min:0,max:131234});assert.equal(dataBarRange(131234,domain).end,100);
+ assert.ok(Math.abs(dataBarRange(27123,domain).end-27123/131234*100)<1e-10);
+ assert.equal(dataBarRange(null,domain),null);assert.equal(dataBarRange(0,domain),null);
+ assert.equal(dataBarRange(0,dataBarDomain([0,0])),null);
+ const mixed=dataBarDomain([-50,150]);assert.deepEqual(dataBarRange(-50,mixed),{start:0,end:25,negative:true});
+ assert.deepEqual(dataBarRange(150,mixed),{start:25,end:100,negative:false});
+ const negative=dataBarDomain([-10,-20]);assert.deepEqual(dataBarRange(-20,negative),{start:0,end:100,negative:true});
+ assert.equal(dataBarRange(Number.MAX_VALUE,dataBarDomain([-Number.MAX_VALUE,Number.MAX_VALUE])).end,100);
+});
