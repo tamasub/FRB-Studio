@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
-    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None):
+    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None, node=None):
         document = load_document(document_path) if document_path is not None else None
         command_history = CommandHistory(history_path)
         studio = ROOT.parents[1]
@@ -27,11 +27,11 @@ class ConsoleHost:
                   'row_actions': json.loads((ROOT/'definitions/console.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
                   'defaults': json.loads((config_root/'view_def_defaults.json').read_text(encoding='utf-8-sig')),
                   'formats': json.loads((config_root/'format_def.json').read_text(encoding='utf-8-sig'))}
-        catalog = Expressions() if git_runner is not None else None
+        catalog = Expressions(node=node) if git_runner is not None else None
         qiita = definitions()
         # Advertise only executable read-only Qiita operations, not update capabilities.
         qiita['definitions'] = [d for d in qiita['definitions'] if d['kind'] != 'operation' or d['executor'] in SAFE_EXECUTORS]
-        config['completion'] = {'qiita': qiita, 'work': catalog.catalog if catalog else None,
+        config['completion'] = {'qiita': qiita, 'work': catalog.completion_catalog() if catalog else None,
             'context': {key: list(catalog.context[key]) for key in ('folders','repositories','groups')} if catalog else {}}
         prefix = '/' + secrets.token_urlsafe(24) + '/'
         class Handler(BaseHTTPRequestHandler):
@@ -80,7 +80,7 @@ class ConsoleHost:
                         return self.reply(200,command_history.add(payload['kind'],command))
                     if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
                     command_history.add('history',command)
-                    expressions=Expressions() if git_runner is not None else None
+                    expressions=Expressions(node=node) if git_runner is not None else None
                     if expressions is not None and expressions.accepts(command):
                         response=expressions.run(command,git_runner)
                     else:

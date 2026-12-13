@@ -4,16 +4,16 @@
   "title": "FRB Git管理",
   "blocks": [
     {
-      "command": "Git.Status(全FRBリポジトリ)"
+      "command": "全FRBリポジトリ.Git.Status"
     },
     {
-      "command": "ダウンロード.files(拡張子:Zip).最新.名前"
+      "command": "ダウンロード.files.最新ZIPファイル名.RETURN"
     },
     {
-      "command": "Git.Commit(全FRBリポジトリ).コメント(ダウンロード.files(拡張子:Zip).最新.名前)"
+      "command": "全FRBリポジトリ.Git.Commit(ダウンロード.files.最新ZIPファイル名.RETURN)"
     },
     {
-      "command": "Git.Push(全FRBリポジトリ)"
+      "command": "全FRBリポジトリ.Git.Push"
     }
   ]
 }

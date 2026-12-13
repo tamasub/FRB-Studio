@@ -37,13 +37,12 @@ try:
         def select(label):
             expect(popup).to_be_visible();option=popup.get_by_role('option').filter(has=page.get_by_text(label,exact=True));expect(option).to_have_count(1);option.click()
         command.press('Control+Space');expect(popup).to_be_visible();assert popup.bounding_box()['width']<=481
-        filter.fill('git');expect(popup.get_by_role('option')).to_have_count(1);filter.press('Enter');assert command.input_value()=='Git.'
-        select('Commit()');select('全FRBリポジトリ');command.press_sequentially(').');select('コメント()');select('ダウンロード');select('files()');select('拡張子:');select('Zip');command.press_sequentially(').');select('最新');select('名前');command.press_sequentially(')')
-        assert command.input_value()=='Git.Commit(全FRBリポジトリ).コメント(ダウンロード.files(拡張子:Zip).最新.名前)',command.input_value()
+        select('全FRBリポジトリ');select('Git.Commit()');select('ダウンロード');select('files');select('最新ZIPファイル名');select('RETURN');command.press_sequentially(')')
+        assert command.input_value()=='全FRBリポジトリ.Git.Commit(ダウンロード.files.最新ZIPファイル名.RETURN)',command.input_value()
         assert not page.locator('.entry').count();runner.assert_not_called()
-        command.fill('Git.Statu(FRB)');command.evaluate('e=>e.setSelectionRange(7,7)');command.press('Control+Space');select('Status()');assert command.input_value()=='Git.Status(FRB)'
-        command.fill('Git.');command.click(button='right');expect(popup).to_be_visible();filter.press('Escape');assert command.input_value()=='Git.';expect(command).to_be_focused()
-        command.fill('Git');command.press_sequentially('．');expect(popup).to_be_visible();filter.press('ArrowDown');filter.press('Tab');assert command.input_value()=='Git．Status(';filter.press('Escape')
+        command.fill('FRB.Git.Statu');command.press('Control+Space');select('Git.Status');assert command.input_value()=='FRB.Git.Status'
+        command.fill('FRB.Git.');command.click(button='right');expect(popup).to_be_visible();filter.press('Escape');assert command.input_value()=='FRB.Git.';expect(command).to_be_focused()
+        command.fill('FRB');command.press_sequentially('．');expect(popup).to_be_visible();select('Git.Status');assert command.input_value()=='FRB．Git.Status'
         command.fill('Git');command.evaluate("e=>{e.dispatchEvent(new CompositionEvent('compositionstart'));e.value+='.';e.setSelectionRange(e.value.length,e.value.length);e.dispatchEvent(new InputEvent('input',{inputType:'insertText',data:'.',isComposing:true}));}");expect(popup).to_be_hidden();command.evaluate("e=>e.dispatchEvent(new CompositionEvent('compositionend'))")
         command.fill('');command.press_sequentially('/');assert command.input_value()=='/';expect(popup).to_be_hidden()
         command.fill('ブログ.Qiita.全記事.');command.press('Control+Space');assert '記事更新' not in popup.inner_text();select('一覧表示');select('タイトル');command.press_sequentially(',');select('タグ');command.press_sequentially(')');command.press('Enter');expect(page.locator('.entry .done')).to_have_count(1)
@@ -51,7 +50,7 @@ try:
         q.press('Escape')
         command.fill('Git.Push(FRB)');page.locator('#favorite').click();expect(page.locator('#command-notice')).to_have_text('コマンドを登録しました')
         command.fill('');page.locator('#command-history').click();select('Git.Push(FRB)');assert command.input_value()=='Git.Push(FRB)';runner.assert_not_called()
-        page.locator('#capability-tree').click();tree=page.locator('.logos-capability-popup');expect(tree).to_be_visible();tree.locator('summary').filter(has_text=re.compile('^Git ')).click();tree.locator('summary').filter(has_text=re.compile('^Push')).click();tree.get_by_role('button',name='FRB',exact=True).click();assert command.input_value()=='Git.Push(FRB)';runner.assert_not_called()
+        page.locator('#capability-tree').click();tree=page.locator('.logos-capability-popup');expect(tree).to_be_visible();tree.locator('summary').filter(has_text=re.compile('^FRB ')).click();tree.get_by_role('button',name='Git.Push',exact=True).first.click();assert command.input_value()=='FRB.Git.Push';runner.assert_not_called()
         command.fill('Git.Unknown(FRB)');command.press('Enter');expect(page.get_by_role('button',name='エラーブロックを削除')).to_be_visible();page.get_by_role('button',name='エラーブロックを削除').click();expect(page.locator('.entry')).to_have_count(1)
         saved=json.loads(read('api/history'));assert saved['favorites']==['Git.Push(FRB)'];assert saved['history'][0]=='Git.Unknown(FRB)'
         # Delete a saved row without selecting it or closing the popup. Arrow history follows storage.
@@ -64,7 +63,7 @@ try:
         # A completed block is removable, but its command remains in persisted history.
         page.get_by_role('button',name='実行済みブロックを削除').click();expect(page.locator('.entry')).to_have_count(0)
         assert json.loads(read('api/history'))['history'][0].startswith('ブログ.')
-        page.set_viewport_size({'width':360,'height':600});command.fill('Git.');command.press('Control+Space');expect(popup).to_be_visible();b=popup.bounding_box();assert b['x']>=0 and b['x']+b['width']<=360
+        page.set_viewport_size({'width':360,'height':600});command.fill('FRB.');command.press('Control+Space');expect(popup).to_be_visible();b=popup.bounding_box();assert b['x']>=0 and b['x']+b['width']<=360
         assert not errors,errors;runner.assert_not_called();browser.close()
     print('PASS: shared candidates, nested Git composition, Qiita read-only, cursor replacement, right click, Escape, slash literal, bounded widths, no execution')
 finally:host.close()

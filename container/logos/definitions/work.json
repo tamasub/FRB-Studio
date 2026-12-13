@@ -56,5 +56,155 @@
         "result": "ready_commit"
       }
     }
-  }
+  },
+  "cv_default_condition": {
+    "def_type": "WhereDef",
+    "id": "TRUE"
+  },
+  "defs": [
+    {
+      "def_type": "WhereDef",
+      "id": "TRUE",
+      "executor": "identity"
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "ZIPファイル",
+      "field": "extension",
+      "operator": "equals",
+      "value": "zip"
+    },
+    {
+      "def_type": "ActionDef",
+      "id": "files",
+      "executor": "files",
+      "input_kind": "folder",
+      "result": "files",
+      "args": "none",
+      "condition_ref": {
+        "def_type": "WhereDef",
+        "id": "TRUE"
+      },
+      "validation": [
+        {
+          "field_path": "folder",
+          "validation_type": "studio.string.single_line",
+          "constraint_overrides": {
+            "required": true,
+            "nullable": false,
+            "empty_string_allowed": false
+          }
+        }
+      ]
+    },
+    {
+      "def_type": "SearchDef",
+      "id": "最新ZIPファイル名",
+      "executor": "search_latest_name",
+      "input_kind": "files",
+      "result": "string",
+      "args": "none",
+      "where": {
+        "def_type": "WhereDef",
+        "id": "ZIPファイル"
+      },
+      "order_by": [
+        {
+          "field": "modified_at",
+          "direction": "desc"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "name"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "RETURN",
+      "executor": "identity",
+      "input_kind": "string",
+      "result": "string",
+      "args": "none"
+    },
+    {
+      "def_type": "ActionDef",
+      "id": "Git.Status",
+      "executor": "git_intent",
+      "input_kind": "repositories",
+      "result": "status",
+      "args": "none",
+      "condition_ref": {
+        "def_type": "WhereDef",
+        "id": "TRUE"
+      },
+      "validation": [
+        {
+          "field_path": "repositories[]",
+          "validation_type": "studio.string.identifier",
+          "constraint_overrides": {
+            "required": true,
+            "nullable": false,
+            "empty_string_allowed": false
+          }
+        }
+      ]
+    },
+    {
+      "def_type": "ActionDef",
+      "id": "Git.Push",
+      "executor": "git_intent",
+      "input_kind": "repositories",
+      "result": "ready_push",
+      "args": "none",
+      "condition_ref": {
+        "def_type": "WhereDef",
+        "id": "TRUE"
+      },
+      "validation": [
+        {
+          "field_path": "repositories[]",
+          "validation_type": "studio.string.identifier",
+          "constraint_overrides": {
+            "required": true,
+            "nullable": false,
+            "empty_string_allowed": false
+          }
+        }
+      ]
+    },
+    {
+      "def_type": "ActionDef",
+      "id": "Git.Commit",
+      "executor": "git_intent",
+      "input_kind": "repositories",
+      "result": "ready_commit",
+      "args": "expression",
+      "condition_ref": {
+        "def_type": "WhereDef",
+        "id": "TRUE"
+      },
+      "validation": [
+        {
+          "field_path": "repositories[]",
+          "validation_type": "studio.string.identifier",
+          "constraint_overrides": {
+            "required": true,
+            "nullable": false,
+            "empty_string_allowed": false
+          }
+        },
+        {
+          "field_path": "comment",
+          "validation_type": "studio.string.single_line",
+          "constraint_overrides": {
+            "required": true,
+            "nullable": false,
+            "empty_string_allowed": false,
+            "minimum_length": 1
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -11,13 +11,24 @@ function choices(source, caret, catalog, selectionEnd=caret){
   const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,Object.keys(w.members[w.roots[n]]||{}).length?n+'.':n,'能力')), ...(ctx.folders||[]).map(n=>row(n,Object.keys(w.members.folder||{}).length?n+'.':n,'フォルダー'))];
   // Nested comment expressions must be capable of producing a string.
   function reaches(kind,target,seen=new Set()){if(kind===target)return true;if(seen.has(kind))return false;return Object.values(w?.members?.[kind]||{}).some(m=>reaches(m.result,target,new Set([...seen,kind])));}
-  const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?(Object.keys(w.members[m.result]||{}).length?'.':''):'('),m.result));
+  const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?(m.result!==kind&&Object.keys(w.members[m.result]||{}).length?'.':''):'('),m.result));
   function parts(s,sep){let depth=0,start=0,out=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==='(')depth++;else if(c===')')depth--;else if(c===sep&&depth===0){out.push({s:s.slice(start,i),at:start});start=i+1;}if(depth<0)return null;}out.push({s:s.slice(start),at:start});return out;}
   function expression(s,offset,onlyWork=false,level=0){
     if(level>8)return null;
     const p=parts(s,'.');if(!p)return null;
     let kind=null, allowed=q.roots, mode='root';
     for(let i=0;i<p.length;i++){
+      // Qualified IDs are vocabulary, not multiple CV stages. Keep their token
+      // span intact for prefix completion and nested argument expressions.
+      if(mode==='work'){
+        const ids=Object.keys(w?.members?.[kind]||{});
+        while(i+1<p.length&&ids.some(id=>id.startsWith(p[i].s.trim()+'.'))){
+          const joined=p[i].s+'.'+p[i+1].s;
+          const name=joined.split('(')[0].trim();
+          if(!ids.some(id=>id.startsWith(name)||name===id))break;
+          p[i]={s:joined,at:p[i].at};p.splice(i+1,1);
+        }
+      }
       const {s:raw,at}=p[i],trim=raw.trimStart(),start=offset+at+raw.length-trim.length,last=i===p.length-1;
       const candidates=mode==='root'?(onlyWork?roots().filter(r=>reaches(w?.roots?.[r.label]||((ctx.folders||[]).includes(r.label)?'folder':null),'string')):roots()):mode==='qiita'?qrows(allowed):members(kind);
       const open=trim.indexOf('('), name=(open<0?trim:trim.slice(0,open)).trim();

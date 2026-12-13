@@ -3,6 +3,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
+from .cv import CVRuntime, ref
 from ..executors.work_operations import EXECUTORS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,14 +32,144 @@ def split(text, separator):
 
 
 class Expressions:
-    def __init__(self, downloads=None):
+    def __init__(self, downloads=None, studio_service=None, node=None):
         self.catalog = json.loads((ROOT/'definitions/work.json').read_text(encoding='utf8'))
         self.context = json.loads((ROOT/'context/work.json').read_text(encoding='utf8'))
         self.downloads = Path(downloads) if downloads is not None else None
+        self.node = node
+        self.studio_service = studio_service or self._studio_service
+        self.cv = CVRuntime(self.catalog, {
+            'identity': lambda value, definition: value,
+            'files': self._files,
+            'search_latest_name': self._search_latest_name,
+            'git_intent': self._git_intent,
+        })
+
+    def _studio_service(self, request):
+        node = self.node if self.node is not None else (shutil.which('node') or shutil.which('node.exe'))
+        if not node:
+            raise RuntimeError('Studio検証・検索用のNode.jsがありません')
+        options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+        result = subprocess.run([node, str(ROOT/'engine/studio_services.mjs')],
+            input=json.dumps(request, ensure_ascii=False).encode('utf8'), capture_output=True, timeout=20, **options)
+        if result.returncode:
+            raise ValueError('Studio共通サービスの実行失敗: '+result.stderr.decode('utf8',errors='replace')[-1000:])
+        return json.loads(result.stdout)
+
+    def _search_latest_name(self, files, definition):
+        where = self.cv.resolve(definition['where'])
+        if definition['order_by'] != [{'field':'modified_at','direction':'desc'}] or definition['limit'] != 1 or definition['select'] != ['name']:
+            raise ValueError('未対応のSearchDef契約')
+        rows = [{'extension': p.suffix.lstrip('.')} for p in files]
+        indices = self.studio_service({'operation':'filter','where':where,'rows':rows})
+        return EXECUTORS['name'](EXECUTORS['latest']([files[i] for i in indices],None),None)
+
+    def _validate_fields(self, input, definition):
+        checks=[]
+        for field in definition['validation']:
+            name=field['field_path']
+            if name.endswith('[]'):
+                values=input.get(name[:-2])
+                if not isinstance(values,list) or not values:
+                    raise ValueError('入力集合契約違反: '+name)
+                checks.extend({'definition':field,'state':'VALUE','value':v} for v in values)
+            else:
+                checks.append({'definition':field,'state':'VALUE' if name in input else 'MISSING','value':input.get(name)})
+        results=self.studio_service({'operation':'validate','checks':checks})
+        if len(results)!=len(checks) or any(r.get('outcome')!='ACCEPT' for r in results):
+            raise ValueError('Validation Type Catalog: '+str(results))
+
+    def _files(self, folder, definition):
+        self._validate_fields({'folder':str(folder)},definition)
+        return EXECUTORS['files'](folder,None)
+
+    def _git_intent(self, input, definition):
+        repositories = input.get('repositories')
+        # Collection and cross-field contracts are not yet in the scalar Catalog.
+        if not isinstance(repositories,list) or not repositories or any(not isinstance(r,str) for r in repositories) or len(set(repositories))!=len(repositories):
+            raise ValueError('リポジトリ入力契約違反')
+        self._validate_fields(input,definition)
+        intent=EXECUTORS['commit_intent'](None,repositories)
+        return EXECUTORS['comment'](intent,input['comment']) if 'comment' in input else intent
+
+    def compile(self, text, depth=0):
+        """Build LogosData, using initial Condition and overwriting only authored slots."""
+        if depth>8 or len(text)>2000:
+            raise ValueError('命令が長すぎるか入れ子が深すぎます')
+        parts=split(text.strip().translate(str.maketrans('（）．，、：','().,,:')),'.')
+        context=parts.pop(0)
+        kind,_=self.root(context)
+        if kind=='repository': kind='repositories'
+        data={'input':{'context':{'id':context}},'cv':[]}
+        pending=self.cv.initial()
+        while parts:
+            token=parts.pop(0)
+            # Registered IDs can contain dots; longest registered prefix wins.
+            while parts and any(d.startswith(token+'.') for d in self.cv.defs):
+                candidate=token+'.'+parts[0]
+                if not any(d==candidate.split('(',1)[0] or d.startswith(candidate+'.') for d in self.cv.defs): break
+                token+='.'+parts.pop(0)
+            match=re.fullmatch(r'([^()]+?)(?:\((.*)\))?',token)
+            if not match: raise ValueError('不正な命令: '+token)
+            name,raw=match[1].strip(),match[2]
+            definition=self.cv.defs.get(name)
+            if definition is None or definition.get('input_kind')!=kind:
+                raise ValueError('接続できない命令: '+name)
+            mode=definition['args']
+            if mode=='expression':
+                if raw is None: raise ValueError('引数が必要です: '+name)
+                data['input']['comment']=self.compile(raw,depth+1)
+            elif raw is not None: raise ValueError('引数不要です: '+name)
+            reference=ref(definition)
+            if definition['def_type']=='SearchDef':
+                if pending['condition']!=self.catalog['cv_default_condition']: raise ValueError('Conditionが重複しています')
+                pending['condition']=reference
+            elif definition['def_type']=='ActionDef' and kind=='folder' and not data['cv'] and 'action' not in data['input']:
+                data['input']['action']=reference
+            else:
+                pending['value']=reference
+                self.cv.check_condition(pending['condition'],reference)
+                data['cv'].append(pending)
+                pending=self.cv.initial()
+            kind=definition['result']
+        if pending['condition']!=self.catalog['cv_default_condition'] or not data['cv']:
+            raise ValueError('Valueまで指定してください')
+        return data
+
+    def execute_data(self, data):
+        kind,value=self.root(data['input']['context']['id'])
+        if kind=='repository': kind,value='repositories',[value]
+        if 'action' in data['input']:
+            action=data['input']['action']
+            self.cv.check_condition(self.catalog['cv_default_condition'],action)
+            value=self.cv.executeDef(value,action)
+        if kind=='repositories':
+            value={'repositories':value}
+            if 'comment' in data['input']:
+                result_kind,comment=self.execute_data(data['input']['comment'])
+                if result_kind!='string': raise ValueError('コメントには文字列を指定してください')
+                value['comment']=comment
+        for pair in data['cv']:
+            self.cv.check_condition(pair['condition'],pair['value'])
+            value=self.cv.CV(value,pair['condition'],pair['value'])
+            kind=self.cv.resolve(pair['value'])['result']
+        return kind,value
+
+
+    def completion_catalog(self):
+        # A derived view; the registered ID, args and result stay the authority.
+        from copy import deepcopy
+        catalog={'roots':{},'members':{}}
+        for name in (*self.context['groups'], *self.context['repositories']):
+            catalog['roots'][name]='repositories'
+        for definition in self.catalog['defs']:
+            if 'input_kind' in definition:
+                catalog['members'].setdefault(definition['input_kind'],{})[definition['id']]=deepcopy(definition)
+        return catalog
 
     def accepts(self, text):
         root=text.strip().replace('．','.').split('.',1)[0].strip()
-        return root in self.catalog['roots'] or root in self.context['folders']
+        return root in self.catalog['roots'] or any(root in self.context[k] for k in ('folders','groups','repositories'))
 
     def root(self, name):
         kind = self.catalog['roots'].get(name)
@@ -53,6 +186,9 @@ class Expressions:
         if depth > 8 or len(text) > 2000:
             raise ValueError('命令が長すぎるか入れ子が深すぎます')
         parts = split(text.strip().translate(str.maketrans('（）．，、：','().,,:')), '.')
+        # Existing saved commands remain readable. New grammar compiles into CV data.
+        if parts[0] in self.context['groups'] or parts[0] in self.context['repositories'] or (len(parts)>1 and parts[0] in self.context['folders'] and parts[1]=='files'):
+            return self.execute_data(self.compile(text,depth))
         kind, value = self.root(parts[0])
         for part in parts[1:]:
             match = re.fullmatch(r'([^()]+?)(?:\((.*)\))?', part)
@@ -93,6 +229,12 @@ class Expressions:
     def run(self, command, git):
         kind, value=self.evaluate(command)
         if kind in ('ready_commit','ready_push','status'):
+            # History compatibility: legacy syntax still passes the same Action input gate.
+            if command.strip().translate(str.maketrans('．','.' )).split('.',1)[0].strip() in self.catalog['roots']:
+                definition=next(d for d in self.catalog['defs'] if d.get('result')==kind)
+                payload={'repositories':value['repositories']}
+                if 'message' in value: payload['comment']=value['message']
+                value=self._git_intent(payload,definition)
             return git(kind,value)
         if kind=='string':
             return {'columns':['名前'],'rows':[[value]],'trace':[],'view':command}
