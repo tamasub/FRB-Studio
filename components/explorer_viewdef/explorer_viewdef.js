@@ -26,5 +26,7 @@ function measureFor(list){const d=list.ownerDocument,canvas=d.createElement('can
 const pending=new Set();
 function track(p){pending.add(p);p.finally(()=>pending.delete(p)).catch(()=>{});return p;}
 function flush(){return pending.size?Promise.allSettled([...pending]):null;}
-g.FRBExplorerViewDef=Object.freeze({resolve,width,display,measureFor,track,flush});
+// One existing ViewDef persistence route, also used by Grid. No new storage format.
+function presentationStore(profile,adapter,onError){const enabled=!!adapter?.saveProfile;const save=(mode,fields)=>{if(!enabled)return Promise.resolve(null);return track(Promise.resolve().then(()=>adapter.saveProfile(profile,mode,fields)).catch(e=>{onError?.(Error('ViewDef 保存失敗: '+e.message));throw e;}));};return {enabled,restore(fields,rows,measure,restoreWidth=true){const source=restoreWidth?profile:{...profile,viewDef:{...profile.viewDef,fields:(profile.viewDef?.fields||[]).map(({width,width_source,...f})=>f)}};const result=resolve(fields,rows,source,measure);if(restoreWidth&&result.missing.length)save('initialize',result.missing).catch(()=>{});return result;},save};}
+g.FRBExplorerViewDef=Object.freeze({resolve,width,display,measureFor,track,flush,presentationStore});
 })(globalThis);

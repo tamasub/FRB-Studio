@@ -77,7 +77,7 @@ function choices(source, caret, catalog, selectionEnd=caret){
 function mount(input,section,catalog,tools){
   if(!catalog)return;
   let active=null, composing=false, historyMode=false;
-  const popup=g.StudioSmartSearchEditor.setup({input,section,popupId:'logos-completion',maxWidth:480,getChoices:()=>active?.items||[],onDeleteChoice:async item=>{if(!historyMode)throw Error('履歴以外は削除できません');const current=active,items=await tools.deleteHistory(item.value);if(active===current)current.items=items;return items;},onCancel:()=>input.focus({preventScroll:true}),onChoose:value=>{
+  const popup=g.FRBChoiceCombo.setupChoices({input,section,popupId:'logos-completion',getChoices:()=>active?.items||[],onDeleteChoice:async item=>{if(!historyMode)throw Error('履歴以外は削除できません');const current=active,items=await tools.deleteHistory(item.value);if(active===current)current.items=items;return items;},onCancel:()=>input.focus({preventScroll:true}),onChoose:value=>{
     if(!active)return;
     if(historyMode){historyMode=false;active=null;input.value=value;input.focus();input.setSelectionRange(value.length,value.length);return;}
     const {start,end}=active;active=null;

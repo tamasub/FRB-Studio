@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const c=vm.createContext({});c.window=c;
-for(const p of ['../../../wwwroot/js/responsibilities/smart_search_engine.js','../../../wwwroot/js/ui/studio_smart_search_editor.js','../aggregation_core.js','../aggregation_explorer.js'])vm.runInContext(readFileSync(new URL(p,import.meta.url),'utf8'),c);
+for(const p of ['../../../wwwroot/js/responsibilities/smart_search_engine.js','../../../wwwroot/js/components/choice_combo/choice_combo.js','../../../wwwroot/js/ui/studio_smart_search_editor.js','../aggregation_core.js','../aggregation_explorer.js'])vm.runInContext(readFileSync(new URL(p,import.meta.url),'utf8'),c);
 const search=c.StudioSmartSearch,build=c.FRBAggregationExplorer.buildDrillQuery;
 const fields=[{field:'country',caption:'国',type:'text'},{field:'city',caption:'市区町村',type:'text'},{field:'service',caption:'サービス',type:'text'},{field:'num',caption:'数値',type:'number'}];
 const rows=[{country:'Japan',city:'Akashi',service:'A',num:1},{country:'Japan',city:'Tokyo',service:'A',num:2},{country:'Japan',city:'Osaka',service:'B',num:3},{country:'US',city:'NY',service:'A',num:4},{country:'US',city:'LA',service:'B',num:5},{country:'Taiwan',city:'Taipei',service:'A',num:6}];

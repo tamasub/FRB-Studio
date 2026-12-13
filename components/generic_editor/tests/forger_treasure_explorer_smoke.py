@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   assert result.nth(1).locator('span:nth-child(3)').inner_text()=='2026/12/03 10:00'
   assert dialog.get_by_role('button',name='投稿日 ソート').inner_text()=='投稿日 ▼'
   # Match Files List typography and compact controls without changing column definitions.
-  density=dialog.evaluate("""e=>{const measure=s=>{const n=e.querySelector(s),c=getComputedStyle(n);return {font:parseFloat(c.fontSize),height:n.getBoundingClientRect().height}};return {title:measure('.frb-data-title strong'),row:measure('.frb-json-result-row'),header:measure('.frb-json-result-header'),search:measure('.frb-data-search textarea'),button:measure('.frb-data-footer .frb-data-primary:not([hidden])'),meta:measure('.frb-data-controls>span'),nav:measure('.frb-data-nav'),back:measure('.frb-data-nav>button')}}""")
+  density=dialog.evaluate("""e=>{const measure=s=>{const n=e.querySelector(s),c=getComputedStyle(n);return {font:parseFloat(c.fontSize),height:n.getBoundingClientRect().height}};return {title:measure('.frb-data-title strong'),row:measure('.frb-json-result-row'),header:measure('.frb-json-result-header'),search:measure('.frb-data-search textarea'),button:measure('.frb-wls-output-split .frb-data-primary:not(.frb-wls-output-arrow)'),meta:measure('.frb-data-controls>span'),nav:measure('.frb-data-nav'),back:measure('.frb-data-nav>button')}}""")
   assert density['title']['font']==14 and density['row']['font']==12 and density['search']['font']==12 and density['button']['font']==12 and density['meta']['font']==11,density
   assert 22<=density['row']['height']<=26 and density['header']['height']<=28 and density['search']['height']<=28 and 24<=density['button']['height']<=28,density
   assert density['nav']['height']>=density['back']['height']+8,density
@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   # Resize down: the outer dialog must not scroll, while the footer remains visible.
   for height in [700,480,360]:
    page.set_viewport_size({'width':850,'height':height})
-   geometry=dialog.evaluate('e=>{const f=e.querySelector(".frb-data-footer"),r=f.getBoundingClientRect(),g=e.querySelector(".frb-data-list");return {outer:e.scrollHeight-e.clientHeight,footer:r.bottom,viewport:innerHeight,grid:g.clientHeight}}')
+   geometry=dialog.evaluate('e=>{const f=e.querySelector(".frb-wls-output-split"),r=f.getBoundingClientRect(),g=e.querySelector(".frb-data-list");return {outer:e.scrollHeight-e.clientHeight,footer:r.bottom,viewport:innerHeight,grid:g.clientHeight}}')
    assert geometry['outer']<=1 and geometry['footer']<=height and geometry['grid']>0,geometry
   page.set_viewport_size({'width':850,'height':700})
   dialog.get_by_role('button',name='投稿日 ソート').click();assert titles()==['閲覧数なし','旧記事','新記事']
@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   result.first.click();dialog.get_by_role('button',name='閲覧数 ソート').click();assert titles()==['新記事','旧記事','閲覧数なし'];dialog.get_by_role('button',name='閲覧数 ソート').click();assert titles()==['旧記事','新記事','閲覧数なし'];assert result.nth(1).get_attribute('aria-pressed')=='true'
   search=dialog.get_by_role('textbox',name='超わがまま検索');search.fill('(');search.press('Enter');msg=dialog.locator('.frb-data-message.error');msg.wait_for();assert msg.inner_text().strip() and msg.get_attribute('role')=='alert';assert msg.evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight && e.scrollWidth<=e.clientWidth+1');print('PASS: invalid search error visible in explorer',flush=True)
   search.fill('検索の対象');search.press('Enter');assert titles()==['旧記事'];result.first.click();search.fill('');search.press('Enter');assert '2件選択' in dialog.inner_text()
-  dialog.get_by_role('button',name='選択結果を挿入').click();expected=before+'- [旧記事](https://qiita.com/example/items/old)\n- [新記事](https://qiita.com/example/items/new)';assert text(page)==expected,repr(text(page))
+  dialog.get_by_role('button',name='選択結果を挿入').click();page.wait_for_function("!document.querySelector('dialog.frb-treasure-explorer[open]')");expected=before+'- [旧記事](https://qiita.com/example/items/old)\n- [新記事](https://qiita.com/example/items/new)';assert text(page)==expected,repr(text(page))
   cm(page).evaluate('e=>e.CodeMirror.undo()');assert text(page)==before
   cm(page).evaluate('e=>e.CodeMirror.redo()');assert text(page)==expected
   page.locator('#save').click();page.wait_for_function("document.querySelector('#status').textContent==='保存しました。'");assert json.loads(target.read_text(encoding='utf8'))['body']==expected
@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   page.get_by_role('menuitem',name='宝箱から探索',exact=True).click();dialog.get_by_role('button',name='大量記事テスト').click();result.first.wait_for()
   assert '141 / 141件ヒット' in dialog.inner_text()
   page.set_viewport_size({'width':850,'height':360})
-  geometry=dialog.evaluate('e=>{const g=e.querySelector(".frb-data-list"),b=e.querySelector(".frb-data-footer").getBoundingClientRect();return {outer:e.scrollHeight-e.clientHeight,vertical:g.scrollHeight-g.clientHeight,horizontal:g.scrollWidth-g.clientWidth,bottom:b.bottom}}')
+  geometry=dialog.evaluate('e=>{const g=e.querySelector(".frb-data-list"),b=e.querySelector(".frb-wls-output-split").getBoundingClientRect();return {outer:e.scrollHeight-e.clientHeight,vertical:g.scrollHeight-g.clientHeight,horizontal:g.scrollWidth-g.clientWidth,bottom:b.bottom}}')
   assert geometry['outer']<=1 and geometry['vertical']>0 and geometry['horizontal']>0 and geometry['bottom']<=360,geometry
   page.set_viewport_size({'width':850,'height':480})
   dialog.locator('.frb-data-list').evaluate('e=>{e.scrollTop=0;e.scrollLeft=0}')

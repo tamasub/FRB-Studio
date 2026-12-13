@@ -9,9 +9,10 @@ from .operations import get_articles
 from .engine.work_expression import Expressions
 from .engine.command_history import CommandHistory
 from .engine.work_document import load_document
+from components.data_explorer.output_cv import resolve_outputs
 
 ROOT = Path(__file__).resolve().parent
-ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/data_explorer/data_explorer.js')
+ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/grid/grid.js','components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
     def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None, node=None):
@@ -66,12 +67,13 @@ class ConsoleHost:
                 return self.reply(200,path.read_bytes(),{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.suffix])
             def do_POST(self):
                 route = self.route()
-                if route not in ('api/run','api/history') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                if route not in ('api/run','api/history','api/outputs') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
                     return self.reply(403,{'error':'local JSON only'})
                 try:
                     size=int(self.headers.get('Content-Length','0'))
                     if not 0<size<=16000: raise ValueError('入力サイズが不正')
                     payload=json.loads(self.rfile.read(size))
+                    if route=='api/outputs': return self.reply(200,resolve_outputs(payload))
                     command=payload['command']
                     if route=='api/history':
                         action=payload.get('action','add')

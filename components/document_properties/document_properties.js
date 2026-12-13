@@ -50,7 +50,7 @@ function render(block,onEdit,opts={}){
    const values=d.type==='list'?p.value??[]:null;
    const choices=d.key==='image_storage_id'?[...new Set([...(d.choices||[]),...block.properties.filter(x=>x.editable&&x.key!==p.key&&['text','number','boolean','date'].includes(x.type)).map(x=>'%'+x.key+'%')])]:d.choices||[];
    const done=()=>{activeCombo?.destroy();activeCombo=null;};el.propertyComboOpen=()=>activeCombo?.isOpen();
-   activeCombo=g.StudioSmartSearchEditor.setup({input:anchor,section:row,getChoices:()=> choices.filter(x=>!values||!values.includes(x)),allowCustom:!!d.allowCustom,onCancel:done,onChoose:value=>{done();opts.apply(change(p,d,values?[...values,value]:value));}});
+   activeCombo=g.FRBChoiceCombo.setupChoices({input:anchor,section:row,getChoices:()=> choices.filter(x=>!values||!values.includes(x)),allowCustom:!!d.allowCustom,onCancel:done,onChoose:value=>{done();opts.apply(change(p,d,values?[...values,value]:value));}});
    activeCombo.showChoices();return;
   }
   const v=row.querySelector('.frb-doc-property-value'),old=[...v.childNodes],height=v.getBoundingClientRect().height;

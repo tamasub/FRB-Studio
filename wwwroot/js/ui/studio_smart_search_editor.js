@@ -5,7 +5,6 @@
 var StudioSmartSearchEditor = (function () {
   'use strict';
   const OPERATORS = ['===', '==', '!=', '=!', '>=', '=>', '<=', '=<', '=', '>', '<'];
-  const VALUE_CANDIDATE_LIMIT = 50;
 
   function isSearchTrigger(event, input) {
     // '/' is reserved as a command anywhere in the Smart Search input, even
@@ -37,7 +36,7 @@ var StudioSmartSearchEditor = (function () {
 
   function quoteAtom(text) {
     const value = String(text ?? '');
-    if (!/[\s()"'!=<>]/u.test(value) && !/^(and|or)$/i.test(value)) return value;
+    if (value && !/[\s(),"'!=<>]/u.test(value) && !/^(and|or)$/i.test(value)) return value;
     const quote = value.includes('"') && !value.includes("'") ? "'" : '"';
     return quote + value.replaceAll('\\','\\\\').replaceAll(quote, '\\'+quote) + quote;
   }
@@ -112,295 +111,58 @@ var StudioSmartSearchEditor = (function () {
     return result;
   }
 
-  // Filter against *all* distinct values first, then show the first 50.
-  // Thus a value hidden in the initial 50 can still be found in the filter box.
-  function valueCandidatePage(items, query='', limit=VALUE_CANDIDATE_LIMIT) {
-    const needle=String(query??'').trim().toLocaleLowerCase();
-    const matches=needle ? (Array.isArray(items)?items:[]).filter(x=>
-      [x.label,x.id,x.value].some(v=>String(v??'').toLocaleLowerCase().includes(needle))) : [...(Array.isArray(items)?items:[])];
-    const capped=Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : VALUE_CANDIDATE_LIMIT);
-    return {items:matches.slice(0,capped), total:matches.length, omitted:Math.max(0,matches.length-capped), limit:capped};
-  }
-
+  function valueCandidatePage(...args) {return FRBChoiceCombo.valueCandidatePage(...args);}
   // Detect a candidate value immediately before caret; no SQL parsing or changes to existing expressions.
   function valueContext(prefix, fields, rows=[]) {
-    const match = /(?:^|[\s(])("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s()=!<>]+)(===|==|!=|=!|>=|=>|<=|=<|=|>|<)([^\s()]*)$/u.exec(prefix);
-    if (!match) return null;
-    const name = match[1];
-    const unquoted = ((name[0] === '"' && name.at(-1) === '"') || (name[0] === "'" && name.at(-1) === "'"))
-      ? name.slice(1,-1).replace(/\\([\\"'])/g,'$1') : name;
-    const exactId = fields.find(f => String(f.field).toLowerCase()===unquoted.toLowerCase());
-    const byCaption = fields.filter(f => [f.caption,f.label].some(label=>label!=null&&String(label).toLowerCase()===unquoted.toLowerCase()));
-    const field = exactId ?? (byCaption.length===1 ? byCaption[0] : null);
-    const strict=match[2]==='===';
-    if (!field || !(strict?strictValueChoices(field,rows):valueChoices(field, rows)).length) return null;
-    return {field, valueStart:prefix.length - match[3].length, typed:match[3], ...(strict?{strict:true}:{})};
+    const ctx=typeof StudioSmartSearch!=='undefined' ? StudioSmartSearch.completionContext(prefix) : null;
+    if(!ctx)return null;
+    const name=ctx.name;
+    const unquoted=((name[0]==='"'||name[0]==="'")&&name.at(-1)===name[0])?name.slice(1,-1).replace(/\\([\\"'])/g,'$1'):name;
+    const exactId=fields.find(f=>String(f.field).toLowerCase()===unquoted.toLowerCase());
+    const byCaption=fields.filter(f=>[f.caption,f.label].some(label=>label!=null&&String(label).toLowerCase()===unquoted.toLowerCase()));
+    const field=exactId??(byCaption.length===1?byCaption[0]:null);
+    const strict=ctx.op==='===';
+    if(!field)return null;
+    if(!ctx.multi&&!(strict?strictValueChoices(field,rows):valueChoices(field,rows)).length)return null;
+    const atoms=ctx.atoms;
+    return {field,valueStart:ctx.valueStart,valueEnd:ctx.end,conditionStart:ctx.start,typed:strict?atoms.at(-1).raw:atoms.at(-1).value,
+      values:atoms.filter(a=>a.raw).map(a=>a.value),multi:ctx.multi,strict};
   }
 
   function setup(args={}) {
-    const input = args.input, section = args.section;
-    if (!input || !section) return null;
-    const document=input.ownerDocument, window=document.defaultView;
-    const lifecycle=new window.AbortController();
-    const getFields = typeof args.getFields === 'function' ? args.getFields : () => [];
-    const getRows = typeof args.getRows === 'function' ? args.getRows : () => [];
-    const popup = document.createElement('div');
-    popup.id = args.popupId || 'studioSmartSearchSuggestions';
-    popup.className = 'studio-smart-search-suggestions';
-    popup.setAttribute('role','listbox');
-    popup.setAttribute('aria-label','Smart Search 補完候補');
-    popup.hidden = true;
-    const choiceMode=typeof args.getChoices==='function';
-    const floating=choiceMode?document.createElement('div'):null;
-    if(floating){floating.className='frb-search-section frb-property-choice-layer';document.body.append(floating);floating.append(popup);}else section.appendChild(popup);
-    input.setAttribute('aria-controls',popup.id);
-    input.setAttribute('aria-autocomplete','list');
-    let state=null;
-    let internalChange=false;
-    let outsidePointer=false;
-    let copyMenu=null;
-    const hint=document.createElement('div');
-    hint.className='studio-smart-search-hint';
-    const filter=document.createElement('input');
-    filter.type='text';
-    filter.className='studio-smart-search-candidate-filter';
-    filter.autocomplete='off';
-    filter.setAttribute('aria-label','補完候補を絞り込む');
-    filter.placeholder='候補を検索…';
-    const summary=document.createElement('div');
-    summary.className='studio-smart-search-candidate-summary';
-    summary.setAttribute('role','status');
-    summary.hidden=true;
-    const list=document.createElement('div');
-    list.className='studio-smart-search-option-list';
-    popup.append(hint,filter,summary,list);
-    function filterItems(items, query) {
-      const needle=String(query??'').trim().toLocaleLowerCase();
-      return needle ? items.filter(x=>[x.label,x.id,x.value].some(v=>String(v??'').toLocaleLowerCase().includes(needle))) : [...items];
-    }
-    function updateCandidateFilter() {
-      if (!state) return;
-      state.filter=filter.value;
-      const matching=filterItems(state.allItems,state.filter);
-      if(choiceMode&&args.allowCustom&&state.filter.trim()&&!state.allItems.some(x=>x.value===state.filter.trim()))matching.push({label:state.filter.trim()+' を使用',value:state.filter.trim()});
-      const page=valueCandidatePage(matching);
-      state.items=page.items;
-      state.total=page.total;
-      state.omitted=page.omitted;
-      state.index=0;
-      draw();
-    }
-    // FRB Launch navigation contract: Tab / Enter / Right confirm the active suggestion.
-    function isConfirmKey(key) {
-      return key==='Tab' || key==='Enter' || key==='ArrowRight';
-    }
-    filter.addEventListener('input',updateCandidateFilter);
-    filter.addEventListener('keydown',event=>{
-      if (!state || event.isComposing || event.keyCode===229) return;
-      if (event.key==='Escape') {event.preventDefault();event.stopPropagation();close();if(choiceMode)args.onCancel?.();else input.focus();return;}
-      if ((event.key==='ArrowDown'||event.key==='ArrowUp') && state.items.length) {
-        event.preventDefault(); event.stopPropagation();
-        state.index=(state.index+(event.key==='ArrowDown'?1:-1)+state.items.length)%state.items.length;
-        highlight(); return;
-      }
-      if (isConfirmKey(event.key) && state.items.length) {
-        event.preventDefault();event.stopPropagation();choose(state.index);
-      }
-    });
-
-    function close() {
-      copyMenu?.close();copyMenu=null;
-      state=null;
-      outsidePointer=false;
-      popup.hidden=true;
-      section.classList.remove('studio-smart-search-popup-open');
-      list.replaceChildren();
-      filter.value='';
-      summary.hidden=true;
-      summary.textContent='';
-      input.setAttribute('aria-expanded','false');
-      input.removeAttribute('aria-activedescendant');
-    }
-    function place() {
-      const i=input.getBoundingClientRect(), s=section.getBoundingClientRect();
-      if(choiceMode){const width=Math.min(Math.max(i.width,300),args.maxWidth??520,window.innerWidth-16);popup.style.position='fixed';popup.style.width=width+'px';popup.style.left=Math.max(8,Math.min(i.left,window.innerWidth-width-8))+'px';popup.style.top=Math.max(8,Math.min(i.bottom+4,window.innerHeight-popup.offsetHeight-8))+'px';return;}
-      const width=Math.min(Math.max(i.width,300),520);
-      popup.style.width=`${width}px`;
-      popup.style.left=`${Math.max(4,Math.min(i.left-s.left, s.width-width-4))}px`;
-      popup.style.top=`${i.bottom-s.top+4}px`;
-    }
-    function draw() {
-      if (!state) return;
-      list.replaceChildren();
-      hint.textContent=choiceMode?'候補  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる':state.mode==='field' ? '検索項目を選択  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる' :
-        `${state.field.caption ?? state.field.field} の値  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる`;
-      summary.hidden=state.mode!=='value' || !state.omitted;
-      summary.textContent=summary.hidden ? '' :
-        `候補は${state.items.length}件まで表示（該当${state.total}件、残り${state.omitted}件は省略）。候補検索で省略分も探せます。`;
-      if (!state.items.length) {
-        const empty=document.createElement('div');empty.className='studio-smart-search-empty';
-        empty.textContent=choiceMode&&!args.allowCustom?'候補はありません':'候補はありません（自由入力も可能）'; list.appendChild(empty);
-      }
-      state.items.forEach((item,i)=>{
-        const button=document.createElement('div');
-        button.className='studio-smart-search-option' + (i===state.index?' is-active':'');
-        button.id=`${popup.id}-option-${i}`;
-        button.setAttribute('role','option');
-        button.setAttribute('aria-selected',i===state.index?'true':'false');
-        const title=document.createElement('span');title.textContent=item.label;title.title=item.label;
-        const detail=document.createElement('small');detail.textContent=item.detail??(state.mode==='field'?item.id:(item.value===item.label?'':item.value));detail.title=detail.textContent;
-        button.append(title,detail);
-        button.addEventListener('mousedown',e=>e.preventDefault());
-        button.addEventListener('click',()=>choose(i));
-        // Use the existing floating context menu, without selecting the candidate.
-        button.addEventListener('contextmenu',event=>{
-          if(!window.FRBContextMenu||!window.FRBPopupUI?.copyText)return;
-          event.preventDefault();event.stopPropagation();copyMenu?.close();
-          const menu=new window.FRBContextMenu({owner:filter,onClose:()=>{if(copyMenu===menu)copyMenu=null;}});copyMenu=menu;
-          menu.layer.style.zIndex='13000';
-          menu.open({anchor:{x:event.clientX,y:event.clientY},items:[{id:'copy',label:'コピー',icon:'copy',run:()=>{filter.focus({preventScroll:true});window.FRBPopupUI.copyText(state?.mode==='field'?item.id:item.value);}}]});
-          menu.main?.querySelector('button')?.focus({preventScroll:true});
-        });
-        button.addEventListener('mousemove',()=>{if (state && state.index!==i){state.index=i;highlight();}});
-        if(choiceMode&&item.deletable&&args.onDeleteChoice){
-          const row=document.createElement('div');row.className='frb-history-row';
-          const remove=window.FRBKeyboarderExWeb.historyDeleteButton(document,item.label+' を削除（登録・履歴）',async()=>{
-            const current=state;if(!current||current.deleting)return;current.deleting=true;
-            list.querySelectorAll('.frb-history-delete').forEach(b=>b.disabled=true);
-            try{const items=await args.onDeleteChoice(item);if(state!==current)return;current.allItems=items;const scroll=list.scrollTop;updateCandidateFilter();list.scrollTop=scroll;filter.focus({preventScroll:true});}
-            catch(e){if(state===current){summary.hidden=false;summary.textContent='削除失敗: '+e.message;}}
-            finally{current.deleting=false;if(state===current)list.querySelectorAll('.frb-history-delete').forEach(b=>b.disabled=false);}
-          });remove.disabled=!!state.deleting;row.append(button,remove);list.append(row);
-        }else list.appendChild(button);
-      });
-      popup.hidden=false;
-      // The search card and grid card each create a stacking context (backdrop-filter).
-      // Elevate the card while suggestions are open; a large z-index on the child alone is insufficient.
-      section.classList.add('studio-smart-search-popup-open');
-      input.setAttribute('aria-expanded','true');
-      highlight(); place();
-    }
-    function highlight() {
-      list.querySelectorAll('[role="option"]').forEach((el,i)=>{
-        el.classList.toggle('is-active',i===state.index);
-        el.setAttribute('aria-selected',i===state.index?'true':'false');
-      });
-      const el=list.querySelectorAll('[role="option"]')[state.index];
-      if (el) { input.setAttribute('aria-activedescendant',el.id); el.scrollIntoView?.({block:'nearest'}); }
-      else input.removeAttribute('aria-activedescendant');
-    }
-    function replace(start,end,text) {
-      input.value=input.value.slice(0,start)+text+input.value.slice(end);
-      input.setSelectionRange(start+text.length,start+text.length);
-      input.focus();
-      internalChange=true;
-      try { input.dispatchEvent(new Event('input',{bubbles:true})); } finally { internalChange=false; }
-    }
-    function showFieldList() {
-      if (input.disabled) return;
-      if (input.disabled || input.readOnly) return;
-      close();
-      const allItems=fieldChoices(getFields());
-      state={mode:'field', allItems,items:allItems,index:0,caret:input.selectionStart,selectionEnd:input.selectionEnd,filter:'',omitted:0,total:allItems.length};
-      draw();
-      // Slash/right-click are explicit completion commands: focus its dedicated filter.
-      filter.focus();
-    }
-    function showValueList(ctx) {
+    const {input,section}=args;if(!input||!section)return null;
+    const win=input.ownerDocument.defaultView,life=new win.AbortController();
+    if(typeof args.getChoices==='function')return FRBChoiceCombo.setupChoices(args);
+    const getFields=args.getFields??(()=>[]),getRows=args.getRows??(()=>[]);
+    const combo=FRBChoiceCombo.setup({input,section,popupId:args.popupId??'studioSmartSearchSuggestions'});
+    let mode=null,internalChange=false;
+    function close(){mode=null;combo.close();}
+    function replace(start,end,text){input.value=input.value.slice(0,start)+text+input.value.slice(end);input.setSelectionRange(start+text.length,start+text.length);input.focus();internalChange=true;try{input.dispatchEvent(new win.Event('input',{bubbles:true}));}finally{internalChange=false;}}
+    function showValueList(ctx,explicit=false,focusFilter=false){
       const all=ctx.strict?strictValueChoices(ctx.field,getRows()):valueChoices(ctx.field,getRows());
-      const needle=ctx.typed.toLocaleLowerCase();
-      const matches=all.filter(x=>x.label.toLocaleLowerCase().includes(needle) || x.value.toLocaleLowerCase().includes(needle));
-      if (!matches.length) {close();return;}
-      const page=valueCandidatePage(matches);
-      state={mode:'value',field:ctx.field, allItems:matches,items:page.items,total:page.total,
-        omitted:page.omitted,index:0,valueStart:ctx.valueStart,typed:ctx.typed,strict:ctx.strict,filter:''};
-      filter.value='';
-      draw();
+      const needle=ctx.typed.toLocaleLowerCase(),matches=all.filter(x=>x.label.toLocaleLowerCase().includes(needle)||x.value.toLocaleLowerCase().includes(needle));
+      const multi=!!ctx.multi,values=ctx.values??[];
+      const selected=multi?values.filter(v=>values.length>1||explicit||all.some(x=>String(x.insertValue??x.value)===v)):[];
+      if(multi&&(explicit||values.length>1))for(const v of selected){if(!all.some(x=>String(x.insertValue??x.value)===v))all.push({label:v,value:v,detail:'保存済みの値（候補外）'});}
+      if(!all.length||(!matches.length&&!explicit&&!multi)){close();return;}
+      const start=ctx.valueStart,end=ctx.valueEnd??input.selectionStart,conditionStart=ctx.conditionStart??start;
+      mode='value';combo.open({items:(multi?all:matches).map(x=>({...x,selectionValue:String(x.insertValue??x.value)})),multiple:multi,selectedValues:selected,multipleActive:multi&&values.length>1,filter:explicit||values.length>1?'':ctx.typed,focusFilter,showSummary:true,emptyText:'候補はありません（自由入力も可能）',hint:`${ctx.field.caption??ctx.field.field} の値  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる`,
+        onApply(values){const following=input.value.slice(end);const text=values.length?values.map(quoteAtom).join(',')+(following&&!/^[\s)]/u.test(following)?' ':''):'';close();replace(values.length?start:conditionStart,end,text);},
+        onChoose(chosen){const following=input.value.slice(end);const insertion=ctx.strict?{text:chosen.insertValue+(/^\s/u.test(following)?'':' '),reuseSeparator:/^\s/u.test(following)}:valueInsertion(chosen.insertValue??chosen.value,following);close();replace(start,end,insertion.text);if(insertion.reuseSeparator){const next=input.selectionStart+1;input.setSelectionRange(next,next);}}
+      });
     }
-    function choose(i) {
-      if (!state || !state.items[i]) return;
-      const chosen=state.items[i];
-      if(choiceMode){close();args.onChoose(chosen.value);return;}
-      if (state.mode==='field') {
-        const start=state.caret, end=state.selectionEnd;
-        const needsSpace=start>0 && !/[\s(]/u.test(input.value[start-1]);
-        const insertion=(needsSpace?' ':'')+quoteAtom(chosen.insertName)+'=';
-        close(); replace(start,end,insertion);
-        const field=chosen.field;
-        if (valueChoices(field,getRows()).length) {
-          showValueList({field,valueStart:input.selectionStart,typed:''});
-          filter.focus();
-        }
-      } else {
-        const end=input.selectionStart, start=state.valueStart;
-        const following=input.value.slice(end);
-        const insertion=state.strict?{text:chosen.insertValue+(/^\s/u.test(following)?'':' '),reuseSeparator:/^\s/u.test(following)}:valueInsertion(chosen.insertValue ?? chosen.value,following);
-        close(); replace(start,end,insertion.text);
-        // Place the caret after an existing separator for the next '/' completion.
-        if (insertion.reuseSeparator) {
-          const next=input.selectionStart+1;
-          input.setSelectionRange(next,next);
-        }
-      }
+    function showFieldList(){
+      if(input.disabled||input.readOnly)return;close();const caret=input.selectionStart,selectionEnd=input.selectionEnd;mode='field';
+      combo.open({items:fieldChoices(getFields()).map(x=>({...x,value:x.id,detail:x.id,copyValue:x.id})),focusFilter:true,hint:'検索項目を選択  ·  ↑↓ 移動 / Tab・Enter・→ 確定 / Esc 閉じる',emptyText:'候補はありません（自由入力も可能）',onAnchorKey(e){if(e.key==='Backspace'||e.key==='Delete')close();},onChoose(chosen){const start=caret,end=selectionEnd;const needsSpace=start>0&&!/[\s(]/u.test(input.value[start-1]);const insertion=(needsSpace?' ':'')+quoteAtom(chosen.insertName)+'=';close();replace(start,end,insertion);const field=chosen.field;if(valueChoices(field,getRows()).length)showValueList({field,valueStart:input.selectionStart,valueEnd:input.selectionStart,conditionStart:start+(needsSpace?1:0),typed:'',multi:true,values:[]},false,true);}});
     }
-    function onKeydown(event) {
-      if (event.isComposing || event.keyCode===229) return;
-      // The shared multiline search reserves Shift+Enter for a literal newline.
-      if(input.tagName==='TEXTAREA'&&event.key==='Enter'&&event.shiftKey){close();return;}
-      if (!choiceMode && isSearchTrigger(event,input)) {
-        event.preventDefault(); event.stopImmediatePropagation(); args.onOpen?.(); showFieldList(); return;
-      }
-      if (!state) return;
-      if (event.key==='Escape') {
-        event.preventDefault(); event.stopImmediatePropagation(); close(); return;
-      }
-      if ((event.key==='ArrowDown' || event.key==='ArrowUp') && state.items.length) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        state.index=(state.index+(event.key==='ArrowDown'?1:-1)+state.items.length)%state.items.length;
-        highlight(); return;
-      }
-      if (isConfirmKey(event.key) && state.items.length) {
-        event.preventDefault(); event.stopImmediatePropagation(); choose(state.index); return;
-      }
-      // Normal user input is never swallowed by the completer.
-      if (state.mode==='field' && (event.key==='Backspace' || event.key==='Delete')) close();
+    function openCompletion(){const ctx=valueContext(input.value.slice(0,input.selectionStart),getFields(),getRows());if(ctx?.multi&&(!input.value[input.selectionStart]||/[\s)]/u.test(input.value[input.selectionStart])))showValueList(ctx,true,true);else showFieldList();}
+    const listen=(event,fn,opts={})=>input.addEventListener(event,fn,{...opts,signal:life.signal});
+    {
+      listen('keydown',event=>{if(isSearchTrigger(event,input)){event.preventDefault();event.stopImmediatePropagation();args.onOpen?.();openCompletion();}},{capture:true});
+      listen('input',()=>{if(internalChange)return;if(mode==='field'&&combo.isOpen()){close();return;}const ctx=valueContext(input.value.slice(0,input.selectionStart),getFields(),getRows());if(ctx)showValueList(ctx);else close();});
+      listen('contextmenu',event=>{if(input.disabled||input.readOnly)return;event.preventDefault();args.onOpen?.();openCompletion();});
     }
-    input.addEventListener('keydown',onKeydown,true); // capture before the existing Enter→Search handler
-    input.addEventListener('input',()=>{
-      if (internalChange||choiceMode) return;
-      if (state?.mode==='field') {close();return;}
-      const ctx=valueContext(input.value.slice(0,input.selectionStart),getFields(),getRows());
-      if (ctx) showValueList(ctx);
-      else close();
-    });
-    input.addEventListener('blur',event=>{
-      if (outsidePointer || copyMenu || popup.contains(event.relatedTarget) || popup.contains(document.activeElement)) return;
-      close();
-    });
-    // Right-click is the same explicit completion command as '/'. No slash is inserted.
-    input.addEventListener('contextmenu',event=>{
-      if (choiceMode||input.disabled || input.readOnly) return;
-      event.preventDefault();
-      args.onOpen?.();
-      showFieldList();
-    });
-    input.addEventListener('compositionstart',close);
-    window.addEventListener('resize',()=>{if(state)place();},{signal:lifecycle.signal});
-    if(choiceMode)document.addEventListener('scroll',e=>{if(state&&!popup.contains(e.target)){if(!input.isConnected){close();args.onCancel?.();}else place();}},{capture:true,signal:lifecycle.signal});
-    document.addEventListener('pointerdown',event=>{
-      if(state && event.target!==input && !popup.contains(event.target) && !copyMenu?.layer.contains(event.target)){if(args.flowCompletion)outsidePointer=true;else {close();if(choiceMode)args.onCancel?.();}}
-    },{signal:lifecycle.signal});
-    if(args.flowCompletion){
-      // In-flow completion must not move the clicked control between pointerdown and click.
-      document.addEventListener('click',()=>{if(outsidePointer)close();},{capture:true,signal:lifecycle.signal});
-      document.addEventListener('pointercancel',()=>{if(outsidePointer)close();},{signal:lifecycle.signal});
-    }
-    function showChoices(initialFilter=''){
-      if(!choiceMode)return;const allItems=args.getChoices().map(v=>typeof v==='string'?{label:v||'（自動）',value:v}:v);const page=valueCandidatePage(allItems);
-      state={mode:'choice',field:{caption:'候補'},allItems,items:page.items,total:page.total,omitted:page.omitted,index:0,filter:''};filter.value=initialFilter;updateCandidateFilter();filter.focus({preventScroll:true});
-    }
-    close();
-    return Object.freeze({close,showFieldList,showChoices,isOpen:()=>Boolean(state),destroy(){close();lifecycle.abort();popup.remove();floating?.remove();}});
+    return Object.freeze({close,showFieldList,isOpen:combo.isOpen,destroy(){life.abort();combo.destroy();}});
   }
   return Object.freeze({setup,isSearchTrigger,fieldChoices,valueChoices,dataValueChoices,strictValueChoices,valueCandidatePage,valueContext,quoteAtom,valueInsertion});
 })();

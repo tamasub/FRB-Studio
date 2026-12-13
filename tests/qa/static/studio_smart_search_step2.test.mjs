@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const context={console};vm.createContext(context);
-for (const path of ['wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/ui/studio_smart_search_editor.js']) {
+for (const path of ['wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js','wwwroot/js/ui/studio_smart_search_editor.js']) {
   vm.runInContext(fs.readFileSync(path,'utf8'),context,{filename:path});
 }
 const editor=context.StudioSmartSearchEditor;
@@ -70,7 +70,7 @@ test('Value completion supports edited =! / != operators, exact, and quoted capt
 test('Integration connects Script and Input; standard Enter/clear behavior remains',()=>{
   const html=fs.readFileSync('wwwroot/index.html','utf8');
   const app=fs.readFileSync('wwwroot/app.js','utf8');
-  const css=fs.readFileSync('wwwroot/styles.css','utf8');
+  const css=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.css','utf8');
   assert.match(html,/js\/ui\/studio_smart_search_editor\.js/);
   assert.match(app,/StudioSmartSearchEditor\.setup/);
   assert.match(app,/studioSmartSearchEditor\?\.close\(\)/);
@@ -78,50 +78,46 @@ test('Integration connects Script and Input; standard Enter/clear behavior remai
   assert.match(css,/\.studio-smart-search-suggestions/);
 });
 
-// Regression: Grid is a following .card with its own backdrop-filter stacking context.
-// Popup z-index alone cannot place it above the grid; its parent card must be elevated while open.
+// Popup stacking and candidate UI now belong to FRBChoiceCombo, not a host stylesheet.
 test('Suggestion popup raises the search card stacking context while open and resets on close',()=>{
-  const js=fs.readFileSync('wwwroot/js/ui/studio_smart_search_editor.js','utf8');
-  const css=fs.readFileSync('wwwroot/styles.css','utf8');
+  const js=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.js','utf8');
+  const css=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.css','utf8');
   assert.match(js,/section\.classList\.add\('studio-smart-search-popup-open'\)/);
   assert.match(js,/section\.classList\.remove\('studio-smart-search-popup-open'\)/);
-  assert.match(css,/#searchSection\.studio-smart-search-popup-open\s*\{[^}]*z-index:\s*12;/);
-  assert.match(css,/#searchSection \.studio-smart-search-suggestions\s*\{[^}]*position:\s*absolute;/s);
+  assert.match(css,/\.studio-smart-search-popup-open\{z-index:12\}/);
+  assert.match(css,/\.frb-choice-combo\.studio-smart-search-suggestions\{position:absolute/);
 });
 
-// Candidate search box & editor context-menu are distinct UI responsibilities.
 test('Candidate popup has its own filter, editable query keeps focus behavior, right-click is equivalent to slash',()=>{
   const js=fs.readFileSync('wwwroot/js/ui/studio_smart_search_editor.js','utf8');
-  const css=fs.readFileSync('wwwroot/styles.css','utf8');
-  assert.match(js,/studio-smart-search-candidate-filter/);
-  assert.match(js,/filterItems\(items, query\)/);
-  assert.match(js,/filter\.addEventListener\('input',updateCandidateFilter\)/);
-  assert.match(js,/input\.addEventListener\('contextmenu'/);
-  assert.match(js,/event\.preventDefault\(\);\s*args\.onOpen\?\.\(\);\s*showFieldList\(\)/);
+  const combo=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.js','utf8');
+  const css=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.css','utf8');
+  assert.match(combo,/studio-smart-search-candidate-filter/);
+  assert.match(combo,/valueCandidatePage\(items,query\)/);
+  assert.match(combo,/listen\(filter,'input',updateCandidateFilter\)/);
+  assert.match(js,/listen\('contextmenu'/);
+  assert.match(js,/event\.preventDefault\(\);args\.onOpen\?\.\(\);openCompletion\(\)/);
   assert.match(css,/\.studio-smart-search-option-list/);
 });
 
-// FRB Launch keyboard culture: Tab, Enter, and Right are equivalent only while
-// a suggestion is active, whether focus is in the candidate filter or query input.
 test('Suggestion confirmation uses Tab / Enter / ArrowRight in both focus contexts',()=>{
-  const js=fs.readFileSync('wwwroot/js/ui/studio_smart_search_editor.js','utf8');
-  assert.match(js,/function isConfirmKey\(key\)\s*\{\s*return key==='Tab' \|\| key==='Enter' \|\| key==='ArrowRight';\s*\}/);
-  assert.equal((js.match(/if \(isConfirmKey\(event\.key\) && state\.items\.length\)/g) ?? []).length,2);
-  assert.match(js,/Tab・Enter・→ 確定/g);
-  // With no popup (or no candidates), the editor must not consume ArrowRight.
-  assert.match(js,/if \(!state\) return;/);
-  assert.match(js,/if \(isConfirmKey\(event\.key\) && state\.items\.length\)/);
+  const js=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.js','utf8');
+  assert.match(js,/\['Tab','Enter','ArrowRight'\]\.includes\(event\.key\)/);
+  assert.match(js,/listen\(filter,'keydown',onKeydown\);listen\(input,'keydown',onKeydown/);
+  assert.match(js,/Tab・Enter・→ 確定/);
+  assert.match(js,/if\(!state\|\|event\.isComposing/);
+  assert.match(js,/state\.items\.length\|\|state\.multipleActive/);
 });
 
 // '/' never reaches the query as a literal character. Selection anchoring is
 // preserved when the candidate filter receives focus; spacing is handled on choice.
 test('Slash command consumes the key and field insertion handles required spacing',()=>{
   const js=fs.readFileSync('wwwroot/js/ui/studio_smart_search_editor.js','utf8');
-  assert.match(js,/event\.preventDefault\(\); event\.stopImmediatePropagation\(\); args\.onOpen\?\.\(\); showFieldList\(\)/);
-  assert.match(js,/caret:input\.selectionStart,selectionEnd:input\.selectionEnd/);
-  assert.ok(js.includes(String.raw`const needsSpace=start>0 && !/[\s(]/u.test(input.value[start-1]);`));
+  assert.match(js,/event\.preventDefault\(\);event\.stopImmediatePropagation\(\);args\.onOpen\?\.\(\);openCompletion\(\)/);
+  assert.match(js,/caret=input\.selectionStart,selectionEnd=input\.selectionEnd/);
+  assert.ok(js.includes(String.raw`const needsSpace=start>0&&!/[\s(]/u.test(input.value[start-1]);`));
   assert.ok(js.includes("const insertion=(needsSpace?' ':'')+quoteAtom(chosen.insertName)+'=';"));
-  assert.ok(js.includes('close(); replace(start,end,insertion);'));
+  assert.ok(js.includes('close();replace(start,end,insertion);'));
 });
 
 // Value confirmation should leave one usable separator, never duplicate it,
@@ -147,6 +143,6 @@ test('Combo/Boolean confirmation adds exactly one separating space for next fiel
   assert.equal(needsSpace,false);
   assert.equal(current+(needsSpace?' ':'')+'優先度=','状態=完了 優先度=');
   const js=fs.readFileSync('wwwroot/js/ui/studio_smart_search_editor.js','utf8');
-  assert.match(js,/const insertion=valueInsertion\(chosen\.insertValue \?\? chosen\.value,input\.value\.slice\(end\)\)/);
-  assert.match(js,/if \(insertion\.reuseSeparator\)/);
+  assert.match(js,/valueInsertion\(chosen\.insertValue\?\?chosen\.value,following\)/);
+  assert.match(js,/if\(insertion\.reuseSeparator\)/);
 });

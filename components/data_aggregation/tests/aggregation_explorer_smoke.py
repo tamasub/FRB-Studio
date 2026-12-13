@@ -1,24 +1,27 @@
 """Real shared DataExplorer + Core; synthetic data, Chromium, no network."""
-import os
+import os, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(root))
+from components.data_explorer.output_cv import resolve_outputs
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1100,'height':740})
     page.set_default_timeout(3500)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_content('<html data-treasure-explore="true"><body></body></html>')
-    for name in ['components/context_menu/context_menu.css','components/data_explorer/data_explorer.css','components/keyboarder_ex_web/keyboarder_ex_web.css','components/data_aggregation/aggregation_explorer.css']:
+    for name in ['components/context_menu/context_menu.css','components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css','components/data_explorer/data_explorer.css','components/keyboarder_ex_web/keyboarder_ex_web.css','components/data_aggregation/aggregation_explorer.css']:
         page.add_style_tag(path=str(root/name))
-    for name in ['components/context_menu/context_menu.js','components/keyboarder_ex_web/keyboarder_ex_web.js','wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/ui/studio_smart_search_editor.js','wwwroot/js/responsibilities/grid_aggregator.js','components/data_aggregation/aggregation_core.js','components/data_aggregation/aggregation_view.js','components/data_aggregation/aggregation_explorer.js','components/data_explorer/data_explorer.js']:
+    for name in ['components/context_menu/context_menu.js','components/keyboarder_ex_web/keyboarder_ex_web.js','wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/components/choice_combo/choice_combo.js','wwwroot/js/ui/studio_smart_search_editor.js','wwwroot/js/responsibilities/grid_aggregator.js','components/data_aggregation/aggregation_core.js','components/data_aggregation/aggregation_view.js','components/data_aggregation/aggregation_explorer.js','components/grid/grid.js','components/data_explorer/data_explorer.js']:
         page.add_script_tag(path=str(root/name))
+    page.expose_function('resolveOutput',resolve_outputs)
     page.evaluate('''async()=>{
       const fields=[{field:'country',caption:'国',width:120,type:'text'},{field:'service',caption:'サービス',width:85,type:'text'},{field:'city',caption:'都市',width:100,type:'text'},{field:'pv',caption:'閲覧数',width:92,type:'number'},{field:'eng',caption:'ENG秒',width:110,type:'number'},{field:'hidden',caption:'非表示',type:'text'}];
       const rows=Array.from({length:130},(_,i)=>({country:i<120?'Japan':'US',service:i%2?'A':'B',city:i%3?'X':'Y',pv:1,eng:2,hidden:'hidden'}));
       const source={name:'Fixture',output_template:'%country% %service%',sort:{field:'country',direction:'desc'}};
       window.original=JSON.stringify({rows,fields});window.fixture={rows,fields};window.inserted=[];
-      window.explorer=new FRBDataExplorer.DataExplorer({get:()=>({sources:async()=>[source],snapshot:async()=>({rows,fields,visibleFields:fields.slice(0,5)})})},{copyMode:true});
+      window.explorer=new FRBDataExplorer.DataExplorer({get:()=>({sources:async()=>[source],snapshot:async()=>({rows,fields,visibleFields:fields.slice(0,5)})})},{copyMode:true,outputRequest:(_e,_p,o)=>window.resolveOutput(JSON.parse(o.body))});
       await explorer.openTreasure(r=>inserted.push(r));window.source=source;
     }''')
     entry=page.get_by_role('button',name='超わがまま集計',exact=True)
@@ -156,7 +159,7 @@ with sync_playwright() as p:
     page.get_by_label('ENG秒（SUM）').uncheck()
     assert page.evaluate('explorer.fields.map(f=>f.field)')==['service','__frb_count','pv']
     page.locator('.frb-data-row').first.click()
-    page.get_by_role('button',name='表としてコピー').click()
+    page.get_by_role('button',name='表としてコピー').click();page.wait_for_function('inserted.length>0')
     assert page.evaluate('inserted[0].kind')=='table'
     assert page.evaluate('inserted[0].fields.map(f=>f.field)')==['service','__frb_count','pv']
     assert not errors,errors

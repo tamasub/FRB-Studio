@@ -6,7 +6,7 @@ function normalizeSnapshot(snap){
 // An adapter returns source descriptors, collection descriptors and a snapshot
 // {fields:[{field,caption,type}],rows:[object]}. Search and UI do not know SQLite.
 class SQLiteAdapter{
- constructor({request}={}){this.request=request||async function(endpoint,params={}){const token=new URLSearchParams(location.search).get('session');if(!token)throw Error('SQLite実験は start_data_experiment.bat から起動してください。');const res=await fetch('/api/'+endpoint+'?'+new URLSearchParams(params),{headers:{'X-FRB-Session':token},cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'データ取得失敗');return data;};}
+ constructor({request}={}){this.request=request||async function(endpoint,params={},options={}){const token=new URLSearchParams(location.search).get('session');if(!token)throw Error('SQLite実験は start_data_experiment.bat から起動してください。');const res=await fetch('/api/'+endpoint+'?'+new URLSearchParams(params),{...options,headers:{...options.headers,'X-FRB-Session':token},cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'データ取得失敗');return data;};}
  async sources(){return this.request('sources');}
  async resolve(descriptor){return {...await this.request('sqlite/resolve',{path:descriptor.path}),direct:true};}
  async collections(source){return this.request(source.direct?'sqlite/tables':'tables',{source:source.id});}

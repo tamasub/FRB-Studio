@@ -1,0 +1,226 @@
+{
+  "cv_default_condition": {
+    "def_type": "WhereDef",
+    "id": "output.condition.true"
+  },
+  "defs": [
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.true",
+      "executor": "output.available"
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.legacy_template",
+      "executor": "output.available",
+      "flags": [
+        "legacyTemplate"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.legacy_template",
+      "executor": "output.offer",
+      "output": {
+        "id": "legacy_template",
+        "caption": "登録済みテンプレート",
+        "kind": "legacy_template"
+      }
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.markdown_table",
+      "executor": "output.available",
+      "flags": [
+        "tableAllowed"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.markdown_table",
+      "executor": "output.offer",
+      "output": {
+        "id": "markdown_table",
+        "caption": "Markdown表",
+        "kind": "table"
+      }
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.single_value",
+      "executor": "output.available",
+      "flags": [
+        "valueAllowed"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.single_value",
+      "executor": "output.offer",
+      "output": {
+        "id": "single_value",
+        "caption": "値",
+        "kind": "value"
+      }
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.tsv",
+      "executor": "output.available",
+      "flags": [
+        "tableAllowed"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.tsv",
+      "executor": "output.offer",
+      "output": {
+        "id": "tsv",
+        "caption": "TSV（Excel用）",
+        "kind": "tsv"
+      }
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.article_link",
+      "executor": "output.available",
+      "flags": [
+        "rawOutputAllowed"
+      ],
+      "text_fields": [
+        "title",
+        "url"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.article_link",
+      "executor": "output.offer",
+      "output": {
+        "id": "article_link",
+        "caption": "Markdownリンク",
+        "kind": "template",
+        "template": "- [%title%](%url%)"
+      }
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.article_body",
+      "executor": "output.available",
+      "flags": [
+        "rawOutputAllowed"
+      ],
+      "text_fields": [
+        "title",
+        "body"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.article_body",
+      "executor": "output.offer",
+      "output": {
+        "id": "article_body",
+        "caption": "記事本文（AI共有用）",
+        "kind": "template",
+        "template": "# %title%\n\n%body%\n\n---\n"
+      }
+    },
+    {
+      "def_type": "WhereDef",
+      "id": "output.condition.article_body_markdown",
+      "executor": "output.available",
+      "flags": [
+        "rawOutputAllowed"
+      ],
+      "text_fields": [
+        "title",
+        "body_markdown"
+      ]
+    },
+    {
+      "def_type": "ExpressionDef",
+      "id": "output.value.article_body_markdown",
+      "executor": "output.offer",
+      "output": {
+        "id": "article_body_markdown",
+        "caption": "記事本文（Markdown）",
+        "kind": "template",
+        "template": "# %title%\n\n%body_markdown%\n\n---\n"
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.legacy_template"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.legacy_template"
+      }
+    },
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.markdown_table"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.markdown_table"
+      }
+    },
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.single_value"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.single_value"
+      }
+    },
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.tsv"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.tsv"
+      }
+    },
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.article_link"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.article_link"
+      }
+    },
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.article_body"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.article_body"
+      }
+    },
+    {
+      "condition": {
+        "def_type": "WhereDef",
+        "id": "output.condition.article_body_markdown"
+      },
+      "value": {
+        "def_type": "ExpressionDef",
+        "id": "output.value.article_body_markdown"
+      }
+    }
+  ]
+}

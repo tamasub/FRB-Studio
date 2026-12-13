@@ -25,6 +25,3 @@
 .frb-data-explorer .frb-wls-aggregate-def button.frb-agg-toggle{flex:1;width:auto;min-width:0;text-align:left;padding:0 4px;font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .frb-agg-total-toggle{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px;cursor:pointer}
-.frb-data-list .frb-agg-total{display:grid;align-items:center;gap:5px;padding:3px 6px;min-height:24px;border-top:2px solid var(--line,#cdd4df);background:var(--explorer-header,#f1f3f8);font-weight:600;position:sticky;bottom:0;z-index:1}
-.frb-agg-total>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dark .frb-data-list .frb-agg-total,:root[data-theme="dark"] .frb-data-list .frb-agg-total{background:var(--explorer-header,#30323c)}

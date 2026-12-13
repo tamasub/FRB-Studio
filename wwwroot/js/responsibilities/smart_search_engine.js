@@ -22,7 +22,7 @@ var StudioSmartSearch = (function () {
 
   // Quotes delimit whitespace/brackets ONLY at a value or token boundary.
   // An apostrophe inside O'Reilly is literal, not the start of a quoted string.
-  function tokenize(source) {
+  function tokenize(source, fieldSyntax=true, draft=false) {
     const tokens = [];
     let i = 0;
     while (i < source.length) {
@@ -30,6 +30,10 @@ var StudioSmartSearch = (function () {
       const start = i;
       if (source[i] === '(' || source[i] === ')') {
         tokens.push({type: source[i], value: source[i], offset:start}); i++; continue;
+      }
+      if (fieldSyntax) {
+        const fieldToken = readFieldToken(source, i, draft);
+        if (fieldToken) { tokens.push(fieldToken); i=fieldToken.end; continue; }
       }
       let value = '', quoted = false, operatorOutsideQuote = false, atSegmentStart = true;
       while (i < source.length && !/\s/u.test(source[i]) && source[i] !== '(' && source[i] !== ')') {
@@ -60,6 +64,61 @@ var StudioSmartSearch = (function () {
       tokens.push({type, value, offset:start, literalQuoted:quoted && !operatorOutsideQuote, raw:source.slice(start,i)});
     }
     return tokens;
+  }
+
+  // Field-scoped comma lists are syntax sugar for the existing scalar OR.
+  // Keep quotes/escapes and the original value offsets for the shared editor.
+  function readFieldToken(source, start, draft=false) {
+    const head=/^("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s()"'!=<>]+)\s*(===|!==|==|!=|=!|>=|=>|<=|=<|=|>|<)\s*/u.exec(source.slice(start));
+    if (!head) return null;
+    const [,name,op]=head;
+    const valueStart=start+head[0].length;
+    const multi=op==='='||op==='==';
+    let i=valueStart;
+    const atoms=[];
+    while (true) {
+      const atomStart=i;
+      let value='', quote=null, closed=true;
+      if (source[i]==='"'||source[i]==="'") {quote=source[i++];closed=false;}
+      while(i<source.length) {
+        const c=source[i];
+        if(quote&&!closed){
+          if(c==='\\'&&(source[i+1]===quote||source[i+1]==='\\')){value+=source[i+1];i+=2;continue;}
+          if(c===quote){i++;closed=true;continue;}
+          value+=c;i++;continue;
+        }
+        if(/\s/u.test(c)||c==='('||c===')'||(multi&&c===','))break;
+        value+=c;i++;
+      }
+      if(!closed&&!draft)throw error('UNCLOSED_QUOTE','引用符が閉じられていません',atomStart);
+      const raw=source.slice(atomStart,i);
+      atoms.push({raw,value,start:atomStart,end:i,quoted:!!quote,closed});
+      let j=i;while(j<source.length&&/\s/u.test(source[j]))j++;
+      if(!multi||source[j]!==',')break;
+      i=j+1;while(i<source.length&&/\s/u.test(source[i]))i++;
+    }
+    const hasList=atoms.length>1;
+    if(!draft&&hasList&&atoms.some(a=>!a.raw))throw error('MISSING_VALUE','カンマの前後に検索値を指定してください',start);
+    // Preserve the existing scalar parser, including strict JSON literals,
+    // date periods, empty-string and typed comparisons.
+    const scalar=atom=>{
+      const token=tokenize(name+op+atom.raw,false)[0];
+      return {...token,offset:start};
+    };
+    const first=(!draft||atoms[0].closed)?scalar(atoms[0]):{type:'TERM',value:name+op+atoms[0].value,raw:name+op+atoms[0].raw,offset:start};
+    // "field= OR ..." must not silently consume a Boolean operator as a value.
+    if(!draft&&!hasList&&!atoms[0].quoted&&/^(or|and)$/i.test(atoms[0].raw)&&/\s/u.test(head[0].at(-1)))
+      throw error('MISSING_VALUE',`検索値を指定してください: ${name}`,start);
+    return {...first,end:i,fieldSyntax:{name,op,valueStart,atoms,multi},
+      ...(hasList&&!draft?{alternatives:atoms.map(scalar)}:{})};
+  }
+
+  function completionContext(source) {
+    try {
+      const last=tokenize(String(source),true,true).at(-1);
+      if(last?.fieldSyntax&&last.end===source.length)return {...last.fieldSyntax, start:last.offset,end:last.end};
+    } catch { /* unfinished free-text quote: no field completion */ }
+    return null;
   }
 
   function familyFor(field) {
@@ -203,6 +262,10 @@ var StudioSmartSearch = (function () {
         return expression;
       }
       pos++;
+      if(t.alternatives) {
+        const nodes=t.alternatives.map(atom=>parseTerm(atom,index,()=>null,options.date_search ?? options.dateSearch ?? options));
+        return nodes.reduce((left,right)=>({kind:'or',left,right}));
+      }
       return parseTerm(t, index, () => {
         const next = tokens[pos];
         if (!next || next.type !== 'TERM') return null;
@@ -426,5 +489,5 @@ var StudioSmartSearch = (function () {
     throw error('INVALID_AST','未対応の検索構文です');
   }
 
-  return Object.freeze({parse, evaluate, tokenize, familyFor, parseDatePeriod, inferFieldType, error});
+  return Object.freeze({parse, evaluate, tokenize, familyFor, parseDatePeriod, inferFieldType, completionContext, error});
 })();

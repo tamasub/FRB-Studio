@@ -15,17 +15,10 @@ function renderResult(entry, result) {
     entry.append(surface);
     const fields = result.columns.map((caption, i) => ({field: `col_${i}`, caption, type:'text'}));
     const rows = result.rows.map(row => Object.fromEntries(fields.map((f,i) => [f.field, Array.isArray(row[i]) ? row[i].join(', ') : row[i]])));
-    const grid = new FRBWagamamaListSet.ListSet({}, {surface, selectionMode:'multiple', copyMode:true});
+    const grid = new FRBWagamamaListSet.ListSet({}, {surface, selectionMode:'multiple', copyMode:true, outputLabel:'選択結果をコピー',features:{columns:false,definitionPersistence:false},outputRequest:async(_endpoint,_params,options)=>{const res=await fetch('api/outputs',options);const data=await res.json();if(!res.ok)throw Error(data.error||'Output CV 実行失敗');return data;}});
     surface._logosGrid=grid;
     grid.mountArray({fields, rows, profile:{defaults:config.defaults, formats:config.formats, fields:[], viewDef:{fields:[]}}}, null,
         {defaultColumns:fields.map(f=>f.field), row_actions:config.row_actions});
-    // The Console owns no insertion destination. Keep selection for aggregation drill-down.
-    grid.cols.hidden = true;
-    grid.footer.hidden = true;
-    grid.searchDefinitions.plus.disabled = true;
-    grid.searchDefinitions.select.disabled = true;
-    grid.aggregation.definitions.plus.disabled = true;
-    grid.aggregation.definitions.select.disabled = true;
     entry.append(node('div', result.completion || '✓ 実行完了（読み取りのみ）', result.outcome === 'error' ? 'error' : result.outcome === 'cancelled' ? 'meta' : 'done'));
     const details = node('details'); details.append(node('summary', '実行ログ'));
     details.append(node('pre', result.trace.map(e => [e.step, e.path && !e.executor && `操作対象を設定: ${e.path}`, e.targets != null && `操作対象: ${e.targets}件`, e.executor && `個別プログラム: ${e.executor} / 呼び出し: ${e.calls}回`].filter(Boolean).join('\n')).join('\n\n')));

@@ -1,7 +1,7 @@
 // A small loopback-only host for the ONE generic ViewDef editor. No external network binding.
 import http from 'node:http';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { readFile, readdir, stat, realpath }  from 'node:fs/promises';
@@ -88,6 +88,19 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(req.method==='POST'&&u.pathname==='/api/data/explorer/outputs'){
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
+      const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>128*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}
+      const input=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const outputs=await new Promise((resolve,reject)=>{
+        const child=spawn(process.env.FRB_DATA_PYTHON||'python',['-m','components.data_explorer.output_cv'],{cwd:coreArgs.studioRoot,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+        const stdout=[],stderr=[];let bytes=0;const timer=setTimeout(()=>{child.kill();reject(Error('Output CV timeout'));},15000);
+        child.on('error',e=>{clearTimeout(timer);reject(e);});child.stdin.on('error',()=>{});
+        child.stdout.on('data',c=>{bytes+=c.length;if(bytes>1024*1024){child.kill();reject(Error('Output CV response too large'));}else stdout.push(c);});child.stderr.on('data',c=>{if(stderr.length<20)stderr.push(c);});
+        child.on('close',code=>{clearTimeout(timer);if(code!==0)return reject(Error('Output CV 実行失敗: '+Buffer.concat(stderr).toString('utf8').slice(0,500)));try{resolve(JSON.parse(Buffer.concat(stdout).toString('utf8')));}catch(e){reject(e);}});
+        child.stdin.end(JSON.stringify(input));
+      });return json(res,200,outputs);
+    }
     if(u.pathname==='/api/data/explorer/definitions'&&['GET','POST'].includes(req.method)){
       let body;if(req.method==='POST'){if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>128*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!body||typeof body!=='object')throw Error('定義が不正です');}
       return json(res,200,await wagamamaDefinitions(coreArgs,u.searchParams.get('scope'),body));

@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ctx = {console};
 vm.createContext(ctx);
 for (const file of [
-  'wwwroot/js/responsibilities/smart_search_engine.js',
+  'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js',
   'wwwroot/js/ui/studio_smart_search_editor.js'
 ]) vm.runInContext(fs.readFileSync(file,'utf8'),ctx,{filename:file});
 const editor=ctx.StudioSmartSearchEditor;
@@ -70,16 +70,18 @@ test('Select labels and Boolean options retain previous completion and search pa
 test('Integration: read currentRows, show 50 and a truncation explanation, keep filter and keyboard',()=>{
   const app=fs.readFileSync('wwwroot/app.js','utf8');
   const editorJs=fs.readFileSync('wwwroot/js/ui/studio_smart_search_editor.js','utf8');
-  const css=fs.readFileSync('wwwroot/styles.css','utf8');
+  const combo=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.js','utf8');
+  const css=fs.readFileSync('wwwroot/js/components/choice_combo/choice_combo.css','utf8');
   const html=fs.readFileSync('wwwroot/index.html','utf8');
   assert.match(app,/getRows:\s*\(\) => Array\.isArray\(currentRows\) \? currentRows : \[\]/);
-  assert.match(editorJs,/summary\.textContent=summary\.hidden/);
-  assert.match(editorJs,/残り\$\{state\.omitted\}件は省略/);
-  assert.match(editorJs,/候補検索で省略分も探せます/);
-  assert.match(editorJs,/state\.items=page\.items/);
-  assert.match(editorJs,/function valueCandidatePage\(items, query='', limit=VALUE_CANDIDATE_LIMIT\)/);
-  assert.match(editorJs,/filter\.addEventListener\('input',updateCandidateFilter\)/);
-  assert.match(editorJs,/if \(isConfirmKey\(event\.key\) && state\.items\.length\)/);
+  assert.match(editorJs,/FRBChoiceCombo\.setup/);
+  assert.match(combo,/summary\.textContent=summary\.hidden/);
+  assert.match(combo,/残り\$\{state\.omitted\}件は省略/);
+  assert.match(combo,/候補検索で省略分も探せます/);
+  assert.match(combo,/state\.items=page\.items/);
+  assert.match(combo,/function valueCandidatePage\(items, query='', limit=VALUE_CANDIDATE_LIMIT\)/);
+  assert.match(combo,/listen\(filter,'input',updateCandidateFilter\)/);
+  assert.match(combo,/state\.items\.length\|\|state\.multipleActive/);
   assert.match(css,/studio-smart-search-candidate-summary/);
-  assert.match(html,/studio-smart-search-data-values-50-20261117/);
+  assert.ok(html.indexOf('choice_combo.js')<html.indexOf('studio_smart_search_editor.js'));
 });

@@ -46,7 +46,7 @@ try:
         command.fill('Git');command.evaluate("e=>{e.dispatchEvent(new CompositionEvent('compositionstart'));e.value+='.';e.setSelectionRange(e.value.length,e.value.length);e.dispatchEvent(new InputEvent('input',{inputType:'insertText',data:'.',isComposing:true}));}");expect(popup).to_be_hidden();command.evaluate("e=>e.dispatchEvent(new CompositionEvent('compositionend'))")
         command.fill('');command.press_sequentially('/');assert command.input_value()=='/';expect(popup).to_be_hidden()
         command.fill('ブログ.Qiita.全記事.');command.press('Control+Space');assert '記事更新' not in popup.inner_text();select('一覧表示');select('タイトル');command.press_sequentially(',');select('タグ');command.press_sequentially(')');command.press('Enter');expect(page.locator('.entry .done')).to_have_count(1)
-        q=page.get_by_role('textbox',name='超わがまま検索');q.press('/');candidate=page.locator('.logos-list .studio-smart-search-suggestions');expect(candidate).to_be_visible();assert candidate.bounding_box()['width']<=481;assert q.bounding_box()['width']>candidate.bounding_box()['width']
+        q=page.get_by_role('textbox',name='超わがまま検索');q.press('/');candidate=page.locator('.studio-smart-search-suggestions:visible');expect(candidate).to_be_visible();assert candidate.bounding_box()['width']<=481;assert q.bounding_box()['width']>candidate.bounding_box()['width']
         q.press('Escape')
         command.fill('Git.Push(FRB)');page.locator('#favorite').click();expect(page.locator('#command-notice')).to_have_text('コマンドを登録しました')
         command.fill('');page.locator('#command-history').click();select('Git.Push(FRB)');assert command.input_value()=='Git.Push(FRB)';runner.assert_not_called()

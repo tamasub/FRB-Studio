@@ -1,14 +1,16 @@
 """Loopback-only experimental read-only SQLite host. No arbitrary path/SQL endpoint."""
-import argparse, json, mimetypes, os, secrets, sqlite3, threading, webbrowser
+import argparse, json, mimetypes, os, secrets, sqlite3, threading, webbrowser, sys
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from components.data_explorer.output_cv import resolve_outputs
 MAX_ROWS = 20000
 MAX_BYTES = 32 * 1024 * 1024
-SCRIPTS = {'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js'}
+SCRIPTS = {'wwwroot/js/responsibilities/grid_aggregator.js', 'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/components/choice_combo/choice_combo.css', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js'}
 CAPTIONS = {'path':'ファイルパス','name':'ファイル名','name_fold':'ファイル名（検索用）','directory':'フォルダー','extension':'拡張子','root_key':'ルートキー'}
 
 def quote_identifier(name):
@@ -98,6 +100,20 @@ class Handler(BaseHTTPRequestHandler):
         p,k=self.server.json_entries.get(ident,(None,None))
         if k!=kind or p.resolve()!=p or not p.is_relative_to(self.server.json_root): raise ValueError('未登録または探索範囲外です。')
         return p
+    def do_POST(self):
+        if (self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}'
+                or self.headers.get('Sec-Fetch-Site') not in (None,'none','same-origin')
+                or not secrets.compare_digest(self.headers.get('X-FRB-Session',''),self.server.token)):
+            self.json(403,{'error':'session required'}); return
+        if urlsplit(self.path).path != '/api/explorer/outputs':
+            self.json(404,{'error':'unknown endpoint'}); return
+        try:
+            size=int(self.headers.get('Content-Length','0'))
+            if not 0<size<=128*1024 or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                raise ValueError('Output request が不正です')
+            self.json(200,resolve_outputs(json.loads(self.rfile.read(size))))
+        except (ValueError,OSError) as e:
+            self.json(400,{'error':str(e)})
     def do_GET(self):
         if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
             self.json(403,{'error':'invalid host'}); return

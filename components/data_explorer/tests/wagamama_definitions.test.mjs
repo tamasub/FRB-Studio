@@ -43,3 +43,11 @@ test('optional total presentation is persisted and legacy definitions remain val
  await store(args,'A',{kind:'aggregate',definition:{...aggregate,show_total:false}});assert.deepEqual((await store(args,'A')).aggregate,[aggregate]);
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+test('multi-value search pattern is preserved verbatim across reload',async()=>{
+ const base=await mkdtemp(path.join(tmpdir(),'frb-wls-multi-'));try{
+ const args={userRoot:path.join(base,'UserConfig'),systemRoot:path.join(base,'config')};
+ const search={name:'実装・テスト',query:'category = implementation,test name=="A,B",C'};
+ await store(args,'sample',{kind:'search',definition:search});assert.deepEqual((await store(args,'sample')).search,[search]);
+ }finally{await rm(base,{recursive:true,force:true});}
+});

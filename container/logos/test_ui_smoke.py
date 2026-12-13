@@ -48,7 +48,29 @@ def main():
             menu=page.get_by_role('menuitem',name='行をコピー（Markdown表）'); assert menu.is_visible()
             page.evaluate('window.copied=null; FRBPopupUI.copyText=text=>{window.copied=text}')
             menu.click(); assert 'FRB, ESP32' in page.evaluate('window.copied')
-            q=page.get_by_role('textbox',name='超わがまま検索'); q.fill('タグ=ESP32'); q.press('Enter')
+            page.locator('.frb-data-row').first.click()
+            output=page.get_by_role('button',name='出力方法');before=page.locator('.frb-data-list').bounding_box();output.click()
+            popup=page.locator('.frb-wls-output-popup');popup.get_by_role('button',name='TSV（Excel用）').wait_for()
+            assert not popup.get_by_role('button',name='Markdownリンク').count()
+            assert page.locator('.frb-data-list').bounding_box()==before
+            page.evaluate('FRBMarkdownCore.copyText=async text=>{window.outputText=text;return true;}')
+            popup.get_by_role('button',name='TSV（Excel用）').click();page.wait_for_function('typeof outputText==="string"')
+            assert 'FRB, ESP32' in page.evaluate('outputText') and page.locator('.frb-data-row').count()==4
+            page.get_by_role('button',name='解除',exact=True).click()
+            q=page.get_by_role('textbox',name='超わがまま検索')
+            # Real Logos result list: select two distinct titles using the common combo.
+            grid_before=page.locator('.frb-data-list').bounding_box();q.fill('タイトル='); popup=page.locator('.frb-choice-combo:visible')
+            expect(popup).to_be_visible(); checks=popup.get_by_role('checkbox'); assert checks.count()>=2
+            assert page.locator('.frb-data-list').bounding_box()==grid_before
+            assert popup.evaluate('e=>getComputedStyle(e).position')=='fixed'
+            assert popup.locator('.studio-smart-search-option-list').evaluate('e=>e.clientHeight>=Math.min(e.scrollHeight,72)')
+            labels=popup.locator('[data-multi-value]>span'); first=labels.nth(0).inner_text();second=labels.nth(1).inner_text()
+            labels.nth(0).click(); labels.nth(1).click();assert checks.nth(0).is_checked() and checks.nth(1).is_checked()
+            assert labels.nth(0).evaluate('e=>getComputedStyle(e).textAlign')=='left'
+            popup.get_by_role('button',name='複数選択を確定').click();q.press('Enter');expect(page.locator('.frb-json-result-row')).to_have_count(2)
+            q.focus();q.press('End');q.press('/');expect(popup).to_be_visible();assert popup.get_by_role('checkbox',name=first+' を複数選択').is_checked() and popup.get_by_role('checkbox',name=second+' を複数選択').is_checked()
+            popup.locator('.studio-smart-search-candidate-filter').press('Escape')
+            q.fill('タグ=ESP32'); q.press('Enter')
             expect(page.locator('.frb-json-result-row')).to_have_count(1)
             page.get_by_role('button',name='超わがまま集計').click()
             assert page.locator('.frb-json-result-row').first.inner_text().strip().startswith('1')

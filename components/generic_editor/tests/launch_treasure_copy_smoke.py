@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  pre=base/'mock.mjs';pre.write_text('globalThis.fetch=async u=>{if(u.hostname!=="qiita.com"||u.pathname!=="/api/v2/users/example/items")throw Error("unexpected upstream");const rows='+json.dumps(rows,ensure_ascii=False)+';const i=(Number(u.searchParams.get("page"))-1)*100;return new Response(JSON.stringify(rows.slice(i,i+100)));};',encoding='utf8')
  browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
  from urllib.parse import urlencode
- for action in ['html-actions','row-actions','no-actions','no-definition','links','full-template','cancel','sqlite']:
+ for action in ['cv-output','html-actions','row-actions','no-actions','no-definition','links','full-template','cancel','sqlite']:
   child=subprocess.Popen(['node','--import',pre.as_uri(),str(root/'tools/option_settings/server.mjs'),'--studio-root',str(root),'--system-root',str(base/'config'),'--user-root',str(base/'UserConfig'),'--treasure-folder',str(folder)],stdout=subprocess.PIPE,text=True)
   try:
    page,errors,http=mount(browser,child,'treasure_explore=1');page.wait_for_function('window.frbQuickDiveState?.ready===true',timeout=20000)
@@ -71,7 +71,18 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
    assert json.loads(http('/api/treasure-context')['body'])['folder']==str(folder)
    for url,method in [('/api/save','POST'),('/api/options','GET'),('/api/compose','GET'),('/api/data/json/resolve?'+urlencode({'path':str(sample)}),'GET'),('/api/data/treasure/rows?'+urlencode({'id':'0','url':'https://qiita.com/api/v2/users/other/items'}),'GET')]:
     assert http(url,method)['status'] in (400,403),(url,http(url,method))
-   if action=='html-actions':
+   if action=='cv-output':
+    result.first.click();grid=dialog.locator('.frb-data-list');grid_before=grid.bounding_box()
+    arrow=dialog.get_by_role('button',name='出力方法');arrow.click()
+    popup=dialog.locator('.frb-wls-output-popup');popup.get_by_role('button',name='記事本文（AI共有用）').wait_for()
+    assert popup.get_by_role('button',name='Markdownリンク').is_visible()
+    assert popup.get_by_role('button',name='Markdown表').is_visible()
+    assert popup.get_by_role('button',name='TSV（Excel用）').is_visible()
+    assert grid.bounding_box()==grid_before
+    assert arrow.evaluate("e=>e.previousElementSibling.getBoundingClientRect().right===e.getBoundingClientRect().left")
+    popup.get_by_role('button',name='記事本文（AI共有用）').click();page.wait_for_function('frbQuickDiveState.done')
+    assert page.evaluate('frbQuickDiveState.text')=='# 記事0\n\n本文 0\n**原文**\n\n---\n'
+   elif action=='html-actions':
     search=dialog.get_by_role('textbox',name='超わがまま検索');result.first.click()
     for platform in ['hatena','note','qiita','hatena']:
      search.fill('platform='+platform);search.press('Enter');page.wait_for_timeout(300)
@@ -104,11 +115,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
      assert '1件選択' in dialog.locator('.frb-data-controls').inner_text();assert search.input_value()=='published_at=202612'
      preview.locator('.frb-json-choices button').first.click();page.locator('.frb-airgrid-window').last.locator('.CodeMirror').wait_for();page.locator('.frb-airgrid-window').last.locator('.frb-json-choices button').first.click()
      page.locator('.frb-airgrid-window').last.locator('.CodeMirror').wait_for();page.locator('.frb-airgrid-window').last.get_by_role('button',name='この階層の原文をコピー').click();page.wait_for_function('copied.length===1',timeout=3000);assert page.evaluate('copied[0]')=='## 節A\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n'
-     assert not page.locator('.frb-airgrid-window').count();assert not page.evaluate('frbQuickDiveState.done');assert '1件選択' in dialog.inner_text();copy.click();assert page.evaluate('frbQuickDiveState.text').endswith('本文 1\n**原文**')
+     assert not page.locator('.frb-airgrid-window').count();assert not page.evaluate('frbQuickDiveState.done');assert '1件選択' in dialog.inner_text();copy.click();page.wait_for_function('frbQuickDiveState.done');assert page.evaluate('frbQuickDiveState.text').endswith('本文 1\n**原文**')
    elif action=='sqlite':
     search=dialog.get_by_role('textbox',name='超わがまま検索');search.fill('published_at=202612');search.press('Enter');assert '3 / 141件ヒット' in dialog.inner_text()
     search.fill('published_at=202612 category=launch');search.press('Enter');page.wait_for_timeout(200);assert '2 / 141件ヒット' in dialog.inner_text(),(search.input_value(),dialog.inner_text())
-    result.first.click();copy.click();assert page.evaluate('frbQuickDiveState.text')=='# 2026-12-01T00:30:00+09:00 — 記事1\n\n本文 1\n**原文**'
+    result.first.click();copy.click();page.wait_for_function('frbQuickDiveState.done');assert page.evaluate('frbQuickDiveState.text')=='# 2026-12-01T00:30:00+09:00 — 記事1\n\n本文 1\n**原文**'
     assert db.read_bytes()==before
    elif action=='cancel':
     dialog.get_by_role('button',name='閉じる').click();assert page.evaluate('frbQuickDiveState.done && frbQuickDiveState.text===undefined')
@@ -117,9 +128,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
     assert '2件選択' in dialog.inner_text()
     search=dialog.get_by_role('textbox',name='超わがまま検索');search.fill('(');search.press('Enter');assert not copy.is_enabled();search.fill('');search.press('Enter')
     page.set_viewport_size({'width':850,'height':360});assert copy.is_visible() and copy.evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight')
-    copy.click();assert page.evaluate('frbQuickDiveState.text')=='- [記事0](https://qiita.com/example/items/0)\n- [記事100](https://qiita.com/example/items/100)'
+    copy.click();page.wait_for_function('frbQuickDiveState.done');assert page.evaluate('frbQuickDiveState.text')=='- [記事0](https://qiita.com/example/items/0)\n- [記事100](https://qiita.com/example/items/100)'
    else:
-    result.first.click();copy.click();assert page.evaluate('frbQuickDiveState.text')=='# 2026-12-01T12:00:00+09:00 — 記事0\n\n本文 0\n**原文**\n\n---\n'
+    result.first.click();copy.click();page.wait_for_function('frbQuickDiveState.done');assert page.evaluate('frbQuickDiveState.text')=='# 2026-12-01T12:00:00+09:00 — 記事0\n\n本文 0\n**原文**\n\n---\n'
    assert page.evaluate('frbQuickDiveState.done') and not dialog.count() and not errors,errors
    assert sample.read_text(encoding='utf8')=='変更しない' and list(folder.iterdir())==[sample]
    print('PASS Launch Treasure',action,flush=True);page.close()
@@ -135,7 +146,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
    parent.get_by_text({'table':'articles','view':'articles_view','empty':'empty_table','dismiss':'articles','markdown':'articles'}[action],exact=True).click();grid=frames.last
    q=grid.get_by_role('textbox',name='超わがまま検索');q.wait_for(timeout=15000)
    assert grid.locator('.frb-airgrid-head').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(229, 242, 233)'
-   assert grid.locator('.frb-data-footer').evaluate('e=>e.getBoundingClientRect().bottom<=e.closest(".frb-airgrid-window").getBoundingClientRect().bottom')
+   assert grid.locator('.frb-wls-output-split').evaluate('e=>e.getBoundingClientRect().bottom<=e.closest(".frb-airgrid-window").getBoundingClientRect().bottom')
    if action=='table':
     # Same dataset, same logical type contract, same core results across adapters.
     assert page.evaluate("""async()=>{const rows=[{published_at:'2026-12-01T00:30:00+09:00',code:'202612'},{published_at:'2026-11-30T23:30:00+09:00',code:'202611'}];const j=new FRBDataSource.JSONAdapter().snapshot(rows);const s=await new FRBDataSource.SQLiteAdapter({request:async()=>({rows,fields:[{field:'published_at',caption:'published_at',type:'text'},{field:'code',caption:'code',type:'text'}]})}).snapshot({id:'x',direct:true},{id:'articles'});return JSON.stringify(j.fields)===JSON.stringify(s.fields)&&[j,s].every(s=>s.fields[0].type==='datetime'&&s.fields[1].type==='text'&&s.rows.filter(r=>StudioSmartSearch.evaluate(r,StudioSmartSearch.parse('published_at=202612',s.fields))).length===1)}""")
@@ -160,7 +171,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
      assert frames.last.locator('.frb-grid').count()>0
      frames.last.get_by_role('button',name='この階層の原文をコピー',exact=True).click();assert page.evaluate('frbQuickDiveState.text')=='## 節A\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n'
     else:
-     grid.get_by_role('button',name='表としてコピー').click();assert '記事1' in page.evaluate('frbQuickDiveState.text')
+     grid.get_by_role('button',name='表としてコピー').click();page.wait_for_function('frbQuickDiveState.done');assert '記事1' in page.evaluate('frbQuickDiveState.text')
    assert page.evaluate('frbQuickDiveState.done') and frames.count()==0 and not errors,errors
    assert db.read_bytes()==before;print('PASS Launch SQLite AirGrid',action,flush=True);page.close()
   finally:child.terminate();child.wait(timeout=5)

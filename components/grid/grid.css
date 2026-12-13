@@ -1,0 +1,31 @@
+/* Grid owns internal presentation. Host controls only the root's outer geometry.
+   Existing public theme variables are allowed; no host names or host selectors. */
+.frb-grid{--frb-grid-row-height:24px;--frb-grid-header:var(--explorer-header,#f1f3f8);--frb-grid-selected:#eee9f9;--frb-grid-button:var(--panel,#fff);font:12px/1.4 "Yu Gothic UI","Segoe UI",Meiryo,system-ui,sans-serif;color:var(--text,#243147);overflow:auto;scroll-padding-top:var(--frb-grid-row-height)}
+.dark .frb-grid,:root[data-theme="dark"] .frb-grid{--frb-grid-selected:#493a64;--frb-grid-header:#30323c;--frb-grid-button:#30323c}
+.frb-grid.frb-grid .frb-data-row{box-sizing:border-box;border:0;border-bottom:1px solid var(--line,#dfe4ed);border-radius:0;width:100%;display:flex;align-items:center;gap:5px;text-align:left;padding:2px 6px;color:inherit;background:transparent;font:inherit}
+.frb-grid.frb-grid .frb-data-row[aria-pressed=true]{background:var(--frb-grid-selected)}
+.frb-grid .frb-data-row:focus-visible{outline:2px solid #9f8bd4;outline-offset:-2px}
+.frb-grid.frb-grid :is(.frb-json-result-header,.frb-json-result-row){display:grid;box-sizing:border-box;width:max-content;min-width:100%;height:var(--frb-grid-row-height);min-height:var(--frb-grid-row-height);padding:2px 6px;gap:5px;align-items:center}
+.frb-grid.frb-grid .frb-json-result-header{position:sticky;top:0;background:var(--frb-grid-header);border-bottom:1px solid var(--line,#dce1eb);font-weight:600;z-index:2}
+.frb-grid :is(.frb-json-result-header span,.frb-json-result-row>span){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frb-grid.frb-grid .frb-data-check{box-sizing:border-box;width:14px;height:14px;line-height:12px;border:1px solid #9aa4b6;border-radius:50%;flex-shrink:0;text-align:center;font-size:11px}
+.frb-grid .frb-data-row[aria-pressed=true] .frb-data-check{background:#8060c2;border-color:#8060c2;color:#fff}
+.frb-grid .frb-data-row-text{min-width:0;flex:1;display:grid}
+.frb-grid .frb-data-row-text>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frb-grid :is(.frb-data-row-text small,.frb-data-row>small){color:var(--muted,#758198);font-size:11px}
+.frb-grid.frb-grid button:is(.frb-json-drill,.frb-air-cell){box-sizing:border-box;min-height:0;height:19px;min-width:0;padding:0 3px;line-height:16px;align-self:center;font-family:inherit;font-size:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--line,#d6dbe5);border-radius:4px;background:var(--frb-grid-button);color:inherit;cursor:pointer}
+.frb-grid.frb-grid button.frb-json-drill{text-align:center}
+.frb-grid.frb-grid button.frb-air-cell{text-align:left;background:#8060bd15}
+.frb-grid.frb-grid button:is(.frb-json-drill,.frb-air-cell):hover{background:#cfc1ed;color:#251b3d}
+.frb-grid.frb-grid button:disabled{opacity:.42;cursor:default}
+.frb-grid .frb-explorer-header-cell{display:flex;position:relative;align-items:center;min-width:0;height:100%;gap:2px;padding-right:5px;box-sizing:border-box}
+.frb-grid.frb-grid button.frb-sort-header{flex:1;min-width:0;min-height:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;color:inherit;border:0;padding:0 2px;font:inherit;font-weight:600;cursor:pointer}
+.frb-grid.frb-grid .frb-explorer-format{flex:0 0 18px;width:18px;min-width:0;background:transparent;color:inherit;border:0;cursor:pointer;font:inherit}
+.frb-grid .frb-explorer-format option{color:#243147;background:#fff}
+.frb-grid .frb-explorer-column-grip{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize;touch-action:none;border-right:1px solid var(--line,#dce1eb)}
+.frb-grid .frb-data-number{text-align:right}
+.frb-grid p{padding:6px}
+.frb-grid.frb-grid .frb-agg-total{border-top:2px solid var(--line,#cdd4df);background:var(--frb-grid-header);font-weight:600}
+.frb-grid .frb-json-result-row>span.frb-data-bar{--frb-bar-color:rgba(71,129,190,.36);background-image:linear-gradient(to right,transparent var(--frb-bar-start),var(--frb-bar-color) var(--frb-bar-start),var(--frb-bar-color) var(--frb-bar-end),transparent var(--frb-bar-end));background-repeat:no-repeat;background-size:100% 80%;background-position:center}
+.frb-grid .frb-json-result-row>span.frb-data-bar-negative{--frb-bar-color:rgba(190,83,77,.36)}
+.frb-grid [data-grid-cell-selected=true]{outline:1px solid #4b91ce;outline-offset:-1px;background-color:#4b91ce30!important}

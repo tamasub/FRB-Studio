@@ -8,9 +8,9 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={'width':1400,'height':900});page.set_default_timeout(4000)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_content('<html><body></body></html>')
-    for f in ['components/data_explorer/data_explorer.css','components/keyboarder_ex_web/keyboarder_ex_web.css']:
+    for f in ['components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css','components/data_explorer/data_explorer.css','components/keyboarder_ex_web/keyboarder_ex_web.css']:
         page.add_style_tag(path=str(root/f))
-    for f in ['components/keyboarder_ex_web/keyboarder_ex_web.js','wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/ui/studio_smart_search_editor.js','wwwroot/js/ui/studio_smart_search_help.js','components/data_source/data_source.js','components/data_explorer/data_explorer.js','components/keyboarder_ex_web/airgrid.js']:
+    for f in ['components/keyboarder_ex_web/keyboarder_ex_web.js','wwwroot/js/responsibilities/smart_search_engine.js','wwwroot/js/components/choice_combo/choice_combo.js','wwwroot/js/ui/studio_smart_search_editor.js','wwwroot/js/ui/studio_smart_search_help.js','components/data_source/data_source.js','wwwroot/js/responsibilities/grid_aggregator.js','components/data_aggregation/aggregation_core.js','components/data_aggregation/aggregation_view.js','components/data_aggregation/aggregation_explorer.js','components/grid/grid.js','components/data_explorer/data_explorer.js','components/keyboarder_ex_web/airgrid.js']:
         page.add_script_tag(path=str(root/f))
     page.evaluate('''async()=>{
       const fields=[{field:'value',caption:'Value',type:'text'}], rows=[{value:'x'},{value:''},{value:null},{value:0},{value:false}];
