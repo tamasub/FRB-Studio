@@ -262,7 +262,16 @@ var StudioSmartSearchEditor = (function () {
           menu.main?.querySelector('button')?.focus({preventScroll:true});
         });
         button.addEventListener('mousemove',()=>{if (state && state.index!==i){state.index=i;highlight();}});
-        list.appendChild(button);
+        if(choiceMode&&item.deletable&&args.onDeleteChoice){
+          const row=document.createElement('div');row.className='frb-history-row';
+          const remove=window.FRBKeyboarderExWeb.historyDeleteButton(document,item.label+' を削除（登録・履歴）',async()=>{
+            const current=state;if(!current||current.deleting)return;current.deleting=true;
+            list.querySelectorAll('.frb-history-delete').forEach(b=>b.disabled=true);
+            try{const items=await args.onDeleteChoice(item);if(state!==current)return;current.allItems=items;const scroll=list.scrollTop;updateCandidateFilter();list.scrollTop=scroll;filter.focus({preventScroll:true});}
+            catch(e){if(state===current){summary.hidden=false;summary.textContent='削除失敗: '+e.message;}}
+            finally{current.deleting=false;if(state===current)list.querySelectorAll('.frb-history-delete').forEach(b=>b.disabled=false);}
+          });remove.disabled=!!state.deleting;row.append(button,remove);list.append(row);
+        }else list.appendChild(button);
       });
       popup.hidden=false;
       // The search card and grid card each create a stacking context (backdrop-filter).

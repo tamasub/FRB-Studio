@@ -18,7 +18,9 @@ function normalize(kind,d){
 export async function wagamamaDefinitions({userRoot,systemRoot},scope,body){
  if(!str(scope,16384))throw Error('定義の対象が不正です');
  const root=path.join(path.dirname(userRoot),'UserData','WagamamaListSet',hash(scope));
- if(body!==undefined){const {kind,definition}=body||{};const value=normalize(kind,definition),dir=path.join(root,kind);await mkdir(dir,{recursive:true});const file=path.join(dir,hash(value.name)+'.json'),temp=file+'.'+randomBytes(8).toString('hex')+'.tmp';try{await writeFile(temp,JSON.stringify(value,null,2)+'\n',{flag:'wx'});await rename(temp,file);}finally{await unlink(temp).catch(()=>{});}}
+ if(body!==undefined){const {kind,definition,action='save',name}=body||{};if(!['search','aggregate'].includes(kind))throw Error('定義種別が不正です');
+  if(action==='delete'){if(!str(name,120)||!name.trim())throw Error('定義名称が不正です');await unlink(path.join(root,kind,hash(name.trim())+'.json')).catch(e=>{if(e.code!=='ENOENT')throw e;});}
+  else if(action==='save'){const value=normalize(kind,definition),dir=path.join(root,kind);await mkdir(dir,{recursive:true});const file=path.join(dir,hash(value.name)+'.json'),temp=file+'.'+randomBytes(8).toString('hex')+'.tmp';try{await writeFile(temp,JSON.stringify(value,null,2)+'\n',{flag:'wx'});await rename(temp,file);}finally{await unlink(temp).catch(()=>{});}}else throw Error('定義操作が不正です');}
  async function list(kind){const dir=path.join(root,kind);let names;try{names=await readdir(dir);}catch(e){if(e.code==='ENOENT')return [];throw e;}const items=await Promise.all(names.filter(n=>/^[a-f0-9]{64}\.json$/.test(n)).map(n=>read(path.join(dir,n))));return items.map(d=>normalize(kind,d)).sort((a,b)=>a.name.localeCompare(b.name,'ja'));}
  const [search,aggregate]=await Promise.all([list('search'),list('aggregate')]);let formats,defaults;
  try{[formats,defaults]=await Promise.all([read(path.join(systemRoot,'format_def.json')),read(path.join(systemRoot,'view_def_defaults.json'))]);}catch(e){if(e.code!=='ENOENT')throw e;}

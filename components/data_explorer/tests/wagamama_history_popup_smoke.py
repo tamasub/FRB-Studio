@@ -28,7 +28,8 @@ with sync_playwright() as p:
         popup=grid.locator('.frb-wls-history-popup');popup.wait_for()
         item=popup.get_by_role('button',name='市区町村!=Akashi',exact=True);item.wait_for()
         # Both names visible within the window. The menu is not the narrow trigger.
-        assert popup.get_by_role('button').count()==2
+        assert popup.locator('[data-kex-item]').count()==2
+        assert popup.locator('.frb-history-delete').count()==2
         assert popup.bounding_box()['width']>=240
         assert popup.evaluate('e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect(),d=e.ownerDocument.documentElement;return a.left>=Math.max(0,b.left)&&a.right<=Math.min(d.clientWidth,b.right)&&a.top>=Math.max(0,b.top)&&a.bottom<=Math.min(d.clientHeight,b.bottom)}')
         assert popup.evaluate('e=>e.ownerDocument.elementFromPoint(e.getBoundingClientRect().left+10,e.getBoundingClientRect().top+10)?.closest(".frb-wls-history-popup")===e')
@@ -41,6 +42,14 @@ with sync_playwright() as p:
         agg.click();host_page.keyboard.press('Escape');assert not popup.count();assert agg.is_visible()
         grid.get_by_role('button',name='戻る',exact=True).click();assert q.is_visible()
     check(page.locator('dialog.frb-treasure-explorer'),page);print('PASS modal Treasure: geometry, actual selection, keyboard and aggregate history')
+    # Actual click on trailing delete, without applying the saved definition.
+    page.evaluate('''()=>{const g=explorer;const stored={search:g.searchDefinitions.items.slice(),aggregate:g.definitionItems.slice()};window.deletions=[];g.definitionRequest=async(route,params,opts)=>{const body=JSON.parse(opts.body);deletions.push({route,params,body});stored[body.kind]=stored[body.kind].filter(v=>v.name!==body.name);return stored;};}''')
+    grid=page.locator('dialog.frb-treasure-explorer');q=grid.get_by_role('textbox',name='超わがまま検索');before=q.input_value()
+    grid.get_by_role('button',name='検索履歴を選択').click();popup=grid.locator('.frb-wls-history-popup');popup.get_by_role('button',name='市区町村!=Akashi を削除',exact=True).click()
+    popup.locator('[data-kex-item]').first.wait_for();assert popup.locator('[data-kex-item]').count()==1;assert q.input_value()==before;assert popup.is_visible();page.keyboard.press('Escape')
+    grid.get_by_role('button',name='超わがまま集計',exact=True).click();grid.get_by_role('button',name='集計定義を選択').click();popup.get_by_role('button',name='サービス別 を削除',exact=True).click();popup.locator('.frb-wls-history-empty').wait_for();assert popup.is_visible()
+    assert page.evaluate('deletions.map(d=>d.body.kind)')==['search','aggregate'];assert q.input_value()==before;page.keyboard.press('Escape')
+    print('PASS history delete: search and aggregate only, open popup and unchanged current search')
     page.evaluate('explorer.close(false);startAir(false)');page.get_by_role('button',name='analytics').click()
     check(page.locator('.frb-airgrid-window').last,page);assert page.locator('.frb-airgrid-window').count()==2;print('PASS fallback Quick Dive: menus remain within the frame')
     page.evaluate('air.destroy()')

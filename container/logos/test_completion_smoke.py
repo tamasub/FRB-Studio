@@ -54,6 +54,16 @@ try:
         page.locator('#capability-tree').click();tree=page.locator('.logos-capability-popup');expect(tree).to_be_visible();tree.locator('summary').filter(has_text=re.compile('^Git ')).click();tree.locator('summary').filter(has_text=re.compile('^Push')).click();tree.get_by_role('button',name='FRB',exact=True).click();assert command.input_value()=='Git.Push(FRB)';runner.assert_not_called()
         command.fill('Git.Unknown(FRB)');command.press('Enter');expect(page.get_by_role('button',name='エラーブロックを削除')).to_be_visible();page.get_by_role('button',name='エラーブロックを削除').click();expect(page.locator('.entry')).to_have_count(1)
         saved=json.loads(read('api/history'));assert saved['favorites']==['Git.Push(FRB)'];assert saved['history'][0]=='Git.Unknown(FRB)'
+        # Delete a saved row without selecting it or closing the popup. Arrow history follows storage.
+        command.fill('未実行の入力');page.locator('#command-history').click();expect(popup).to_be_visible()
+        filter.fill('Git.Push');popup.get_by_role('button',name='Git.Push(FRB) を削除（登録・履歴）').click()
+        expect(popup.get_by_role('option')).to_have_count(0);expect(popup).to_be_visible();assert command.input_value()=='未実行の入力'
+        assert json.loads(read('api/history'))['favorites']==[]
+        filter.fill('');popup.get_by_role('button',name='Git.Unknown(FRB) を削除（登録・履歴）').click();expect(popup.get_by_role('option')).to_have_count(1)
+        assert 'Git.Unknown(FRB)' not in json.loads(read('api/history'))['history'];filter.press('Escape');command.press('ArrowUp');assert command.input_value().startswith('ブログ.')
+        # A completed block is removable, but its command remains in persisted history.
+        page.get_by_role('button',name='実行済みブロックを削除').click();expect(page.locator('.entry')).to_have_count(0)
+        assert json.loads(read('api/history'))['history'][0].startswith('ブログ.')
         page.set_viewport_size({'width':360,'height':600});command.fill('Git.');command.press('Control+Space');expect(popup).to_be_visible();b=popup.bounding_box();assert b['x']>=0 and b['x']+b['width']<=360
         assert not errors,errors;runner.assert_not_called();browser.close()
     print('PASS: shared candidates, nested Git composition, Qiita read-only, cursor replacement, right click, Escape, slash literal, bounded widths, no execution')

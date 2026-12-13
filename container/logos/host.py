@@ -71,7 +71,11 @@ class ConsoleHost:
                     if not 0<size<=16000: raise ValueError('入力サイズが不正')
                     payload=json.loads(self.rfile.read(size))
                     command=payload['command']
-                    if route=='api/history': return self.reply(200,command_history.add(payload['kind'],command))
+                    if route=='api/history':
+                        action=payload.get('action','add')
+                        if action=='delete': return self.reply(200,command_history.delete(command))
+                        if action!='add': raise ValueError('履歴の操作が不正です')
+                        return self.reply(200,command_history.add(payload['kind'],command))
                     if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
                     command_history.add('history',command)
                     expressions=Expressions() if git_runner is not None else None

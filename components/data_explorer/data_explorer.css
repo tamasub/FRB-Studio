@@ -294,3 +294,11 @@
 .frb-wls-standard .frb-wagamama-list-set :is(.frb-json-drill,.frb-air-cell){min-height:0;height:19px;padding:0 3px;line-height:16px;align-self:center}
 .frb-wls-standard .frb-wagamama-list-set .frb-data-controls>span,.frb-wls-standard .frb-data-pager small{font-size:11px}
 .frb-wls-standard .frb-wagamama-list-set .frb-data-list{margin:4px 0;border-radius:4px}
+
+/* Shared, deliberately quiet trailing action for saved-history rows. */
+.frb-history-row{display:flex;align-items:center;gap:2px;min-width:0}
+.frb-history-row>:first-child{flex:1 1 auto;min-width:0;width:auto!important}
+.frb-history-row>button.frb-history-delete{flex:0 0 24px;width:24px!important;min-width:24px;min-height:24px;height:24px;padding:0!important;margin:0 2px 0 0;border:0!important;border-radius:4px;background:transparent;color:inherit;opacity:.48;font:16px/1 system-ui,sans-serif;text-align:center!important;display:grid;place-items:center;cursor:pointer}
+.frb-history-row:hover>button.frb-history-delete,.frb-history-row>button.frb-history-delete:focus-visible{opacity:.85}
+.frb-history-row>button.frb-history-delete:hover{opacity:1;color:#b33b39;background:#b33b3915}
+.frb-history-row>button.frb-history-delete:disabled{opacity:.25;cursor:default}

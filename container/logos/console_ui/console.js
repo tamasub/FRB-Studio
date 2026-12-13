@@ -9,7 +9,7 @@ function node(tag, text, cls) {
     if (cls) el.className = cls;
     return el;
 }
-function markError(entry){const close=node('button','×','logos-block-close');close.type='button';close.setAttribute('aria-label','エラーブロックを削除');close.onclick=()=>{entry.querySelectorAll('.logos-list').forEach(el=>el._logosGrid?.close(false));entry.remove();};entry.querySelector('.command-line').append(close);}
+function addBlockClose(entry, label){const close=FRBKeyboarderExWeb.historyDeleteButton(document,label,()=>{entry.querySelectorAll('.logos-list').forEach(el=>el._logosGrid?.close(false));entry.remove();});close.classList.add('logos-block-close');entry.querySelector('.command-line').append(close);}
 function renderResult(entry, result) {
     entry.append(node('div', `取得結果：${result.rows.length}件`, 'meta'));
     const surface = node('div', undefined, 'frb-data-explorer logos-list');
@@ -31,7 +31,7 @@ function renderResult(entry, result) {
     const details = node('details'); details.append(node('summary', '実行ログ'));
     details.append(node('pre', result.trace.map(e => [e.step, e.path && !e.executor && `操作対象を設定: ${e.path}`, e.targets != null && `操作対象: ${e.targets}件`, e.executor && `個別プログラム: ${e.executor} / 呼び出し: ${e.calls}回`].filter(Boolean).join('\n')).join('\n\n')));
     entry.append(details);
-    if(result.outcome==='error')markError(entry);
+    addBlockClose(entry,result.outcome==='error'?'エラーブロックを削除':result.outcome==='cancelled'?'キャンセル済みブロックを削除':'実行済みブロックを削除');
 }
 $('prompt').addEventListener('submit', async e => {
     e.preventDefault(); if (button.disabled) return;
@@ -48,7 +48,7 @@ $('prompt').addEventListener('submit', async e => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || '実行失敗');
         renderResult(entry, result);
-    } catch (err) { entry.append(node('div', err.message, 'error')); markError(entry); }
+    } catch (err) { entry.append(node('div', err.message, 'error')); addBlockClose(entry,'エラーブロックを削除'); }
     finally { pending.remove(); input.disabled = button.disabled = false; tools?.enable(true); input.focus(); $('prompt').scrollIntoView({block:'nearest'}); }
 });
 input.addEventListener('keydown', e => {

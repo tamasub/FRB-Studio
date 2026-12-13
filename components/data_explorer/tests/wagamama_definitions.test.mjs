@@ -21,3 +21,15 @@ test('named search and aggregate definitions are independently persisted and reu
  const dir=path.join(base,'UserData','WagamamaListSet');const names=await readdir(dir);assert.equal(names.length,1);const files=await readdir(path.join(dir,names[0],'aggregate'));assert.equal(files.length,1);assert.match(await readFile(path.join(dir,names[0],'aggregate',files[0]),'utf8'),/サービス別時間/);
  }finally{await rm(base,{recursive:true,force:true});}
 });
+
+test('delete is scoped by kind, name and data source, and persists',async()=>{
+ const base=await mkdtemp(path.join(tmpdir(),'frb-wls-delete-'));try{
+ const args={userRoot:path.join(base,'UserConfig'),systemRoot:path.join(base,'config')};
+ const search={name:'同名',query:'city=Kobe'}, aggregate={name:'同名',dimensions:['city'],metrics:[{operator:'count',as:'count'}],formats:{}};
+ await store(args,'A',{kind:'search',definition:search});await store(args,'A',{kind:'search',definition:{name:'残す',query:'x'}});await store(args,'A',{kind:'aggregate',definition:aggregate});await store(args,'B',{kind:'search',definition:search});
+ const result=await store(args,'A',{action:'delete',kind:'search',name:'同名'});assert.deepEqual(result.search,[{name:'残す',query:'x'}]);assert.deepEqual(result.aggregate,[aggregate]);assert.deepEqual((await store(args,'B')).search,[search]);
+ await store(args,'A',{action:'delete',kind:'aggregate',name:'同名'});assert.deepEqual((await store(args,'A')).aggregate,[]);
+ await assert.rejects(store(args,'A',{action:'delete',kind:'../escape',name:'同名'}));await assert.rejects(store(args,'A',{action:'unknown',kind:'search',name:'残す'}));
+ assert.equal((await store(args,'A')).search.length,1);
+ }finally{await rm(base,{recursive:true,force:true});}
+});

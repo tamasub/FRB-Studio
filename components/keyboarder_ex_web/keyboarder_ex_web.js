@@ -38,5 +38,7 @@ function createPopup(anchor,{width=520,mount=null,bounds=null,align="start"}={})
  const controller={panel,show,close,position,focus,get isOpen(){return opened;},destroy(){close(false);disposed=true;}};
  return controller;
 }
-g.FRBKeyboarderExWeb={bindList,bindGrid,createPopup};
+// Optional history-row action: never activates the sibling selection control.
+function historyDeleteButton(doc,label,action){const b=doc.createElement('button');b.type='button';b.className='frb-history-delete';b.textContent='×';b.title=label;b.setAttribute('aria-label',label);b.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();action();});return b;}
+g.FRBKeyboarderExWeb={bindList,bindGrid,createPopup,historyDeleteButton};
 })(window);
