@@ -1,0 +1,19 @@
+{
+  "type": "logos",
+  "version": "0.1",
+  "title": "FRB Git管理",
+  "blocks": [
+    {
+      "command": "Git.Status(全FRBリポジトリ)"
+    },
+    {
+      "command": "ダウンロード.files(拡張子:Zip).最新.名前"
+    },
+    {
+      "command": "Git.Commit(全FRBリポジトリ).コメント(ダウンロード.files(拡張子:Zip).最新.名前)"
+    },
+    {
+      "command": "Git.Push(全FRBリポジトリ)"
+    }
+  ]
+}

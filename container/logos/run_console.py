@@ -9,7 +9,7 @@ from .console_operations import display_row
 from .qiita_operations import QiitaAPI
 
 ROOT = Path(__file__).resolve().parent
-EXAMPLE = 'ブログ.Qiita.全記事.タグ.一覧表示(タイトル,タグ)'
+EXAMPLE = json.loads((ROOT / 'fixtures/qiita_console.json').read_text(encoding='utf-8'))['draft']
 SAFE_EXECUTORS = {'get_articles', 'display_row'}
 
 

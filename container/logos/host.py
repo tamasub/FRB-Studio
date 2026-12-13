@@ -8,12 +8,14 @@ from .run_console import EXAMPLE, run_command, definitions, SAFE_EXECUTORS
 from .operations import get_articles
 from .engine.work_expression import Expressions
 from .engine.command_history import CommandHistory
+from .engine.work_document import load_document
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
-    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None):
+    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None):
+        document = load_document(document_path) if document_path is not None else None
         command_history = CommandHistory(history_path)
         studio = ROOT.parents[1]
         files = {a: studio / a for a in ASSETS}
@@ -21,7 +23,7 @@ class ConsoleHost:
         for path in files.values():
             if not path.is_file(): raise FileNotFoundError(str(path))
         config_root = Path(config_root)
-        config = {'mode': mode, 'example': EXAMPLE if git_runner is None else '', 'work': git_runner is not None,
+        config = {'mode': mode, 'example': EXAMPLE if git_runner is None and document is None else '', 'document': document, 'work': git_runner is not None,
                   'row_actions': json.loads((ROOT/'definitions/console.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
                   'defaults': json.loads((config_root/'view_def_defaults.json').read_text(encoding='utf-8-sig')),
                   'formats': json.loads((config_root/'format_def.json').read_text(encoding='utf-8-sig'))}

@@ -4,3 +4,5 @@
 .logos-tree-insert{font-size:11px!important;color:#64748b!important;margin-left:6px}.logos-tree-list summary:hover{background:#f3f6fa}.logos-tree-list summary{padding:2px 0}
 
 .logos-block-close{opacity:.48;flex:none}.logos-block-close:is(:hover,:focus-visible){opacity:1;color:#b33b39}
+
+.logos-block-run{flex:none;white-space:nowrap;border:1px solid #cbd1d8;border-radius:5px;background:#fff;color:#344353;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}.logos-block-run:hover:not(:disabled){background:#e8eef4}.logos-block-run:disabled{opacity:.45;cursor:default}.logos-document-title{font-size:17px;margin:14px 0 4px}.logos-list.frb-data-explorer{margin-top:0}
