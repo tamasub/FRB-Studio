@@ -19,7 +19,7 @@ from logos_launch import open_host
 def main():
     with TemporaryDirectory() as tmp:
         path=Path(tmp)/'work.json'
-        commands=['Git.Status(FRB)', 'Git.Push(FRB)', 'Git.Unknown(FRB)']
+        commands=['Git.Status(FRB)', 'FRB.Git.Push', 'Git.Unknown(FRB)']
         path.write_text(json.dumps({'type':'logos','version':'0.1','title':'任意の業務','blocks':[{'command':c} for c in commands]},ensure_ascii=False),encoding='utf8')
         runner=Mock(return_value={'columns':['結果'],'rows':[['mock']], 'trace':[], 'outcome':'success'})
         host=open_host(launch, tmp, git_runner=runner, document_path=path)
@@ -47,6 +47,30 @@ def main():
                 expect(page.get_by_text('未実行',exact=True)).to_have_count(3)
                 assert not page.locator('.logos-list').count()
                 runner.assert_not_called(); assert json.loads(read('api/history'))['history']==[]
+                # Preview must not invoke any executor or add execution history.
+                command='全FRBリポジトリ.Git.Commit(ダウンロード.files.最新ZIPファイル名.RETURN)'
+                page.locator('#command').fill(command)
+                page.locator('#preview-json').click()
+                pre=page.locator('#prompt-preview .logos-preview-json');expect(pre).to_be_visible()
+                expected=json.loads(pre.inner_text())
+                assert expected['input']['context']=={'id':'全FRBリポジトリ'}
+                assert expected['cv']==[{'condition':{'def_type':'WhereDef','id':'TRUE'},'value':{'def_type':'ActionDef','id':'Git.Commit'}}]
+                assert expected['input']['comment']['input']['action']=={'def_type':'ActionDef','id':'files'}
+                assert expected['input']['comment']['cv']==[{'condition':{'def_type':'SearchDef','id':'最新ZIPファイル名'},'value':{'def_type':'ExpressionDef','id':'RETURN'}}]
+                page.evaluate('FRBMarkdownCore.copyText=async text=>{window.copiedPreview=text;return true;}')
+                page.get_by_role('button',name='JSONコピー').click();expect(page.get_by_role('button',name='コピー済み')).to_be_visible()
+                assert json.loads(page.evaluate('copiedPreview'))==expected
+                page.locator('#preview-cv').click();expect(page.locator('#prompt-preview .logos-cv-pair')).to_have_count(2)
+                assert 'ActionDef / Git.Commit' in page.locator('#prompt-preview').inner_text()
+                assert page.locator('#command').input_value()==command
+                assert page.locator('#run').bounding_box()['x']>page.locator('#preview-cv').bounding_box()['x']
+                assert blocks.nth(0).locator('.logos-block-run').bounding_box()['x']>blocks.nth(0).get_by_role('button',name='CV構造').bounding_box()['x']
+                blocks.nth(0).get_by_role('button',name='実行JSON').click();expect(blocks.nth(0).locator('.logos-preview-content .error')).to_be_visible()
+                assert '旧Logos文法' in blocks.nth(0).locator('.logos-preview-content').inner_text()
+                blocks.nth(1).get_by_role('button',name='CV構造').click();expect(blocks.nth(1).locator('.logos-cv-pair')).to_have_count(1)
+                assert 'ActionDef / Git.Push' in blocks.nth(1).locator('.logos-block-preview').inner_text()
+                page.locator('#command').fill('全FRBリポジトリ.Git.Unknown');page.locator('#preview-json').click();expect(page.locator('#prompt-preview .error')).to_be_visible()
+                runner.assert_not_called(); assert json.loads(read('api/history'))['history']==[]
                 blocks.nth(0).locator('.logos-block-run').click();expect(blocks.nth(0).locator('.done')).to_be_visible()
                 runner.assert_called_once_with('status',{'repositories':['frb']})
                 expect(blocks).to_have_count(3);expect(blocks.nth(0).locator('.logos-list')).to_have_count(1)
@@ -65,7 +89,7 @@ def main():
                 assert not errors,errors
                 assert [b['command'] for b in json.loads(path.read_text())['blocks']]==commands
                 browser.close()
-            print('PASS: JSON order, no auto-run, individual execution, rerun replaces result, error/delete, free input, no redundant count, file unchanged')
+            print('PASS: compile JSON/CV/copy/rightmost run/no execution, JSON order, no auto-run, individual execution, rerun replaces result, error/delete, free input, no redundant count, file unchanged')
         finally:host.close()
 
 if __name__=='__main__':main()

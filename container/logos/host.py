@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import secrets
 from threading import Thread
-from .run_console import EXAMPLE, run_command, definitions, SAFE_EXECUTORS
+from .run_console import EXAMPLE, run_command, definitions, SAFE_EXECUTORS, parse
 from .operations import get_articles
 from .engine.work_expression import Expressions
 from .engine.command_history import CommandHistory
@@ -67,7 +67,7 @@ class ConsoleHost:
                 return self.reply(200,path.read_bytes(),{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[path.suffix])
             def do_POST(self):
                 route = self.route()
-                if route not in ('api/run','api/history','api/outputs') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                if route not in ('api/run','api/history','api/outputs','api/compile') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
                     return self.reply(403,{'error':'local JSON only'})
                 try:
                     size=int(self.headers.get('Content-Length','0'))
@@ -81,8 +81,15 @@ class ConsoleHost:
                         if action!='add': raise ValueError('履歴の操作が不正です')
                         return self.reply(200,command_history.add(payload['kind'],command))
                     if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
-                    command_history.add('history',command)
                     expressions=Expressions(node=node) if git_runner is not None else None
+                    if route=='api/compile':
+                        if len(command)>2000: raise ValueError('コマンドが長すぎます')
+                        if expressions is not None and expressions.accepts(command):
+                            if not expressions.uses_cv(command):
+                                raise ValueError('旧Logos文法は実行JSON表示の対象外です。CV対応文法を指定してください。')
+                            return self.reply(200,{'format':'LogosData','data':expressions.compile(command)})
+                        return self.reply(200,{'format':'LegacyFlow','data':parse(command,definitions())})
+                    command_history.add('history',command)
                     if expressions is not None and expressions.accepts(command):
                         response=expressions.run(command,git_runner)
                     else:

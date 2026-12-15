@@ -38,6 +38,11 @@ def main():
             page.evaluate('''()=>{window.fetch=async(url,opts={})=>({ok:true,json:async()=>window.testApi(url,opts)});}''')
             for a in styles: page.add_style_tag(content=read(a).decode())
             for a in scripts: page.add_script_tag(content=read(a).decode())
+            page.locator('#preview-json').click();expect(page.locator('#prompt-preview .logos-preview-json')).to_be_visible()
+            assert '旧実行経路' in page.locator('#prompt-preview').inner_text()
+            assert 'steps' in json.loads(page.locator('#prompt-preview .logos-preview-json').inner_text())
+            page.locator('#preview-cv').click();expect(page.locator('#prompt-preview')).to_contain_text('CV構造はありません')
+            assert page.locator('.entry').count()==0
             page.locator('#run').click(); page.wait_for_selector('.frb-json-result-row')
             assert page.locator('.frb-json-result-row').count()==4
             assert page.evaluate('FRBWagamamaListSet.ListSet===FRBDataExplorer.DataExplorer')

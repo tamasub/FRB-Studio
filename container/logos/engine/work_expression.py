@@ -182,12 +182,17 @@ class Expressions:
         if name in self.context['groups']: return 'repositories', [self.context['repositories'][n] for n in self.context['groups'][name]]
         raise ValueError('未定義の対象: '+name)
 
+    def uses_cv(self, text):
+        parts = split(text.strip().translate(str.maketrans('（）．，、：','().,,:')), '.')
+        return (parts[0] in self.context['groups'] or parts[0] in self.context['repositories']
+                or (len(parts)>1 and parts[0] in self.context['folders'] and parts[1]=='files'))
+
     def evaluate(self, text, depth=0):
         if depth > 8 or len(text) > 2000:
             raise ValueError('命令が長すぎるか入れ子が深すぎます')
         parts = split(text.strip().translate(str.maketrans('（）．，、：','().,,:')), '.')
         # Existing saved commands remain readable. New grammar compiles into CV data.
-        if parts[0] in self.context['groups'] or parts[0] in self.context['repositories'] or (len(parts)>1 and parts[0] in self.context['folders'] and parts[1]=='files'):
+        if self.uses_cv(text):
             return self.execute_data(self.compile(text,depth))
         kind, value = self.root(parts[0])
         for part in parts[1:]:

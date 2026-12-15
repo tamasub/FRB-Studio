@@ -9,7 +9,7 @@ function node(tag, text, cls) {
     if (cls) el.className = cls;
     return el;
 }
-function addBlockClose(entry, label){const close=FRBKeyboarderExWeb.historyDeleteButton(document,label,()=>{entry.querySelectorAll('.logos-list').forEach(el=>el._logosGrid?.close(false));entry.remove();});close.classList.add('logos-block-close');entry.querySelector('.command-line').append(close);}
+function addBlockClose(entry, label){const close=FRBKeyboarderExWeb.historyDeleteButton(document,label,()=>{entry.querySelectorAll('.logos-list').forEach(el=>el._logosGrid?.close(false));entry.remove();});close.classList.add('logos-block-close');const line=entry.querySelector('.command-line');line.insertBefore(close,line.querySelector('.logos-block-run'));}
 function renderResult(entry, result) {
     const surface = node('div', undefined, 'frb-data-explorer logos-list');
     entry.append(surface);
@@ -24,24 +24,87 @@ function renderResult(entry, result) {
     details.append(node('pre', result.trace.map(e => [e.step, e.path && !e.executor && `操作対象を設定: ${e.path}`, e.targets != null && `操作対象: ${e.targets}件`, e.executor && `個別プログラム: ${e.executor} / 呼び出し: ${e.calls}回`].filter(Boolean).join('\n')).join('\n\n')));
     entry.append(details);
 }
+// Both inspection views consume the actual compiler output, never a reconstructed plan.
+function previewButton(label, action) {
+    const btn=node('button',label,'logos-preview-button'); btn.type='button';
+    btn.addEventListener('click',action); return btn;
+}
+function refText(ref) { return `${ref.def_type} / ${ref.id}`; }
+function renderCV(data) {
+    const view=node('div',undefined,'logos-cv-tree');
+    const inputBox=node('div',undefined,'logos-cv-input');
+    inputBox.append(node('strong','Input'),node('div',`Context: ${data.input.context.id}`));
+    if(data.input.action) inputBox.append(node('div',`Action: ${refText(data.input.action)}`));
+    for(const [name,value] of Object.entries(data.input)) {
+        if(name==='context'||name==='action') continue;
+        if(value && value.input && Array.isArray(value.cv)) {
+            const nested=node('details'); nested.open=true;
+            nested.append(node('summary',`引数: ${name}`),renderCV(value)); inputBox.append(nested);
+        } else inputBox.append(node('pre',`${name}: ${JSON.stringify(value,null,2)}`));
+    }
+    view.append(inputBox);
+    data.cv.forEach((pair,i)=>{
+        const cv=node('div',undefined,'logos-cv-pair');
+        cv.append(node('strong',`CV ${String(i+1).padStart(3,'0')}`),node('div',`Condition: ${refText(pair.condition)}`),node('div',`Value: ${refText(pair.value)}`));
+        view.append(node('div','↓','logos-cv-arrow'),cv);
+    });
+    view.append(node('div','↓ Output（未実行）','meta')); return view;
+}
+async function showPreview(target,command,mode) {
+    if(button.disabled || !command.trim()) return;
+    tools?.close(); completion?.close(); setBusy(true);
+    target.replaceChildren();
+    const panel=node('section',undefined,'logos-preview-panel');
+    const heading=node('div',undefined,'logos-preview-heading');
+    const close=node('button','×','logos-block-close'); close.type='button'; close.setAttribute('aria-label','プレビューを閉じる'); close.addEventListener('click',()=>target.replaceChildren());
+    heading.append(node('strong',mode==='json'?'実行JSON':'CV構造'),close);
+    panel.append(heading,node('div',command,'logos-preview-command'),node('div','コンパイルのみ・未実行','meta'));
+    const content=node('div','取得中...','logos-preview-content'); panel.append(content); target.append(panel);
+    try {
+        const response=await fetch('api/compile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command})});
+        const result=await response.json();
+        if(!response.ok || result.error) throw Error(result.error||'コンパイル失敗');
+        content.replaceChildren();
+        if(result.format==='LegacyFlow') {
+            content.append(node('div','旧実行経路（CV未移行）','meta'));
+            if(mode==='cv') { content.append(node('div','CV構造はありません。実行JSONで旧定義を確認できます。','meta')); return; }
+        }
+        if(mode==='json') {
+            const text=JSON.stringify(result.data,null,2);
+            const copy=node('button','JSONコピー','logos-preview-copy'); copy.type='button';
+            copy.addEventListener('click',async()=>{try {const ok=await FRBMarkdownCore.copyText(text);copy.textContent=ok?'コピー済み':'コピー失敗';}catch(_){copy.textContent='コピー失敗';}});
+            content.append(copy,node('pre',text,'logos-preview-json'));
+        } else content.append(renderCV(result.data));
+    } catch(err) { content.replaceChildren(node('div',err.message,'error')); }
+    finally { setBusy(false); }
+}
+$('preview-json').addEventListener('click',()=>showPreview($('prompt-preview'),input.value.trim(),'json'));
+$('preview-cv').addEventListener('click',()=>showPreview($('prompt-preview'),input.value.trim(),'cv'));
+input.addEventListener('input',()=>$('prompt-preview').replaceChildren());
 // A block owns a command definition; execution is a separate explicit action.
 function clearResult(entry) {
     entry.querySelectorAll('.logos-list').forEach(el=>el._logosGrid?.close(false));
-    while(entry.children.length>1) entry.lastElementChild.remove();
+    for(const child of [...entry.children].slice(1)) {
+        if(child.classList.contains('logos-block-preview')) { child.replaceChildren(); continue; }
+        child.remove();
+    }
     entry.querySelector('.logos-block-close')?.remove();
 }
 function createBlock(command) {
     const entry=node('article',undefined,'entry'), line=node('div',undefined,'command-line');
     const run=node('button','▷ 実行','logos-block-run'); run.type='button';
     run.addEventListener('click',()=>executeBlock(entry,command,run));
-    line.append(node('span','❯','arrow'),node('span',command,'command-text'),run);
-    entry.append(line,node('div','未実行','meta')); history.append(entry);
+    const preview=node('div',undefined,'logos-block-preview');
+    const jsonButton=previewButton('実行JSON',()=>showPreview(preview,command,'json'));
+    const cvButton=previewButton('CV構造',()=>showPreview(preview,command,'cv'));
+    line.append(node('span','❯','arrow'),node('span',command,'command-text'),jsonButton,cvButton,run);
+    entry.append(line,node('div','未実行','meta'),preview); history.append(entry);
     addBlockClose(entry,'未実行ブロックを削除');
     return {entry,run};
 }
 function setBusy(busy) {
     input.disabled=button.disabled=busy;
-    history.querySelectorAll('.logos-block-run').forEach(el=>el.disabled=busy);
+    document.querySelectorAll('.logos-block-run,.logos-preview-button').forEach(el=>el.disabled=busy);
     tools?.enable(!busy);
 }
 async function executeBlock(entry,command,run) {
@@ -67,7 +130,7 @@ $('prompt').addEventListener('submit',async e=>{
     e.preventDefault(); if(button.disabled) return;
     const command=input.value.trim(); if(!command) return;
     const {entry,run}=createBlock(command);
-    input.value=''; await executeBlock(entry,command,run);
+    input.value=''; $('prompt-preview').replaceChildren(); await executeBlock(entry,command,run);
     input.focus(); $('prompt').scrollIntoView({block:'nearest'});
 });
 input.addEventListener('keydown', e => {
@@ -76,6 +139,7 @@ input.addEventListener('keydown', e => {
     if (cursor === commands.length) draft = input.value;
     cursor = Math.max(0, Math.min(commands.length, cursor + (e.key === 'ArrowUp' ? -1 : 1)));
     input.value = cursor === commands.length ? draft : commands[cursor];
+    $('prompt-preview').replaceChildren();
     input.setSelectionRange(input.value.length, input.value.length);
 });
 fetch('api/config').then(r => {if (!r.ok) throw Error('設定取得失敗'); return r.json();}).then(value => {
@@ -88,5 +152,5 @@ fetch('api/config').then(r => {if (!r.ok) throw Error('設定取得失敗'); ret
         history.before(title);
         config.document.blocks.forEach(block=>createBlock(block.command));
     }
-    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · Ctrl+Space / 右クリック 候補 · 更新操作は確認後に実行'; input.value = config.example; input.disabled = button.disabled = false; tools?.enable(true); input.focus();
+    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · Ctrl+Space / 右クリック 候補 · 更新操作は確認後に実行'; input.value = config.example; setBusy(false); input.focus();
 }).catch(err => {$('mode').textContent = err.message;});
