@@ -18,6 +18,7 @@ export const markdownStyles = [
   "/components/grid/grid.css",
   "/wwwroot/js/components/choice_combo/choice_combo.css",
   "/components/data_explorer/data_explorer.css",
+  "/components/wagamama_graph/wagamama_graph.css",
   "/components/data_aggregation/aggregation_explorer.css",
   "/components/keyboarder_ex_web/keyboarder_ex_web.css"
 ];
@@ -53,6 +54,8 @@ export const markdownScripts = [
   "/components/value_formatter/value_formatter.js",
   "/components/explorer_viewdef/explorer_viewdef.js",
   "/components/grid/grid.js",
+  "/components/wagamama_graph/wagamama_graph.js",
+  "/components/wagamama_graph/list_set_graph.js",
   "/components/data_explorer/data_explorer.js",
   "/components/keyboarder_ex_web/airgrid.js",
   "/components/markdown_editor/variable_resolver.js",

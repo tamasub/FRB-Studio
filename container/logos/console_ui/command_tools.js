@@ -8,6 +8,7 @@ function tree(catalog){
   const p=prefix+name, next=path=>members(m.result,path+'.',[...seen,kind],suffix);
   if(m.args==='repositories'){const names=[...(c.groups||[]),...(c.repositories||[])];return entry(name+'(リポジトリ)',p+'(',names.map(n=>entry(n,p+'('+n+')',next(p+'('+n+')'))));}
   if(m.args==='filters'){const children=Object.entries(m.parameters||{}).map(([key,def])=>entry(key+':',p+'('+key+':',(def.examples||[]).map(v=>entry(v,p+'('+key+':'+v+')',next(p+'('+key+':'+v+')')))));return entry(name+'(条件)',p+'(',[...children,entry('条件なし',p+'()',next(p+'()'))]);}
+  if(m.args==='string_pair')return entry(name+"('変更前','変更後')",p+'(');
   if(m.args==='expression')return entry(name+'(式)',p+'(', (c.folders||[]).map(n=>entry(n,p+'('+n+'.',members('folder',p+'('+n+'.',[...seen,kind],')'+suffix))));
   const children=next(p);return entry(name,p+(children.length?'.':suffix),children);
  });}

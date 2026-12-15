@@ -12,10 +12,10 @@ from .engine.work_document import load_document
 from components.data_explorer.output_cv import resolve_outputs
 
 ROOT = Path(__file__).resolve().parent
-ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css', 'components/data_explorer/data_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/grid/grid.js','components/data_explorer/data_explorer.js')
+ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css', 'components/data_explorer/data_explorer.css', 'components/wagamama_graph/wagamama_graph.css', 'components/wagamama_graph/wagamama_graph.js', 'components/wagamama_graph/list_set_graph.js',  'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/grid/grid.js','components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
-    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None, node=None):
+    def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None, node=None, sql_confirm=None):
         document = load_document(document_path) if document_path is not None else None
         command_history = CommandHistory(history_path)
         studio = ROOT.parents[1]
@@ -28,7 +28,7 @@ class ConsoleHost:
                   'row_actions': json.loads((ROOT/'definitions/console.json').read_text(encoding='utf-8-sig')).get('row_actions', []),
                   'defaults': json.loads((config_root/'view_def_defaults.json').read_text(encoding='utf-8-sig')),
                   'formats': json.loads((config_root/'format_def.json').read_text(encoding='utf-8-sig'))}
-        catalog = Expressions(node=node) if git_runner is not None else None
+        catalog = Expressions(node=node, sql_confirm=sql_confirm) if git_runner is not None else None
         qiita = definitions()
         # Advertise only executable read-only Qiita operations, not update capabilities.
         qiita['definitions'] = [d for d in qiita['definitions'] if d['kind'] != 'operation' or d['executor'] in SAFE_EXECUTORS]
@@ -81,7 +81,7 @@ class ConsoleHost:
                         if action!='add': raise ValueError('履歴の操作が不正です')
                         return self.reply(200,command_history.add(payload['kind'],command))
                     if not isinstance(command,str): raise ValueError('コマンドは文字列で指定してください')
-                    expressions=Expressions(node=node) if git_runner is not None else None
+                    expressions=Expressions(node=node, sql_confirm=sql_confirm) if git_runner is not None else None
                     if route=='api/compile':
                         if len(command)>2000: raise ValueError('コマンドが長すぎます')
                         if expressions is not None and expressions.accepts(command):

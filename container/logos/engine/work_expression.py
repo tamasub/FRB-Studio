@@ -7,42 +7,62 @@ import shutil
 import subprocess
 from .cv import CVRuntime, ref
 from ..executors.work_operations import EXECUTORS
+from ..executors import sql_operations
+from .sql_context import compile_sql, completion_sql, compile_graph, completion_graph
+from components.wagamama_graph import graph_model
+import sqlite3
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def normalize(text):
+    # Normalize syntax only, never quoted SQL values.
+    quoted=False; out=[]
+    for c in text:
+        if c=="'": quoted=not quoted
+        out.append(c if quoted else c.translate(str.maketrans('（）．，、：','().,,:')))
+    return ''.join(out)
+
+
 def split(text, separator):
-    parts, depth, start = [], 0, 0
+    parts, depth, start, quoted = [], 0, 0, False
     for i, char in enumerate(text):
+        if char=="'": quoted=not quoted
+        if quoted or char=="'": continue
         if char == '(':
             depth += 1
         elif char == ')':
             depth -= 1
-            if depth < 0:
-                raise ValueError('括弧が不正です')
+            if depth < 0: raise ValueError('括弧が不正です')
         elif char == separator and depth == 0:
             parts.append(text[start:i].strip()); start = i + 1
-    if depth:
-        raise ValueError('括弧が不正です')
+    if depth or quoted: raise ValueError('括弧または引用符が不正です')
     parts.append(text[start:].strip())
-    if any(not p for p in parts):
-        raise ValueError('空の命令・引数は指定できません')
+    if any(not p for p in parts): raise ValueError('空の命令・引数は指定できません')
     return parts
 
 
 
 class Expressions:
-    def __init__(self, downloads=None, studio_service=None, node=None):
+    def __init__(self, downloads=None, studio_service=None, node=None, sql_confirm=None):
         self.catalog = json.loads((ROOT/'definitions/work.json').read_text(encoding='utf8'))
         self.context = json.loads((ROOT/'context/work.json').read_text(encoding='utf8'))
         self.downloads = Path(downloads) if downloads is not None else None
         self.node = node
+        self.context_defs={d['id']:d for d in self.context['context_defs']}
+        self.sql_confirm=sql_confirm
         self.studio_service = studio_service or self._studio_service
         self.cv = CVRuntime(self.catalog, {
             'identity': lambda value, definition: value,
             'files': self._files,
             'search_latest_name': self._search_latest_name,
             'git_intent': self._git_intent,
+            'sql_update': sql_operations.build_update,
+            'sql_read_view': sql_operations.read_graph,
+            'graph_configure': graph_model.configure,
+            'graph_display': graph_model.display,
+            'sql_transform': sql_operations.transform,
+            'sql_execute': lambda value, definition: sql_operations.execute(value,definition,self.sql_confirm),
         })
 
     def _studio_service(self, request):
@@ -96,9 +116,15 @@ class Expressions:
         """Build LogosData, using initial Condition and overwriting only authored slots."""
         if depth>8 or len(text)>2000:
             raise ValueError('命令が長すぎるか入れ子が深すぎます')
-        parts=split(text.strip().translate(str.maketrans('（）．，、：','().,,:')),'.')
+        parts=split(normalize(text.strip()),'.')
         context=parts.pop(0)
-        kind,_=self.root(context)
+        kind,root_value=self.root(context)
+        if kind=='database':
+            try:
+                spec=self.catalog['context_types']['SQL']; ctx=self.context_defs[context]
+                if parts and parts[0] in ctx.get('graph_sources',{}): return compile_graph(ctx,spec['graph'],root_value,parts,self.cv)
+                return compile_sql(ctx,spec,root_value,parts,self.cv)
+            except sqlite3.Error as exc: raise ValueError('SQLiteスキーマ取得失敗: '+str(exc)) from exc
         if kind=='repository': kind='repositories'
         data={'input':{'context':{'id':context}},'cv':[]}
         pending=self.cv.initial()
@@ -139,7 +165,20 @@ class Expressions:
     def execute_data(self, data):
         kind,value=self.root(data['input']['context']['id'])
         if kind=='repository': kind,value='repositories',[value]
-        if 'action' in data['input']:
+        if kind=='database':
+            action=data['input']['action']
+            definition=self.cv.resolve(action)
+            params=data['input']['parameters']
+            if definition['input_kind']=='database_graph':
+                ctx=self.context_defs[data['input']['context']['id']]
+                if set(params)!={'source','graph'} or params['source'] not in ctx.get('graph_sources',{}): raise ValueError('グラフデータ元契約違反')
+                value=self.cv.executeDef({'source':ctx['graph_sources'][params['source']],'graph':params['graph'],'path':str(value)},action)
+            elif definition['input_kind']=='database_table_change':
+                if set(params)!={'table','column','before','after'}: raise ValueError('SQLパラメーター契約違反')
+                value=self.cv.executeDef({**params,'path':str(value)},action)
+            else: raise ValueError('SQL Input契約違反')
+            kind=definition['result']
+        elif 'action' in data['input']:
             action=data['input']['action']
             self.cv.check_condition(self.catalog['cv_default_condition'],action)
             value=self.cv.executeDef(value,action)
@@ -163,16 +202,30 @@ class Expressions:
         for name in (*self.context['groups'], *self.context['repositories']):
             catalog['roots'][name]='repositories'
         for definition in self.catalog['defs']:
-            if 'input_kind' in definition:
+            if 'input_kind' in definition and not definition['id'].startswith(('SQL.','Graph.')):
                 catalog['members'].setdefault(definition['input_kind'],{})[definition['id']]=deepcopy(definition)
+        for name,context in self.context_defs.items():
+            if context['type']=='SQL':
+                spec=self.catalog['context_types']['SQL']; path=self.root(name)[1]
+                completion_sql(context,spec,path,catalog)
+                completion_graph(context,spec['graph'],path,catalog)
+        catalog['context_types']={name:d['type'] for name,d in self.context_defs.items()}
         return catalog
 
     def accepts(self, text):
         root=text.strip().replace('．','.').split('.',1)[0].strip()
-        return root in self.catalog['roots'] or any(root in self.context[k] for k in ('folders','groups','repositories'))
+        return root in self.catalog['roots'] or root in self.context_defs
 
     def root(self, name):
         kind = self.catalog['roots'].get(name)
+        context=self.context_defs.get(name,{})
+        if context.get('type')=='SQL':
+            db=context['database']
+            if db.get('base')=='absolute': return 'database',Path(db['path'])
+            if db.get('base')!='user_home': raise ValueError('未対応のDB基点')
+            relative=Path(db['relative'])
+            if self.downloads is not None and relative.parts[0]=='Downloads': return 'database',self.downloads.joinpath(*relative.parts[1:])
+            return 'database',Path(os.environ.get('USERPROFILE') or Path.home())/relative
         if name in self.context['folders']:
             folder=self.context['folders'][name]
             if folder['base']!='user_home': raise ValueError('未対応のフォルダー基点')
@@ -183,14 +236,14 @@ class Expressions:
         raise ValueError('未定義の対象: '+name)
 
     def uses_cv(self, text):
-        parts = split(text.strip().translate(str.maketrans('（）．，、：','().,,:')), '.')
-        return (parts[0] in self.context['groups'] or parts[0] in self.context['repositories']
+        parts = split(normalize(text.strip()), '.')
+        return (self.context_defs.get(parts[0],{}).get('type')=='SQL' or parts[0] in self.context['groups'] or parts[0] in self.context['repositories']
                 or (len(parts)>1 and parts[0] in self.context['folders'] and parts[1]=='files'))
 
     def evaluate(self, text, depth=0):
         if depth > 8 or len(text) > 2000:
             raise ValueError('命令が長すぎるか入れ子が深すぎます')
-        parts = split(text.strip().translate(str.maketrans('（）．，、：','().,,:')), '.')
+        parts = split(normalize(text.strip()), '.')
         # Existing saved commands remain readable. New grammar compiles into CV data.
         if self.uses_cv(text):
             return self.execute_data(self.compile(text,depth))
@@ -241,6 +294,10 @@ class Expressions:
                 if 'message' in value: payload['comment']=value['message']
                 value=self._git_intent(payload,definition)
             return git(kind,value)
+        if kind=='graph_result':
+            return {'columns':value['columns'],'rows':[[r[k] for k in value['columns']] for r in value['rows']],'graph':value['graph'],'trace':[],'view':command}
+        if kind=='sql_result':
+            return {'columns':['更新件数'],'rows':[[value['count']]],'trace':[],'outcome':value['outcome'],'completion':'更新をキャンセルしました' if value['outcome']=='cancelled' else '✓ SQL更新完了','view':command}
         if kind=='string':
             return {'columns':['名前'],'rows':[[value]],'trace':[],'view':command}
         raise ValueError('実行できる命令まで指定してください')

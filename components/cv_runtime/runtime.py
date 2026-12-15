@@ -32,7 +32,9 @@ class CVRuntime:
     def check_condition(self, condition, value):
         selected = self.resolve(condition)
         definition = self.resolve(value)
-        if selected['def_type'] not in ('WhereDef','SearchDef') or definition['def_type'] not in ('ActionDef','ExpressionDef'):
+        explicit = (definition.get('condition_ref') == condition and
+                    selected.get('result') is not None and selected.get('result') == definition.get('input_kind'))
+        if (selected['def_type'] not in ('WhereDef','SearchDef') and not explicit) or definition['def_type'] not in ('ActionDef','ExpressionDef'):
             raise ValueError('CVの配置契約違反')
         if 'condition_ref' in definition and definition['condition_ref'] != condition:
             raise ValueError('Action入力契約: 許容されないCondition')

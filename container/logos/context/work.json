@@ -16,5 +16,74 @@
       "FRB_Launch",
       "FRB_Studio"
     ]
-  }
+  },
+  "context_defs": [
+    {
+      "def_type": "ContextDef",
+      "id": "ダウンロード",
+      "type": "FileSystem"
+    },
+    {
+      "def_type": "ContextDef",
+      "id": "FRB",
+      "type": "Git"
+    },
+    {
+      "def_type": "ContextDef",
+      "id": "FRB_Launch",
+      "type": "Git"
+    },
+    {
+      "def_type": "ContextDef",
+      "id": "FRB_Studio",
+      "type": "Git"
+    },
+    {
+      "def_type": "ContextDef",
+      "id": "全FRBリポジトリ",
+      "type": "Git"
+    },
+    {
+      "def_type": "ContextDef",
+      "id": "FRB記事DB",
+      "type": "SQL",
+      "purpose": "SQLによるデータ操作",
+      "database": {
+        "base": "user_home",
+        "relative": "F:/FRB/FRB_Blogs/database/frb_articles.db"
+      },
+      "column_aliases": {
+        "articles": {
+          "カテゴリー": "category"
+        }
+      }
+    },
+    {
+      "def_type": "ContextDef",
+      "id": "FRB_GA_DB",
+      "type": "SQL",
+      "purpose": "GAアクセスデータの可視化",
+      "database": {
+        "base": "absolute",
+        "path": "F:/FRB/FRB_Blogs/database/frb_articles.db"
+      },
+      "graph_sources": {
+        "アクセス推移": {
+          "view": "ga_access_history",
+          "columns": {
+            "取得日": "snapshot_date",
+            "閲覧数": "views",
+            "ENG.時間": "eng_hours",
+            "件数": "record_count"
+          },
+          "numeric_fields": [
+            "閲覧数",
+            "ENG.時間",
+            "件数"
+          ]
+        }
+      },
+      "allowed_purposes": []
+    }
+  ]
 }

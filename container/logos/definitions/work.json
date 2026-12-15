@@ -205,6 +205,132 @@
           }
         }
       ]
+    },
+    {
+      "def_type": "SQLDef",
+      "id": "SQL.Update",
+      "executor": "sql_update",
+      "input_kind": "database_table_change",
+      "result": "sql_update_template",
+      "args": "none"
+    },
+    {
+      "def_type": "SQLDef",
+      "id": "SQL.Transform",
+      "executor": "sql_transform",
+      "input_kind": "sql_update_template",
+      "result": "sql_statement",
+      "args": "string_pair"
+    },
+    {
+      "def_type": "ActionDef",
+      "id": "SQL.Execute",
+      "executor": "sql_execute",
+      "input_kind": "sql_statement",
+      "result": "sql_result",
+      "args": "none",
+      "condition_ref": {
+        "def_type": "SQLDef",
+        "id": "SQL.Transform"
+      }
+    },
+    {
+      "def_type": "SQLDef",
+      "id": "SQL.ReadView",
+      "executor": "sql_read_view",
+      "input_kind": "database_graph",
+      "result": "graph_table",
+      "args": "none"
+    },
+    {
+      "def_type": "GraphDef",
+      "id": "Graph.Configure",
+      "executor": "graph_configure",
+      "input_kind": "graph_table",
+      "result": "graph_model",
+      "args": "none"
+    },
+    {
+      "def_type": "ActionDef",
+      "id": "Graph.Display",
+      "executor": "graph_display",
+      "input_kind": "graph_model",
+      "result": "graph_result",
+      "args": "none",
+      "condition_ref": {
+        "def_type": "GraphDef",
+        "id": "Graph.Configure"
+      }
     }
-  ]
+  ],
+  "context_types": {
+    "FileSystem": {
+      "root_kind": "folder"
+    },
+    "Git": {
+      "root_kind": "repositories"
+    },
+    "SQL": {
+      "root_kind": "database",
+      "purposes": {
+        "テーブル更新": {
+          "input_action": {
+            "def_type": "SQLDef",
+            "id": "SQL.Update"
+          },
+          "steps": [
+            {
+              "source": "tables",
+              "slot": "table"
+            },
+            {
+              "source": "columns",
+              "slot": "column"
+            },
+            {
+              "source": "operation",
+              "name": "変換",
+              "args": "string_pair",
+              "slots": [
+                "before",
+                "after"
+              ],
+              "condition": {
+                "def_type": "SQLDef",
+                "id": "SQL.Transform"
+              }
+            }
+          ],
+          "value": {
+            "def_type": "ActionDef",
+            "id": "SQL.Execute"
+          }
+        }
+      },
+      "graph": {
+        "input_action": {
+          "def_type": "SQLDef",
+          "id": "SQL.ReadView"
+        },
+        "condition": {
+          "def_type": "GraphDef",
+          "id": "Graph.Configure"
+        },
+        "value": {
+          "def_type": "ActionDef",
+          "id": "Graph.Display"
+        },
+        "name": "グラフ",
+        "types": {
+          "折線グラフ": "line",
+          "棒グラフ": "bar"
+        },
+        "slots": {
+          "X軸": "x",
+          "Y軸": "y",
+          "グラフタイトル": "title"
+        }
+      }
+    }
+  }
 }

@@ -1,6 +1,6 @@
 /* Logos owns partial-expression context; presentation and keyboard selection are shared. */
 (function(g){'use strict';
-const normalize=s=>s.replace(/[（）．，、：]/g,c=>({'（':'(','）':')','．':'.','，':',','、':',','：':':'})[c]);
+const normalize=s=>{let quoted=false;return [...s].map(c=>{if(c==="'")quoted=!quoted;return quoted?c:({'（':'(','）':')','．':'.','，':',','、':',','：':':'})[c]||c;}).join('');};
 function choices(source, caret, catalog, selectionEnd=caret){
   if(!catalog)return null;
   const text=normalize(source.slice(0,caret));
@@ -8,11 +8,11 @@ function choices(source, caret, catalog, selectionEnd=caret){
   const byId=Object.fromEntries(q.definitions.map(d=>[d.id,d]));
   const row=(label,value=label,detail='')=>({label,value,detail});
   const qrows=ids=>ids.map(id=>byId[id]).filter(Boolean).map(d=>row(d.name,d.name+(d.columns?'(':d.next?.some(id=>byId[id])?'.':''),d.columns?'列指定':d.kind));
-  const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,Object.keys(w.members[w.roots[n]]||{}).length?n+'.':n,'能力')), ...(ctx.folders||[]).map(n=>row(n,Object.keys(w.members.folder||{}).length?n+'.':n,'フォルダー'))];
+  const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,Object.keys(w.members[w.roots[n]]||{}).length?n+'.':n,w.context_types?.[n]||'能力')), ...(ctx.folders||[]).map(n=>row(n,Object.keys(w.members.folder||{}).length?n+'.':n,'フォルダー'))];
   // Nested comment expressions must be capable of producing a string.
   function reaches(kind,target,seen=new Set()){if(kind===target)return true;if(seen.has(kind))return false;return Object.values(w?.members?.[kind]||{}).some(m=>reaches(m.result,target,new Set([...seen,kind])));}
   const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?(m.result!==kind&&Object.keys(w.members[m.result]||{}).length?'.':''):'('),m.result));
-  function parts(s,sep){let depth=0,start=0,out=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==='(')depth++;else if(c===')')depth--;else if(c===sep&&depth===0){out.push({s:s.slice(start,i),at:start});start=i+1;}if(depth<0)return null;}out.push({s:s.slice(start),at:start});return out;}
+  function parts(s,sep){let depth=0,start=0,out=[],quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==="'"){quoted=!quoted;continue;}if(quoted)continue;if(c==='(')depth++;else if(c===')')depth--;else if(c===sep&&depth===0){out.push({s:s.slice(start,i),at:start});start=i+1;}if(depth<0)return null;}out.push({s:s.slice(start),at:start});return out;}
   function expression(s,offset,onlyWork=false,level=0){
     if(level>8)return null;
     const p=parts(s,'.');if(!p)return null;
@@ -50,6 +50,7 @@ function choices(source, caret, catalog, selectionEnd=caret){
           const a=start+open+1+tail.at+lead, needle=tail.s.trimStart();
           const used=tokens.slice(0,-1).map(x=>x.s.trim());
           if(mode==='qiita'&&d.columns)return {start:a,needle,items:d.columns.filter(c=>!used.includes(c.name)).map(c=>row(c.name))};
+          if(d.args==='graph_fields')return {start:a,needle,items:(d.fields||[]).filter(n=>!used.includes(n)).map(n=>row(n))};
           if(d.args==='repositories')return {start:a,needle,items:[...(ctx.groups||[]),...(ctx.repositories||[])].filter(n=>!used.includes(n)).map(n=>row(n))};
           if(d.args==='expression')return expression(inner,start+open+1,true,level+1);
           if(d.args==='filters'){
