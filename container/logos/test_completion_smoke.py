@@ -64,6 +64,40 @@ try:
         page.get_by_role('button',name='実行済みブロックを削除').click();expect(page.locator('.entry')).to_have_count(0)
         assert json.loads(read('api/history'))['history'][0].startswith('ブログ.')
         page.set_viewport_size({'width':360,'height':600});command.fill('FRB.');command.press('Control+Space');expect(popup).to_be_visible();b=popup.bounding_box();assert b['x']>=0 and b['x']+b['width']<=360
+        # Standalone Editor instances in a modal: no Console IDs or execution transport.
+        filter.press('Escape');page.set_viewport_size({'width':1150,'height':820})
+        page.evaluate("""catalog=>{
+          const dialog=document.createElement('dialog');dialog.id='editor-contract-dialog';dialog.style.width='min(850px,90vw)';
+          const form=document.createElement('form');dialog.append(form);
+          const roots=['editor-contract-a','editor-contract-b'].map(id=>{
+            const root=document.createElement('div');root.id=id;form.append(root);return root;
+          });
+          document.body.append(dialog);dialog.showModal();
+          window.editorContract={changes:[],commits:[],formSubmits:0};
+          form.addEventListener('submit',e=>{e.preventDefault();window.editorContract.formSubmits++;});
+          window.editorContract.instances=roots.map((root,i)=>FRBLogosEditor.mount(root,{
+            catalog,initialValue:i?'FRB.Git.Statu':'FRB.',
+            onChange:value=>window.editorContract.changes.push([i,value]),
+            ...(i?{}:{onSubmit:value=>window.editorContract.commits.push(value)})
+          }));
+        }""",json.loads(read('api/config'))['completion'])
+        modal=page.locator('#editor-contract-dialog')
+        a=modal.locator('#editor-contract-a input');b=modal.locator('#editor-contract-b input')
+        assert a.get_attribute('aria-controls')!=b.get_attribute('aria-controls')
+        assert a.get_attribute('id') is None and b.get_attribute('id') is None
+        expect(modal.locator('#editor-contract-a button[aria-label="コマンドを登録"]')).to_be_disabled()
+        a.press('Control+Space');modal_popup=modal.locator('#'+a.get_attribute('aria-controls'));expect(modal_popup).to_be_visible()
+        modal_popup.get_by_role('option').filter(has=page.get_by_text('Git.Status',exact=True)).click()
+        assert a.input_value()=='FRB.Git.Status' and b.input_value()=='FRB.Git.Statu'
+        a.press('Enter');b.press('Enter')
+        assert page.evaluate('editorContract.commits')==['FRB.Git.Status']
+        assert page.evaluate('editorContract.formSubmits')==0
+        assert page.evaluate('editorContract.changes')==[[0,'FRB.Git.Status']]
+        modal.locator('#editor-contract-b button[aria-label="能力ツリー"]').click()
+        expect(modal.locator('.logos-capability-popup')).to_be_visible()
+        page.evaluate('editorContract.instances.forEach(editor=>editor.destroy())')
+        assert modal.locator('input,.logos-capability-popup,.frb-choice-combo').count()==0
+        page.evaluate('document.getElementById("editor-contract-dialog").close();document.getElementById("editor-contract-dialog").remove()')
         assert not errors,errors;runner.assert_not_called();browser.close()
     print('PASS: shared candidates, nested Git composition, Qiita read-only, cursor replacement, right click, Escape, slash literal, bounded widths, no execution')
 finally:host.close()

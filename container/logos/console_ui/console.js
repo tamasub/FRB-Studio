@@ -1,8 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const input = $('command'), button = $('run'), history = $('history');
-let config, completion, tools;
-const commands = []; let cursor = 0, draft = '';
+const button = $('run'), history = $('history');
+let config, editor;
 function node(tag, text, cls) {
     const el = document.createElement(tag);
     if (text !== undefined) el.textContent = text;
@@ -53,7 +52,7 @@ function renderCV(data) {
 }
 async function showPreview(target,command,mode) {
     if(button.disabled || !command.trim()) return;
-    tools?.close(); completion?.close(); setBusy(true);
+    editor.closePopups(); setBusy(true);
     target.replaceChildren();
     const panel=node('section',undefined,'logos-preview-panel');
     const heading=node('div',undefined,'logos-preview-heading');
@@ -79,9 +78,8 @@ async function showPreview(target,command,mode) {
     } catch(err) { content.replaceChildren(node('div',err.message,'error')); }
     finally { setBusy(false); }
 }
-$('preview-json').addEventListener('click',()=>showPreview($('prompt-preview'),input.value.trim(),'json'));
-$('preview-cv').addEventListener('click',()=>showPreview($('prompt-preview'),input.value.trim(),'cv'));
-input.addEventListener('input',()=>$('prompt-preview').replaceChildren());
+$('preview-json').addEventListener('click',()=>showPreview($('prompt-preview'),editor.getValue().trim(),'json'));
+$('preview-cv').addEventListener('click',()=>showPreview($('prompt-preview'),editor.getValue().trim(),'cv'));
 // A block owns a command definition; execution is a separate explicit action.
 function clearResult(entry) {
     entry.querySelectorAll('.logos-list').forEach(el=>el._logosGrid?.close(false));
@@ -104,14 +102,13 @@ function createBlock(command) {
     return {entry,run};
 }
 function setBusy(busy) {
-    input.disabled=button.disabled=busy;
+    button.disabled=busy;editor.setDisabled(busy);
     document.querySelectorAll('.logos-block-run,.logos-preview-button').forEach(el=>el.disabled=busy);
-    tools?.enable(!busy);
 }
 async function executeBlock(entry,command,run) {
     if(button.disabled) return;
-    tools?.close(); completion?.close(); setBusy(true);
-    commands.push(command); cursor=commands.length; draft='';
+    editor.closePopups(); setBusy(true);
+    editor.rememberCommand(command);
     clearResult(entry);
     const pending=node('div','実行中...','meta');entry.append(pending);
     let closeLabel='エラーブロックを削除';
@@ -129,29 +126,32 @@ async function executeBlock(entry,command,run) {
 }
 $('prompt').addEventListener('submit',async e=>{
     e.preventDefault(); if(button.disabled) return;
-    const command=input.value.trim(); if(!command) return;
+    const command=editor.getValue().trim(); if(!command) return;
     const {entry,run}=createBlock(command);
-    input.value=''; $('prompt-preview').replaceChildren(); await executeBlock(entry,command,run);
-    input.focus(); $('prompt').scrollIntoView({block:'nearest'});
-});
-input.addEventListener('keydown', e => {
-    if (!['ArrowUp','ArrowDown'].includes(e.key) || e.isComposing || !commands.length) return;
-    e.preventDefault();
-    if (cursor === commands.length) draft = input.value;
-    cursor = Math.max(0, Math.min(commands.length, cursor + (e.key === 'ArrowUp' ? -1 : 1)));
-    input.value = cursor === commands.length ? draft : commands[cursor];
-    $('prompt-preview').replaceChildren();
-    input.setSelectionRange(input.value.length, input.value.length);
+    editor.setValue('',{notify:true}); await executeBlock(entry,command,run);
+    editor.focus(); $('prompt').scrollIntoView({block:'nearest'});
 });
 fetch('api/config').then(r => {if (!r.ok) throw Error('設定取得失敗'); return r.json();}).then(value => {
     config = value;
-    tools=FRBLogosCommandTools.mount(input,config.completion,()=>completion, saved=>{commands.splice(0,commands.length,...saved.slice().reverse());cursor=commands.length;});
-    completion=FRBLogosCompletion.mount(input, $('prompt'), config.completion, tools);
-    tools.load();
+    // Console supplies transport and execution policy. Shared Editor only edits the expression.
+    async function historyRequest(payload) {
+        const response=await fetch('api/history',payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{});
+        const result=await response.json();
+        if(!response.ok||result.error)throw Error(result.error||'履歴取得失敗');
+        return result;
+    }
+    editor=FRBLogosEditor.mount($('logos-editor'),{
+        catalog:config.completion,initialValue:config.example,placeholder:'次の業務記述...',disabled:true,
+        ids:{input:'command',favorite:'favorite',history:'command-history',tree:'capability-tree',popup:'logos-completion'},
+        historyStore:{read:()=>historyRequest(),add:(kind,command)=>historyRequest({kind,command,action:'add'}),delete:command=>historyRequest({command,action:'delete'})},
+        onChange:()=>$('prompt-preview').replaceChildren(),
+        onNotice:message=>$('command-notice').textContent=message,
+        onSubmit:()=>{if(!button.disabled)$('prompt').requestSubmit(button);}
+    });
     if(config.document) {
         const title=node('h2',config.document.title,'logos-document-title');
         history.before(title);
         config.document.blocks.forEach(block=>createBlock(block.command));
     }
-    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · Ctrl+Space / 右クリック 候補 · 更新操作は確認後に実行'; input.value = config.example; setBusy(false); input.focus();
+    $('mode').textContent = config.mode; if(config.work) document.querySelector('footer').textContent = 'Enter 実行 · ↑↓ コマンド履歴 · Ctrl+Space / 右クリック 候補 · 更新操作は確認後に実行'; setBusy(false); editor.focus();
 }).catch(err => {$('mode').textContent = err.message;});

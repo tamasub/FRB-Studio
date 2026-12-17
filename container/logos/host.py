@@ -12,7 +12,7 @@ from .engine.work_document import load_document
 from components.data_explorer.output_cv import resolve_outputs
 
 ROOT = Path(__file__).resolve().parent
-ASSETS = ('components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css', 'components/data_explorer/data_explorer.css', 'components/wagamama_graph/wagamama_graph.css', 'components/wagamama_graph/wagamama_graph.js', 'components/wagamama_graph/list_set_graph.js',  'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/grid/grid.js','components/data_explorer/data_explorer.js')
+ASSETS = ('components/logos_editor/logos_editor.css', 'components/logos_editor/completion.js', 'components/logos_editor/command_tools.js', 'components/logos_editor/logos_editor.js', 'components/context_menu/context_menu.css', 'components/context_menu/context_menu.js', 'components/grid/grid.css','wwwroot/js/components/choice_combo/choice_combo.css', 'components/data_explorer/data_explorer.css', 'components/wagamama_graph/wagamama_graph.css', 'components/wagamama_graph/wagamama_graph.js', 'components/wagamama_graph/list_set_graph.js',  'components/keyboarder_ex_web/keyboarder_ex_web.css', 'components/data_aggregation/aggregation_explorer.css', 'components/keyboarder_ex_web/keyboarder_ex_web.js', 'wwwroot/js/responsibilities/smart_search_engine.js', 'wwwroot/js/components/choice_combo/choice_combo.js', 'wwwroot/js/ui/studio_smart_search_editor.js', 'wwwroot/js/ui/studio_smart_search_help.js', 'wwwroot/js/responsibilities/grid_aggregator.js', 'components/value_formatter/value_formatter.js', 'components/explorer_viewdef/explorer_viewdef.js', 'components/markdown_core/markdown_core.js', 'components/data_aggregation/aggregation_core.js', 'components/data_aggregation/aggregation_view.js', 'components/data_aggregation/aggregation_explorer.js', 'components/grid/grid.js','components/data_explorer/data_explorer.js')
 
 class ConsoleHost:
     def __init__(self, config_root, source=get_articles, mode='サンプルデータ', *, git_runner=None, history_path=None, document_path=None, node=None, sql_confirm=None):
@@ -20,7 +20,7 @@ class ConsoleHost:
         command_history = CommandHistory(history_path)
         studio = ROOT.parents[1]
         files = {a: studio / a for a in ASSETS}
-        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'completion.js': ROOT/'console_ui/completion.js', 'command_tools.js': ROOT/'console_ui/command_tools.js', 'console.css': ROOT/'console_ui/console.css'})
+        files.update({'': ROOT/'console_ui/index.html', 'console.js': ROOT/'console_ui/console.js', 'console.css': ROOT/'console_ui/console.css'})
         for path in files.values():
             if not path.is_file(): raise FileNotFoundError(str(path))
         config_root = Path(config_root)
