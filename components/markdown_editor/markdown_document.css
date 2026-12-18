@@ -96,7 +96,13 @@
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-heading-6,.frb-markdown-editor .frb-readme-html h6{font-size:var(--frb-document-h6);}
 .frb-markdown-editor .frb-readme-html :is(h1,h2,h3,h4,h5,h6){font-weight:var(--frb-document-heading-weight);color:var(--frb-document-text);line-height:1.5;}
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror :is(.frb-strong,.frb-readme-html strong,.frb-readme-html b){font-weight:var(--frb-document-heading-weight);}
-.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote{border-inline-start:4px solid var(--frb-document-quote-rule);padding-inline-start:.7em;color:var(--frb-document-quote);}
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote{--frb-quote-rule-width:4px;--frb-quote-padding:.7em;border-inline-start:var(--frb-quote-rule-width) solid var(--frb-document-quote-rule);padding-inline-start:var(--frb-quote-padding);color:var(--frb-document-quote);}
+/* The editable Markdown prefix occupies the existing rule/gutter, not body space. */
+.frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror pre.frb-quote .frb-quote-prefix{
+  display:inline-block;box-sizing:border-box;white-space:pre;text-align:end;
+  width:calc(var(--frb-quote-rule-width) + var(--frb-quote-padding));
+  margin-inline-start:calc(-1 * (var(--frb-quote-rule-width) + var(--frb-quote-padding)));
+}
 /* Images have no resting frame. The source overlay and resize handle remain functional. */
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-readme-preview{border:0;border-radius:0;padding:0;}
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-readme-html img{border:0;max-width:100%;}

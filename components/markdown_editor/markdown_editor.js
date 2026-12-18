@@ -218,6 +218,14 @@
           gesture.single=gesture.plain&&repeat==='single';return {};},
         extraKeys:{Tab:cm=>this._listKey('Tab'), 'Shift-Tab':cm=>this._listKey('Shift-Tab'), Enter:cm=>this._listKey('Enter'), 'Shift-Enter':cm=>this._listKey('Shift-Enter'), Backspace:cm=>this._listKey('Backspace')},readOnly:this._readonly||!this._enabled});
       this.cm.getInputField().setAttribute('aria-label',this.options.label||'Markdown 編集');
+      // Formatting shortcuts are another entry point to the shared snippet commands.
+      this.cm.on('keydown',(cm,e)=>{
+        if(this._composing||e.isComposing||e.keyCode===229||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey))return;
+        const id=({b:'bold',i:'italic'})[e.key.toLowerCase()];
+        if(!id||!global.FRBMarkdownSnippets)return;
+        e.preventDefault();e.stopPropagation();
+        if(!cm.getOption('readOnly'))global.FRBMarkdownSnippets.apply(this,id);
+      });
       // CM's selection layer is normally behind decorated line backgrounds.
       this.cm.display.selectionDiv.classList.add('frb-cm-selection-layer');
       this.cm.on('beforeSelectionChange',(cm,selection)=>{
@@ -1062,7 +1070,7 @@
           }
           let start=note?trimPrefix:0;let m=note||structure?.owner?null:/^( {0,3})(#{1,6})([ \t]+)(?=\S)/.exec(s);
           if(m){this._line(i,'heading-'+m[2].length);this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
-          else if(block?.type==='quote'&&(m=/^([ \t]*)(>)([ \t]?)/.exec(s))){this._line(i,'quote');if(m[1].length)this._mark(i,0,m[1].length,{collapsed:true,clearOnEnter:true});if(this.options.compact)this._syntax(i,m[1].length,m[1].length+1,a,'│');else this._syntax(i,m[1].length,m[0].length,a);start=m[0].length;}
+          else if(block?.type==='quote'&&(m=/^([ \t]*)(>)([ \t]?)/.exec(s))){this._line(i,'quote');if(m[1].length)this._mark(i,0,m[1].length,{collapsed:true,clearOnEnter:true});if(this.options.compact)this._syntax(i,m[1].length,m[1].length+1,a,'│');else if(a)this._mark(i,m[1].length,m[0].length,{className:'frb-syntax frb-quote-prefix'});else this._syntax(i,m[1].length,m[0].length,false);start=m[0].length;}
           else {const li=lists.get(i);
             if(li?.kind==='code'){
               this._line(i,'indented-code');if(li.owner){this._line(i,'nested-block');this._line(i,'list-depth-'+Math.min(24,li.depth));}
