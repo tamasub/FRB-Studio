@@ -105,6 +105,8 @@
     }
 
     if (event.key === 'Enter') {
+      // The composite editor and its portalled candidate popup own Enter.
+      if (typeof fieldControlOwnsEnter === 'function' && fieldControlOwnsEnter(target)) return;
       // Smart Search completion owns Enter while its candidate popup is open.
       // This document-level capture listener runs before the input/filter listeners;
       // without the hand-off, Enter triggers Search instead of confirming a candidate.

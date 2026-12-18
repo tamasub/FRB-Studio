@@ -51,5 +51,10 @@ key(pick,'Enter');assert.equal(actions.pop(),'search');
 // Ctrl+Enter is never the implicit apply operation in single-line editors.
 detail.open=true;
 key(editor,'Enter',{ctrlKey:true});assert.equal(actions.length,0);
+// A composite editor reserves Enter for its own completion/input.
+ctx.fieldControlOwnsEnter=target=>target.logos===true;
+let logos=new El();logos.editor=true;logos.logos=true;
+assert.equal(key(logos,'Enter').defaultPrevented,false);assert.equal(actions.length,0);
+key(editor,'Enter');assert.equal(actions.pop(),'apply');
 detail.open=false;
-console.log('Studio keyboard standard policy: PASS (14 scenarios)');
+console.log('Studio keyboard standard policy: PASS (16 scenarios)');

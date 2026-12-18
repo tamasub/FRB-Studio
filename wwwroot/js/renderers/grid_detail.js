@@ -1191,6 +1191,10 @@ function getControlValue(el) {
 }
 
 function setControlValue(el, value) {
+  if (el?._studioFieldEditor?.setValue) {
+    el._studioFieldEditor.setValue(value);
+    return;
+  }
   if (el?.dataset?.studioBooleanControl === 'tristate') {
     studioSetBooleanCheckboxState(el, value);
     return;

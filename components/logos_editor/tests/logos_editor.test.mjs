@@ -12,6 +12,7 @@ function harness(){
         append(...nodes){this.childNodes.push(...nodes);}
         replaceChildren(...nodes){this.childNodes=nodes;}
         setAttribute(k,v){this.attributes[k]=v;}
+        removeAttribute(k){delete this.attributes[k];}
         closest(){return this.ownerDocument.modal??null;}
         querySelector(){return null;}
         focus(){this.ownerDocument.activeElement=this;}
@@ -108,4 +109,48 @@ test('injected store owns persistence; favorites, history recall/delete, draft a
     // No onSubmit: Enter is consumed, not submitted to the surrounding form.
     assert.equal(event(b.input,'keydown',{key:'Enter'}).defaultPrevented,true);
     b.editor.destroy();
+});
+
+test('constitutional comparison vocabulary: existing dotted names and two linked arguments',()=>{
+    const {mount,window}=harness();
+    const view=JSON.parse(readFileSync(new URL('../../../defs/fielddefs/cross_field_logos_definitions_view_def_v0_1.json',import.meta.url),'utf8'));
+    const ref=view.views[0].sections[1].fields.find(f=>f.field==='logos').edit.logosCatalogRef;
+    const catalog=JSON.parse(readFileSync(new URL('../../../fielddefs/'+ref,import.meta.url),'utf8'));
+    catalog.context.choice_sets={field_paths:['left','right','nested[].value'].map(value=>({value,label:value}))};
+    const a=mount({catalog});
+    const choose=(value)=>{assert(a.combo.items.some(item=>item.value===value),value);a.combo.choose(value);};
+    a.input.setSelectionRange(0,0);event(a.input,'contextmenu');
+    choose('全画面項目.');choose('関連項目チェック.');
+    assert.deepEqual([...a.combo.items].map(item=>item.value),['<(','≦(','=(','≠(','≧(','>(']);
+    choose('≦(');choose('left,');choose('right)');
+    assert.equal(a.editor.getValue(),'全画面項目.関連項目チェック.≦(left,right)');
+    const src='全画面項目.関連項目チェック.≦(nested[].value,right)';
+    a.editor.setValue(src);const caret=src.indexOf('nested')+4;a.input.setSelectionRange(caret,caret);
+    event(a.input,'contextmenu');choose('left');assert.equal(a.editor.getValue(),'全画面項目.関連項目チェック.≦(left,right)');
+    const invalid='全画面項目.関連項目チェック.≦(unknown,';
+    assert.equal(window.FRBLogosCompletion.choices(invalid,invalid.length,catalog),null);
+    const partial='全画面項目.関連項目チェック.≦(left,';
+    const right=window.FRBLogosCompletion.choices(partial,partial.length,catalog);
+    assert.deepEqual([...right.items].map(item=>item.value),['left)','right)','nested[].value)']);
+    const tree=window.FRBLogosCommandTools.tree(catalog);
+    assert.equal(tree[0].children[0].children[1].path,'全画面項目.関連項目チェック.≦(');
+    a.editor.destroy();
+});
+
+test('all six corrected draft expressions preserve legacy relation semantics and unset policy',()=>{
+    const read=name=>JSON.parse(readFileSync(new URL('../../../fielddefs/'+name,import.meta.url),'utf8'));
+    const old=read('samples/cross_field_compare_operator_matrix_v0_1.json');
+    const now=read('samples/cross_field_logos_compare_v0_1.json');
+    const defs=read('catalogs/cross_field_logos_catalog_v0_1.json').work.members.cross_field_definition;
+    const symbolByCode={'LT':'<','LTE':'≦','EQ':'=','NE':'≠','GTE':'≧','GT':'>'};
+    assert.equal(now.cross_field_constraints.length,old.cross_field_constraints.length);
+    for(const legacy of old.cross_field_constraints){
+        const item=now.cross_field_constraints.find(x=>x.id===legacy.id);
+        const symbol=symbolByCode[legacy.operator];
+        assert.equal(item.logos,'全画面項目.関連項目チェック.'+symbol+'('+legacy.left_field_path.slice(2)+','+legacy.right_field_path.slice(2)+')');
+        assert.equal(item.unset_policy,legacy.unset_policy);
+        assert.equal(defs[symbol].operator,legacy.operator);
+        assert.equal(defs[symbol].constraint_type,legacy.constraint_type);
+        assert.equal(defs[symbol].parameters.length,2);
+    }
 });

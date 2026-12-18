@@ -532,5 +532,9 @@
         }
       ]
     }
-  ]
+  ],
+  "cross_field_registration": {
+    "definition_ref": "samples/frb_fft_measurement_cross_field_logos_v0_1.json",
+    "mode": "draft_test"
+  }
 }

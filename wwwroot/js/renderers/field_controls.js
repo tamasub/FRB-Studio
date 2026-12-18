@@ -1142,7 +1142,10 @@ function createInput(field, value, prefix, readonlyOverride=false, row=null, gd=
   label.textContent = (field.caption ?? field.field) + shortcut;
   wrap.appendChild(label);
 
-  const input = createFieldControlElement({ field, value, prefix, readonly, row, gd });
+  const rendered = createFieldControlElement({ field, value, prefix, readonly, row, gd });
+  const input = rendered.control ?? rendered;
+  const element = rendered.element ?? rendered;
+  if (rendered.control) input._studioFieldEditor = rendered;
   input.dataset.field = field.field;
   input.dataset.type = field.type ?? 'text';
   input.dataset.prefix = prefix;
@@ -1150,7 +1153,7 @@ function createInput(field, value, prefix, readonlyOverride=false, row=null, gd=
   if (input.dataset.studioBooleanControl === 'tristate') {
     studioAppendBooleanCheckboxShell(wrap, input);
   } else {
-    wrap.appendChild(input);
+    wrap.appendChild(element);
   }
 
   // v0.18.132 Live View Design:
@@ -1182,6 +1185,7 @@ function renderHeader() {
   const section = $('headerSection');
   $('headerCaption').textContent = def.caption ?? 'Header';
   const form = $('headerForm');
+  if (typeof disposeFieldControlEditors === 'function') disposeFieldControlEditors(form);
   form.innerHTML = '';
   // v0.18.60-header-detail-visible + follow-up:
   // Header / 基本情報も Detail と同じ isFieldVisibleInDetail 契約を使う。
@@ -1207,6 +1211,7 @@ function renderSearch() {
   const smartError = $('studioSmartSearchError');
   if (smartError) { smartError.hidden = true; smartError.textContent = ''; }
   const form = $('searchForm');
+  if (typeof disposeFieldControlEditors === 'function') disposeFieldControlEditors(form);
   form.innerHTML = '';
   if (!gd) {
     // A ViewDef can omit the active Grid (e.g. a Form-only section group).

@@ -16,7 +16,7 @@ class CrossFieldVerificationService {
     this.valueValidator = valueValidator ?? new DefinitionValueValidator();
   }
 
-  derive(constraint={}, fieldDefinitionDocument={}, registryOverride=null) {
+  resolve(constraint={}, fieldDefinitionDocument={}, registryOverride=null) {
     const registry = registryOverride ?? this.registry;
     const constraintId = String(constraint?.id ?? '').trim();
     const constraintType = String(constraint?.constraint_type ?? '').trim();
@@ -64,6 +64,45 @@ class CrossFieldVerificationService {
       ));
     }
 
+    const status = issues.length > 0
+      ? 'INVALID'
+      : ((leftContract?.resolution_status === 'PARTIAL' || rightContract?.resolution_status === 'PARTIAL') ? 'PARTIAL' : 'READY');
+    return {
+      schema_version: 'cross_field_constraint_resolution_v0_1',
+      status,
+      constraint_id: constraintId,
+      constraint_type: constraintType,
+      operator,
+      unset_policy: unsetPolicy,
+      left_field_path: leftFieldPath,
+      right_field_path: rightFieldPath,
+      left_contract: definitionVerificationClone(leftContract),
+      right_contract: definitionVerificationClone(rightContract),
+      comparable_family: comparableFamily,
+      issues,
+      source: {
+        constraint_id: constraintId,
+        constraint_type: constraintType,
+        operator,
+        unset_policy: unsetPolicy,
+        left_field_path: leftFieldPath,
+        right_field_path: rightFieldPath,
+        left_validation_type_id: leftContract?.validation_type_id ?? '',
+        right_validation_type_id: rightContract?.validation_type_id ?? '',
+        registry_version: registry?.registry_version ?? '',
+        registry_schema_version: registry?.schema_version ?? '',
+        left_validation_type_contract_version: leftContract?.source?.validation_type_contract_version ?? '',
+        right_validation_type_contract_version: rightContract?.source?.validation_type_contract_version ?? ''
+      }
+    };
+  }
+
+  derive(constraint={}, fieldDefinitionDocument={}, registryOverride=null) {
+    const resolution = this.resolve(constraint, fieldDefinitionDocument, registryOverride);
+    const {constraint_id:constraintId, constraint_type:constraintType, operator,
+      unset_policy:unsetPolicy, left_field_path:leftFieldPath, right_field_path:rightFieldPath,
+      left_contract:leftContract, right_contract:rightContract, comparable_family:comparableFamily} = resolution;
+    const issues = [...resolution.issues];
     let values = null;
     if (issues.length === 0) {
       values = this.#deriveComparableTriplet(comparableFamily, leftContract, rightContract);
@@ -124,20 +163,7 @@ class CrossFieldVerificationService {
         reject_count: testPatterns.filter(pattern => pattern.expected?.outcome === 'REJECT').length,
         issue_count: issues.length
       },
-      source: {
-        constraint_id: constraintId,
-        constraint_type: constraintType,
-        operator,
-        unset_policy: unsetPolicy,
-        left_field_path: leftFieldPath,
-        right_field_path: rightFieldPath,
-        left_validation_type_id: leftContract?.validation_type_id ?? '',
-        right_validation_type_id: rightContract?.validation_type_id ?? '',
-        registry_version: registry?.registry_version ?? '',
-        registry_schema_version: registry?.schema_version ?? '',
-        left_validation_type_contract_version: leftContract?.source?.validation_type_contract_version ?? '',
-        right_validation_type_contract_version: rightContract?.source?.validation_type_contract_version ?? ''
-      }
+      source: resolution.source
     };
   }
 

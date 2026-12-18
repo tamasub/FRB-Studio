@@ -6,6 +6,16 @@
   "type": "object",
   "additionalProperties": true,
   "properties": {
+    "cross_field_registration": {
+      "description": "Draft関連項目登録チェック試験。未指定は従来保存。定義JSONはfielddefs相対パス。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["definition_ref", "mode"],
+      "properties": {
+        "definition_ref": { "type": "string", "minLength": 1 },
+        "mode": { "const": "draft_test" }
+      }
+    },
     "app": {
       "type": "object",
       "additionalProperties": true,
@@ -819,7 +829,8 @@
         "objectArray",
         "stringArray",
         "chat",
-        "fieldGroup"
+        "fieldGroup",
+        "logos-editor"
       ],
       "description": "dateはYYYY-MM-DDの日付のみ、datetimeは時刻を含む日時を表す。既存datetime資産は互換維持し、新規・改定ViewDefから意味に応じて分離する。"
     },

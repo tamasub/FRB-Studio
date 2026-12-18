@@ -17,6 +17,7 @@
         const listen=(el,event,fn)=>el.addEventListener(event,fn,{signal:life.signal});
         const identify=(el,key)=>{if(ids[key])el.id=ids[key];return el;};
         root.classList.add('frb-logos-editor');
+        root.setAttribute('data-frb-editor-enter','true');
         const box=create('div','logos-command-box');
         const input=identify(create('input','logos-editor-input'),'input');
         input.type='text';input.setAttribute('aria-label',options.label??'業務記述');
@@ -34,9 +35,9 @@
         const notice=onNotice?null:create('div','logos-editor-notice');
         if(notice){notice.setAttribute('role','status');notice.hidden=true;root.append(notice);}
         let lastValue=input.value, commands=[], cursor=0, draft='', disposed=false, composing=false, completion;
-        function changed() {
+        function changed(origin='programmatic') {
             if(disposed||lastValue===input.value)return;
-            lastValue=input.value;onChange(lastValue);
+            lastValue=input.value;onChange(lastValue, origin);
         }
         function setValue(value,{notify=false}={}) {
             if(disposed)return;
@@ -48,18 +49,18 @@
             commands=[...saved].reverse();cursor=commands.length;draft='';
         }
         const tools=g.FRBLogosCommandTools.mount(input,normalizedCatalog,()=>completion,{
-            plus,down,help,historyStore,onHistory:setHistory,onChange:changed,
+            plus,down,help,historyStore,onHistory:setHistory,onChange:()=>changed('selection'),
             onNotice:message=>{if(onNotice)onNotice(message);else{notice.hidden=!message;notice.textContent=message;}}
         });
-        completion=g.FRBLogosCompletion.mount(input,root,normalizedCatalog,tools,{popupId:ids.popup,onChange:changed});
+        completion=g.FRBLogosCompletion.mount(input,root,normalizedCatalog,tools,{popupId:ids.popup,onChange:()=>changed('selection')});
         function closePopups(){tools.close();completion.close();}
         function setDisabled(flag){
             if(disposed)return;
             input.disabled=!!flag;tools.enable(!flag);if(flag)closePopups();
         }
-        listen(input,'input',event=>{if(!composing&&!event.isComposing)changed();});
+        listen(input,'input',event=>{if(!composing&&!event.isComposing)changed('input');});
         listen(input,'compositionstart',()=>{composing=true;});
-        listen(input,'compositionend',()=>{composing=false;changed();});
+        listen(input,'compositionend',()=>{composing=false;changed('compositionend');});
         listen(input,'keydown',event=>{
             if(event.defaultPrevented||event.isComposing||event.keyCode===229||composing||input.disabled)return;
             if(event.key==='Enter'){
@@ -77,11 +78,11 @@
         setDisabled(disabled);
         const ready=tools.load();
         return Object.freeze({
-            getValue:()=>input.value,setValue,setDisabled,closePopups,ready,
+            getValue:()=>input.value,getControlElement:()=>input,setValue,setDisabled,closePopups,ready,
             focus:()=>{if(!disposed)input.focus();},
             // A caller reports a used command for local navigation; no execution or history writes occur here.
             rememberCommand(command){if(!disposed){commands.push(String(command));cursor=commands.length;draft='';}},
-            destroy(){if(disposed)return;disposed=true;life.abort();tools.destroy();completion.destroy();root.replaceChildren();root.classList.remove('frb-logos-editor');}
+            destroy(){if(disposed)return;disposed=true;life.abort();tools.destroy();completion.destroy();root.replaceChildren();root.classList.remove('frb-logos-editor');root.removeAttribute('data-frb-editor-enter');}
         });
     }
     g.FRBLogosEditor=Object.freeze({mount});

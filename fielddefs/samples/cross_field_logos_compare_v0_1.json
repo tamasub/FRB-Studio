@@ -1,0 +1,47 @@
+{
+  "schema_version": "cross_field_logos_definition_data_v0_1",
+  "document_type": "cross_field_logos_definition",
+  "view_def": "fielddefs/cross_field_logos_definitions_view_def_v0_1.json",
+  "definition_id": "studio.cross_field.compare.logos",
+  "title": "関連項目チェック — Logos比較6演算子",
+  "status": "draft",
+  "field_definition_ref": "samples/cross_field_compare_single_fields_v0_1.json",
+  "cross_field_constraints": [
+    {
+      "id": "operator_lt",
+      "logos": "全画面項目.関連項目チェック.<(left,right)",
+      "note": "",
+      "unset_policy": "REJECT_IF_EITHER_UNSET"
+    },
+    {
+      "id": "operator_lte",
+      "logos": "全画面項目.関連項目チェック.≦(left,right)",
+      "note": "",
+      "unset_policy": "REJECT_IF_EITHER_UNSET"
+    },
+    {
+      "id": "operator_eq",
+      "logos": "全画面項目.関連項目チェック.=(left,right)",
+      "note": "",
+      "unset_policy": "REJECT_IF_EITHER_UNSET"
+    },
+    {
+      "id": "operator_ne",
+      "logos": "全画面項目.関連項目チェック.≠(left,right)",
+      "note": "",
+      "unset_policy": "REJECT_IF_EITHER_UNSET"
+    },
+    {
+      "id": "operator_gte",
+      "logos": "全画面項目.関連項目チェック.≧(left,right)",
+      "note": "",
+      "unset_policy": "REJECT_IF_EITHER_UNSET"
+    },
+    {
+      "id": "operator_gt",
+      "logos": "全画面項目.関連項目チェック.>(left,right)",
+      "note": "",
+      "unset_policy": "REJECT_IF_EITHER_UNSET"
+    }
+  ]
+}

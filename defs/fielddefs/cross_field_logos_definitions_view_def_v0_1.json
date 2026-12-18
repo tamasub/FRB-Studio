@@ -1,0 +1,135 @@
+{
+  "app": {
+    "name": "FRB Studio / JSON Object Studio",
+    "version": "cross-field-logos-v0.1-symbols"
+  },
+  "currentDataDisplay": {
+    "titlePath": "$.title",
+    "subtitlePath": "$.definition_id",
+    "showDataPath": true
+  },
+  "views": [
+    {
+      "id": "cross_field_logos_definitions",
+      "caption": "関連項目チェック（Logos）",
+      "layout": {
+        "detailDialog": "wide"
+      },
+      "sections": [
+        {
+          "id": "header",
+          "caption": "関連項目定義",
+          "type": "form",
+          "dataPath": "$",
+          "fields": [
+            {
+              "field": "title",
+              "caption": "Title",
+              "type": "text",
+              "readonly": true,
+              "width": 300,
+              "edit": {
+                "visible": true
+              }
+            },
+            {
+              "field": "target_view_def",
+              "caption": "登録対象ViewDef",
+              "type": "text",
+              "readonly": true,
+              "width": "FULL",
+              "edit": {
+                "visible": true
+              }
+            },
+            {
+              "field": "field_definition_ref",
+              "caption": "単項目定義参照",
+              "type": "text",
+              "readonly": true,
+              "width": "FULL",
+              "edit": {
+                "visible": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "cross_field_constraints",
+          "caption": "関連項目チェック",
+          "type": "grid",
+          "dataPath": "$.cross_field_constraints",
+          "keyField": "id",
+          "fields": [
+            {
+              "field": "id",
+              "caption": "Constraint ID",
+              "type": "text",
+              "grid": {
+                "visible": true,
+                "width": 180
+              },
+              "edit": {
+                "visible": true
+              }
+            },
+            {
+              "field": "logos",
+              "caption": "Logos記述",
+              "type": "logos-editor",
+              "width": "FULL",
+              "grid": {
+                "visible": true,
+                "width": 550
+              },
+              "edit": {
+                "visible": true,
+                "logosCatalogFieldSource": {
+                  "refPath": "$.field_definition_ref",
+                  "choiceSet": "field_paths"
+                },
+                "logosCatalogRef": "catalogs/cross_field_logos_catalog_v0_1.json"
+              }
+            },
+            {
+              "field": "unset_policy",
+              "caption": "未設定時の扱い（評価契約）",
+              "type": "select",
+              "options": [
+                {
+                  "cd": "ACCEPT_IF_EITHER_UNSET",
+                  "name": "未設定ならOK"
+                },
+                {
+                  "cd": "REJECT_IF_EITHER_UNSET",
+                  "name": "未設定ならNG"
+                }
+              ],
+              "readonly": true,
+              "grid": {
+                "visible": false
+              },
+              "edit": {
+                "visible": true,
+                "readonly": true
+              }
+            },
+            {
+              "field": "note",
+              "caption": "Note",
+              "type": "textarea",
+              "width": "FULL",
+              "grid": {
+                "visible": true,
+                "width": 160
+              },
+              "edit": {
+                "visible": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -50,6 +50,18 @@ function choices(source, caret, catalog, selectionEnd=caret){
           const a=start+open+1+tail.at+lead, needle=tail.s.trimStart();
           const used=tokens.slice(0,-1).map(x=>x.s.trim());
           if(mode==='qiita'&&d.columns)return {start:a,needle,items:d.columns.filter(c=>!used.includes(c.name)).map(c=>row(c.name))};
+          // Generic catalog-backed positional arguments. Values are tokens, never executable code.
+          if(d.args==='positional_choices'){
+            const parameters=d.parameters||[], parameter=parameters[tokens.length-1];
+            if(!parameter)return null;
+            const optionsOf=p=>p.choice_set?ctx.choice_sets?.[p.choice_set]||[]:p.choices||[];
+            if(used.some((value,i)=>!optionsOf(parameters[i]).some(option=>String(option.value??option)===value)))return null;
+            const delimiter=tokens.length===parameters.length?')':',';
+            return {start:a,needle,positional:true,delimiter,items:optionsOf(parameter).map(option=>{
+              const value=String(option.value??option);
+              return row(String(option.label??value),value+delimiter,String(option.detail??parameter.name??''));
+            })};
+          }
           if(d.args==='graph_fields')return {start:a,needle,items:(d.fields||[]).filter(n=>!used.includes(n)).map(n=>row(n))};
           if(d.args==='repositories')return {start:a,needle,items:[...(ctx.groups||[]),...(ctx.repositories||[])].filter(n=>!used.includes(n)).map(n=>row(n))};
           if(d.args==='expression')return expression(inner,start+open+1,true,level+1);
@@ -68,7 +80,16 @@ function choices(source, caret, catalog, selectionEnd=caret){
   }
   const result=expression(text,0);if(!result)return null;
   // Replace the current token, not the remainder of the command. Preserve existing parentheses.
-  const rest=source.slice(selectionEnd),suffix=rest.match(/^[^\.．(),（）,，、:：\s]*/u)?.[0]||'';
+  const rest=source.slice(selectionEnd);
+  if(result.positional){
+    // Field paths can contain dots and [] — replace the entire current argument.
+    const suffix=rest.match(/^[^,，、)）]*/u)?.[0]||'';
+    result.end=selectionEnd+suffix.length;
+    if(normalize(source.slice(result.end,result.end+1))===result.delimiter)
+      result.items=result.items.map(item=>({...item,value:item.value.slice(0,-1)}));
+    return result;
+  }
+  const suffix=rest.match(/^[^\.．(),（）,，、:：\s]*/u)?.[0]||'';
   result.end=selectionEnd+suffix.length;
   if(/^[（(]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/\($/,'')}));
   if(/^[.．]/.test(source.slice(result.end)))result.items=result.items.map(x=>({...x,value:x.value.replace(/\.$/,'')}));
@@ -83,9 +104,9 @@ function mount(input,section,catalog,tools,{popupId,onChange=()=>{}}={}){
   const popup=g.FRBChoiceCombo.setupChoices({input,section,popupId,getChoices:()=>active?.items||[],onDeleteChoice:async item=>{if(!historyMode)throw Error('履歴以外は削除できません');const current=active,items=await tools.deleteHistory(item.value);if(active===current)current.items=items;return items;},onCancel:()=>input.focus({preventScroll:true}),onChoose:value=>{
     if(!active)return;
     if(historyMode){historyMode=false;active=null;input.value=value;input.focus();input.setSelectionRange(value.length,value.length);onChange();return;}
-    const {start,end}=active;active=null;
+    const {start,end,positional}=active;active=null;
     input.setRangeText(value,start,end,'end');input.focus({preventScroll:true});onChange();
-    if(/[.(:]$/.test(value))show();
+    if(/[.(:]$/.test(value)||(positional&&value.endsWith(',')))show();
   }});
   function show(){tools?.close();historyMode=false;if(input.disabled||composing)return;const next=choices(input.value,input.selectionStart,catalog,input.selectionEnd);if(!next?.items.length){popup.close();return;}active=next;popup.showChoices(next.needle);}
   listen(input,'keydown',e=>{if(e.isComposing||e.keyCode===229)return;if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();show();}},{capture:true});

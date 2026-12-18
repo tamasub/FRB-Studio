@@ -1203,6 +1203,17 @@ namespace FRBStudio.NativeShell
 
             var arguments = string.Join(" ", argumentTokens.Select(QuoteArgument));
             var launchMode = IsLaunchMode(profile, payload);
+            byte[] stdinBytes = null;
+            if (profile.AcceptJsonStdin)
+            {
+                if (launchMode || !payload.TryGetValue("stdin_json", out var stdinJson) || stdinJson == null)
+                    throw new InvalidOperationException("PROCESS_STDIN_JSON_REQUIRED: " + profile.Id);
+                stdinBytes = Encoding.UTF8.GetBytes(_serializer.Serialize(stdinJson));
+                if (stdinBytes.Length > 16 * 1024 * 1024)
+                    throw new InvalidOperationException("PROCESS_STDIN_JSON_TOO_LARGE: " + profile.Id);
+            }
+            else if (payload.ContainsKey("stdin_json"))
+                throw new InvalidOperationException("PROCESS_STDIN_JSON_NOT_ALLOWED: " + profile.Id);
             var startInfo = new ProcessStartInfo
             {
                 FileName = profile.Executable,
@@ -1211,7 +1222,8 @@ namespace FRBStudio.NativeShell
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = !launchMode,
-                RedirectStandardError = !launchMode
+                RedirectStandardError = !launchMode,
+                RedirectStandardInput = stdinBytes != null
             };
             if (!launchMode)
             {
@@ -1242,14 +1254,17 @@ namespace FRBStudio.NativeShell
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync();
             var stderrTask = process.StandardError.ReadToEndAsync();
+            var stdinTask = stdinBytes == null ? Task.CompletedTask : WriteProcessStdinAsync(process, stdinBytes);
             var timeoutMs = Math.Max(1, profile.TimeoutSeconds) * 1000;
             var exited = await Task.Run(() => process.WaitForExit(timeoutMs));
             if (!exited)
             {
                 try { process.Kill(); } catch { }
+                try { await stdinTask; } catch { }
                 throw new TimeoutException("PROCESS_TIMEOUT: " + profile.Id);
             }
 
+            await stdinTask;
             var stdout = await stdoutTask;
             var stderr = await stderrTask;
             stopwatch.Stop();
@@ -1276,6 +1291,17 @@ namespace FRBStudio.NativeShell
                 ["output_artifacts"] = artifacts,
                 ["message"] = success ? profile.DisplayName + " が完了しました" : profile.DisplayName + " が失敗しました"
             };
+        }
+
+        // Opt-in profile transport: send UTF-8 JSON on stdin, never on the command line
+        // or in temporary user Data files. Close the pipe so readers observe EOF.
+        private static async Task WriteProcessStdinAsync(Process process, byte[] bytes)
+        {
+            using (var stream = process.StandardInput.BaseStream)
+            {
+                await stream.WriteAsync(bytes, 0, bytes.Length);
+                await stream.FlushAsync();
+            }
         }
 
         private object ValidateProcessParameter(NativeProcessParameter spec, object rawValue)

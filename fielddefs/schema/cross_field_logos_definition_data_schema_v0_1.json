@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cross Field Logos Definition Data v0.1 (Draft)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "document_type",
+    "view_def",
+    "definition_id",
+    "title",
+    "status",
+    "field_definition_ref",
+    "cross_field_constraints"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "cross_field_logos_definition_data_v0_1"
+    },
+    "document_type": {
+      "const": "cross_field_logos_definition"
+    },
+    "view_def": {
+      "type": "string",
+      "minLength": 1
+    },
+    "definition_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "draft"
+      ]
+    },
+    "field_definition_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\\.json$"
+    },
+    "cross_field_constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "logos",
+          "unset_policy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "logos": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string"
+          },
+          "unset_policy": {
+            "enum": [
+              "ACCEPT_IF_EITHER_UNSET",
+              "REJECT_IF_EITHER_UNSET"
+            ],
+            "description": "Logos式に含めない既存の関連項目未設定時評価契約。未承認の評価方針変更を含めない。"
+          }
+        }
+      }
+    },
+    "target_view_def": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_document_type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_schema_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "logos_catalog_ref": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "dependentRequired": {
+    "target_view_def": [
+      "target_document_type",
+      "target_schema_version"
+    ],
+    "target_document_type": [
+      "target_view_def",
+      "target_schema_version"
+    ],
+    "target_schema_version": [
+      "target_view_def",
+      "target_document_type"
+    ]
+  }
+}

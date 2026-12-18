@@ -1,0 +1,21 @@
+{
+  "schema_version": "cross_field_logos_definition_data_v0_1",
+  "document_type": "cross_field_logos_definition",
+  "view_def": "fielddefs/cross_field_logos_definitions_view_def_v0_1.json",
+  "definition_id": "frb.fft.measurement.cross_field.logos",
+  "title": "FRB FFT測定データ 登録時の関連項目チェック",
+  "status": "draft",
+  "target_view_def": "frb/frb_fft_field_definition_sample_view_def_v0_1.json",
+  "target_document_type": "frb_fft_measurement_sample",
+  "target_schema_version": "frb_fft_field_definition_sample_data_v0_1",
+  "field_definition_ref": "samples/frb_fft_measurement_field_definitions_v0_2.json",
+  "cross_field_constraints": [
+    {
+      "id": "analysis_start_date_before_end_date",
+      "logos": "全画面項目.関連項目チェック.<(analysis_start_date,analysis_end_date)",
+      "unset_policy": "REJECT_IF_EITHER_UNSET",
+      "note": "分析開始日は分析終了日より前であること（既存の関連項目チェックを移行するためのDraft）。"
+    }
+  ],
+  "logos_catalog_ref": "catalogs/cross_field_logos_catalog_v0_1.json"
+}

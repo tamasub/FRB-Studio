@@ -163,6 +163,20 @@
       "output_globs": [
         "tests/.runtime/definition/*.json"
       ]
+    },
+    {
+      "id": "logos_registration_check",
+      "display_name": "Logos CV登録チェック（試験）",
+      "executable": "python.exe",
+      "working_directory": ".",
+      "timeout_seconds": 30,
+      "fixed_arguments": [
+        "-m",
+        "container.logos.engine.registration_check"
+      ],
+      "accept_json_stdin": true,
+      "parameters": [],
+      "output_globs": []
     }
   ],
   "writable_files": [

@@ -1,0 +1,113 @@
+{
+  "app": {
+    "name": "FRB Studio / JSON Object Studio",
+    "version": "logos-editor-smoke-v0.1"
+  },
+  "currentDataDisplay": {
+    "titlePath": "$.title",
+    "showDataPath": true
+  },
+  "views": [
+    {
+      "id": "logos_editor_smoke",
+      "caption": "Logos Editor Smoke",
+      "sections": [
+        {
+          "id": "rows",
+          "caption": "Logos Editor Smoke",
+          "type": "grid",
+          "dataPath": "$.rows",
+          "keyField": "fixture_id",
+          "fields": [
+            {
+              "field": "fixture_id",
+              "caption": "Fixture ID",
+              "type": "text",
+              "readonly": true,
+              "grid": {
+                "visible": true,
+                "width": 100
+              }
+            },
+            {
+              "field": "logos",
+              "caption": "Logos記述",
+              "type": "logos-editor",
+              "width": "FULL",
+              "grid": {
+                "visible": true,
+                "width": 300
+              },
+              "edit": {
+                "visible": true,
+                "logosCatalog": {
+                  "qiita": {
+                    "roots": [],
+                    "definitions": []
+                  },
+                  "work": {
+                    "roots": {
+                      "FRB": "repo"
+                    },
+                    "members": {
+                      "repo": {
+                        "Git.Status": {
+                          "args": "none",
+                          "result": "repo"
+                        }
+                      }
+                    }
+                  },
+                  "context": {}
+                }
+              }
+            },
+            {
+              "field": "secondary",
+              "caption": "Logos記述（editor指定）",
+              "type": "text",
+              "editor": "logos-editor",
+              "width": "FULL",
+              "grid": {
+                "visible": true,
+                "width": 300
+              },
+              "edit": {
+                "visible": true
+              }
+            },
+            {
+              "field": "locked",
+              "caption": "読取専用",
+              "type": "logos-editor",
+              "readonly": true,
+              "width": "FULL",
+              "grid": {
+                "visible": true,
+                "width": 200
+              },
+              "edit": {
+                "visible": true
+              }
+            },
+            {
+              "field": "note",
+              "caption": "通常テキスト",
+              "type": "text",
+              "grid": {
+                "visible": true,
+                "width": 200
+              },
+              "edit": {
+                "visible": true
+              }
+            }
+          ]
+        }
+      ],
+      "layout": {
+        "detailDialog": "wide"
+      }
+    }
+  ]
+}

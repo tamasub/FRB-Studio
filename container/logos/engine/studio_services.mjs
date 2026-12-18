@@ -16,6 +16,37 @@ if(request.operation==='validate') {
     return validator.validate(resolver.resolve(definition),{state,value});
   });
   process.stdout.write(JSON.stringify(results));
+} else if(request.operation==='resolve_compare_registration') {
+  for(const name of ['definition_verification_common.js','field_contract_resolver.js','definition_value_validator.js',
+    'definition_document_validator.js','cross_field_verification_service.js','cross_field_relation_evaluator.js'])
+    load('wwwroot/js/services/definition/'+name);
+  const registry=JSON.parse(fs.readFileSync(path.join(studio,'data/json/config/validation_type_registry_v0_1.json'),'utf8'));
+  const resolver=new context.CrossFieldVerificationService({registry});
+  const resolution=resolver.resolve(request.constraint,request.field_definition_document);
+  // OPTIONAL date bounds are not authored in the FFT sample. Preserve PARTIAL
+  // as resolution evidence; never fabricate a bound or skip an unresolved
+  // required/policy constraint. The common evaluator validates actual operands.
+  const optionalDateBoundsOnly=contract=>contract?.value_family==='date' &&
+    contract.constraint_resolutions.filter(c=>c.status!=='RESOLVED').every(c=>
+      c.status==='UNRESOLVED' && c.required_by_validation_type===false &&
+      ['minimum_date','maximum_date'].includes(c.constraint));
+  const canEvaluate=resolution.status==='READY' ||
+    (resolution.status==='PARTIAL' && [resolution.left_contract,resolution.right_contract]
+      .every(c=>c?.resolution_status==='READY'||optionalDateBoundsOnly(c)));
+  if(!canEvaluate){
+    process.stdout.write(JSON.stringify({resolution,actual:{outcome:'UNRESOLVED',reason_code:'CROSS_FIELD_RESOLUTION_NOT_READY'}}));
+  } else {
+    function input(fieldPath) {
+      // Registration v0.1 compares one scalar per operand. Array pairing is not inferred.
+      if(fieldPath.includes('[]'))throw Error('配列の比較スコープは未定義です: '+fieldPath);
+      const enumerated=context.definitionDocumentEnumerateInputs(request.document,fieldPath);
+      if(enumerated.issues.length||enumerated.inputs.length!==1)throw Error('比較項目の実体が一意ではありません: '+fieldPath);
+      return enumerated.inputs[0].input;
+    }
+    const operands={left:input(resolution.left_field_path),right:input(resolution.right_field_path)};
+    const actual=new context.CrossFieldRelationEvaluator().evaluate(resolution,{input:operands});
+    process.stdout.write(JSON.stringify({resolution,actual,operands}));
+  }
 } else if(request.operation==='filter') {
   load('wwwroot/js/responsibilities/smart_search_engine.js');
   const where=request.where;

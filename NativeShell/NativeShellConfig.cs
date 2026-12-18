@@ -126,6 +126,7 @@ namespace FRBStudio.NativeShell
         public string[] OutputGlobs { get; private set; } = Array.Empty<string>();
         public string LaunchParameterKey { get; private set; }
         public string LaunchParameterValue { get; private set; }
+        public bool AcceptJsonStdin { get; private set; }
 
         public static NativeProcessProfile FromDictionary(IDictionary<string, object> raw)
         {
@@ -141,7 +142,8 @@ namespace FRBStudio.NativeShell
                 Parameters = NativeShellConfig.GetDictionaryList(raw, "parameters").Select(NativeProcessParameter.FromDictionary).ToArray(),
                 OutputGlobs = NativeShellConfig.GetStringList(raw, "output_globs").ToArray(),
                 LaunchParameterKey = NativeShellConfig.GetString(launch, "key", string.Empty),
-                LaunchParameterValue = NativeShellConfig.GetString(launch, "value", string.Empty)
+                LaunchParameterValue = NativeShellConfig.GetString(launch, "value", string.Empty),
+                AcceptJsonStdin = NativeShellConfig.GetBool(raw, "accept_json_stdin", false)
             };
         }
     }

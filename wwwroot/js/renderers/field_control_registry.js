@@ -35,3 +35,40 @@ function createFieldControlElement(context) {
   if (!factory) throw new Error(`FieldControlRegistry: 未登録のfield controlです: ${key}`);
   return factory(context);
 }
+
+// Composite field editors retain one native value control; the decorated element is
+// only the presentation container. Unmodified native factories still return an element.
+async function prepareFieldControlsForViewDef(def, data) {
+  const required = new Map();
+  function visit(node) {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.field === 'string') {
+      const factory = FieldControlRegistry.get(fieldControlRegistryKey(node));
+      if (typeof factory?.prepare === 'function') {
+        if (!required.has(factory)) required.set(factory, []);
+        required.get(factory).push(node);
+      }
+    }
+    Object.values(node).forEach(visit);
+  }
+  visit(def);
+  for (const [factory, fields] of required) await factory.prepare({def, data, fields});
+}
+
+function disposeFieldControlEditors(root) {
+  root?.querySelectorAll('[data-field]').forEach(control => {
+    const adapter = control._studioFieldEditor;
+    if (adapter) {
+      delete control._studioFieldEditor;
+      adapter.destroy?.();
+    }
+  });
+}
+
+function fieldControlOwnsEnter(target) {
+  if (target?.closest?.('[data-frb-editor-enter]')) return true;
+  const popup = target?.closest?.('[role="listbox"]');
+  if (!popup?.id) return false;
+  return [...target.ownerDocument.querySelectorAll('[data-frb-editor-enter] [aria-controls]')]
+    .some(control => control.getAttribute('aria-controls') === popup.id);
+}

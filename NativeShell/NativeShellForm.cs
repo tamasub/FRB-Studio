@@ -957,6 +957,19 @@ namespace FRBStudio.NativeShell
                     webRoot,
                     CoreWebView2HostResourceAccessKind.DenyCors);
 
+                // Common component sources live outside wwwroot. Map only the
+                // required read-only asset directories; do not expose the app/data root.
+                foreach (var asset in new[] {
+                    new { Host = "frb-studio-logos-editor.local", Folder = "logos_editor" },
+                    new { Host = "frb-studio-keyboarder.local", Folder = "keyboarder_ex_web" }
+                })
+                {
+                    var assetRoot = Path.Combine(_appRoot, "components", asset.Folder);
+                    if (Directory.Exists(assetRoot))
+                        _webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                            asset.Host, assetRoot, CoreWebView2HostResourceAccessKind.DenyCors);
+                }
+
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
                 _webView.CoreWebView2.NavigationStarting += OnNavigationStarting;
                 _webView.CoreWebView2.NewWindowRequested += OnNewWindowRequested;

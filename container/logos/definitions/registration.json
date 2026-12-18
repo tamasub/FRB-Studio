@@ -1,0 +1,12 @@
+{
+  "status": "draft",
+  "defs": [
+    {
+      "id": "エラー情報生成",
+      "def_type": "ActionDef",
+      "executor": "error_information",
+      "input_kind": "registration_violations",
+      "result": "registration_errors"
+    }
+  ]
+}

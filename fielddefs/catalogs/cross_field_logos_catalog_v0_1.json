@@ -1,0 +1,120 @@
+{
+  "catalog_id": "studio.cross_field.logos.compare.v0_1",
+  "status": "draft",
+  "qiita": {
+    "roots": [],
+    "definitions": []
+  },
+  "work": {
+    "roots": {
+      "全画面項目": "screen_fields"
+    },
+    "members": {
+      "screen_fields": {
+        "関連項目チェック": {
+          "args": "none",
+          "result": "cross_field_definition"
+        }
+      },
+      "cross_field_definition": {
+        "<": {
+          "args": "positional_choices",
+          "parameters": [
+            {
+              "name": "左項目",
+              "choice_set": "field_paths"
+            },
+            {
+              "name": "右項目",
+              "choice_set": "field_paths"
+            }
+          ],
+          "result": "constraint",
+          "constraint_type": "studio.cross_field.compare",
+          "operator": "LT"
+        },
+        "≦": {
+          "args": "positional_choices",
+          "parameters": [
+            {
+              "name": "左項目",
+              "choice_set": "field_paths"
+            },
+            {
+              "name": "右項目",
+              "choice_set": "field_paths"
+            }
+          ],
+          "result": "constraint",
+          "constraint_type": "studio.cross_field.compare",
+          "operator": "LTE"
+        },
+        "=": {
+          "args": "positional_choices",
+          "parameters": [
+            {
+              "name": "左項目",
+              "choice_set": "field_paths"
+            },
+            {
+              "name": "右項目",
+              "choice_set": "field_paths"
+            }
+          ],
+          "result": "constraint",
+          "constraint_type": "studio.cross_field.compare",
+          "operator": "EQ"
+        },
+        "≠": {
+          "args": "positional_choices",
+          "parameters": [
+            {
+              "name": "左項目",
+              "choice_set": "field_paths"
+            },
+            {
+              "name": "右項目",
+              "choice_set": "field_paths"
+            }
+          ],
+          "result": "constraint",
+          "constraint_type": "studio.cross_field.compare",
+          "operator": "NE"
+        },
+        "≧": {
+          "args": "positional_choices",
+          "parameters": [
+            {
+              "name": "左項目",
+              "choice_set": "field_paths"
+            },
+            {
+              "name": "右項目",
+              "choice_set": "field_paths"
+            }
+          ],
+          "result": "constraint",
+          "constraint_type": "studio.cross_field.compare",
+          "operator": "GTE"
+        },
+        ">": {
+          "args": "positional_choices",
+          "parameters": [
+            {
+              "name": "左項目",
+              "choice_set": "field_paths"
+            },
+            {
+              "name": "右項目",
+              "choice_set": "field_paths"
+            }
+          ],
+          "result": "constraint",
+          "constraint_type": "studio.cross_field.compare",
+          "operator": "GT"
+        }
+      }
+    }
+  },
+  "context": {}
+}

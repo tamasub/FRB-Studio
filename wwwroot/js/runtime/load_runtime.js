@@ -3,6 +3,8 @@
 
 async function loadFromObjects(defObj, dataObj, label='読み込み完了', dataApiUrl=null, dataDisplayPath=null, dataSourceKind='data') {
   defObj = await resolveFieldTypesForViewDef(defObj);
+  // Load only the shared assets actually requested by this ViewDef, before rendering.
+  if (typeof prepareFieldControlsForViewDef === 'function') await prepareFieldControlsForViewDef(defObj, dataObj);
   currentViewDefReadContract = (typeof extractViewDefReadContract === 'function')
     ? extractViewDefReadContract(defObj)
     : null;

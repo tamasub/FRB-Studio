@@ -53,6 +53,7 @@ function ensureDetailEditorComponentHost() {
     dialog.dataset.editorComponentHostCloseBound = 'true';
     dialog.addEventListener('close', () => {
       detailEditorComponentHost?.destroy();
+      if (typeof disposeFieldControlEditors === 'function') disposeFieldControlEditors(dialog);
     });
   }
 
@@ -238,6 +239,7 @@ function refreshDetailConditionalVisibility(event) {
   [...$('detailForm').querySelectorAll('[data-field]')].find(el => el.dataset.field === fieldName)?.focus();
 }
 function renderDetailForRow(row) {
+  if (typeof disposeFieldControlEditors === 'function') disposeFieldControlEditors($('detailDialog'));
   detailVisibilityDraft = cloneData(row);
   if (typeof clearStudioJsonRoundTripDiff === 'function') clearStudioJsonRoundTripDiff();
   const gd = gridDef();
@@ -589,9 +591,9 @@ function applyHeaderEdits() {
   }
 }
 
-function saveAsJson() {
-  applyHeaderEdits();
-  const blob = new Blob([JSON.stringify(sourceData, null, 2)], {type: 'application/json'});
+function saveAsJson(validatedPayload = null) {
+  if (validatedPayload === null) applyHeaderEdits();
+  const blob = new Blob([validatedPayload === null ? JSON.stringify(sourceData, null, 2) : JSON.stringify(JSON.parse(validatedPayload), null, 2)], {type: 'application/json'});
   const a = document.createElement('a');
   const ts = typeof studioFormatFileTimestamp === 'function' ? studioFormatFileTimestamp() : new Date().toLocaleString('sv-SE').replace(/[-: ]/g, '').slice(0, 15);
   a.href = URL.createObjectURL(blob);
@@ -800,7 +802,37 @@ async function runSaveOverwriteJson() {
     ensureViewDefNameInData(sourceData, lastLoadedDefName || selectedDefName());
   }
 
-  const writeBackSaved = await writeBackVirtualDataEdits();
+  // Draft registration check is performed before any persistence, using the
+  // exact candidate JSON. Do not acknowledge data edited during CV execution.
+  let approvedRegistrationPayload = null;
+  let registrationRevision = null;
+  if (typeof viewDef !== 'undefined' && viewDef?.cross_field_registration) {
+    if (systemAppSettingsMode || currentDataSourceKind === 'viewdef' ||
+        sourceData?.data_source?.type === 'sqlite' || virtualDataArrayConfigOf(viewDef).length) {
+      setStatus('この保存経路は関連項目チェック試験の対象外です。保存しませんでした。', { kind: 'error', sticky: true });
+      return false;
+    }
+    if (typeof runLogosRegistrationGate !== 'function') {
+      setStatus('関連項目チェック実行基盤がありません。保存しませんでした。', { kind: 'error', sticky: true });
+      return false;
+    }
+    const originalSource = sourceData;
+    const originalDef = viewDef;
+    const originalApi = currentDataApiUrl;
+    const registrationGuard = window.FrbJsonObjectUnsavedGuard;
+    registrationRevision = registrationGuard?.captureSaveState?.();
+    const candidate = JSON.stringify(sourceData);
+    if (!await runLogosRegistrationGate(viewDef, candidate)) return false;
+    if (sourceData !== originalSource || viewDef !== originalDef || currentDataApiUrl !== originalApi ||
+        JSON.stringify(sourceData) !== candidate || (registrationRevision &&
+        registrationGuard.captureSaveState()?.draftRevision !== registrationRevision.draftRevision)) {
+      setStatus('関連項目チェック中に編集されました。もう一度保存してください。', { kind: 'error', sticky: true });
+      return false;
+    }
+    approvedRegistrationPayload = candidate;
+  }
+
+  const writeBackSaved = approvedRegistrationPayload !== null ? [] : await writeBackVirtualDataEdits();
   if (writeBackSaved.length) {
     const names = writeBackSaved.map(x => `${x.name}: ${x.updated}件`).join(' / ');
     setStatus(`主対象JSONを上書き保存しました: ${names}`);
@@ -811,7 +843,7 @@ async function runSaveOverwriteJson() {
 
   if (!currentDataApiUrl) {
     setStatus('API読み込みではないため、別名保存します（上書き保存するには /api/data/xxx.json で読み込んでください）');
-    saveAsJson();
+    saveAsJson(approvedRegistrationPayload);
     return true;
   }
 
@@ -832,8 +864,12 @@ async function runSaveOverwriteJson() {
   }
 
   const savePayload = JSON.stringify(saveDocument);
+  if (approvedRegistrationPayload !== null && savePayload !== approvedRegistrationPayload) {
+    setStatus('関連項目チェック後に保存内容が変更されました。保存しませんでした。', { kind: 'error', sticky: true });
+    return false;
+  }
   const saveGuard = window.FrbJsonObjectUnsavedGuard;
-  const savedRevision = saveGuard?.captureSaveState?.();
+  const savedRevision = registrationRevision ?? saveGuard?.captureSaveState?.();
   // The payload is immutable: edits made during the network request must stay dirty.
   const res = await fetch(currentDataApiUrl, {
     method: 'POST',
