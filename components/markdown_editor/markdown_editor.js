@@ -103,23 +103,25 @@
   // One source range and one block type per line. Parse child blocks in the
   // coordinate system of their enclosing list, never as top-level indentation.
   function documentStructure(lines,{allowTables=true,properties=null}={}){
-    const fences=new Map(),tables=new Map(),notes=new Map(),html=new Map(),layouts=new Map();
+    const fences=new Map(),tables=new Map(),notes=new Map(),html=new Map(),layouts=new Map(),comments=new Map();
     const ws=s=>/^[ \t]*/.exec(s)[0];
     const prefixAt=(s,base)=>{const w=ws(s);let n=0;while(n<w.length&&columns(w.slice(0,n))<base)n++;return n;};
     const recognize=(i,owner,base)=>{
       const first=lines[i].slice(prefixAt(lines[i],base)), head=first.replace(/^[ \t]*/, '');
-      const fence=/^(`{3,}|~{3,})(.*)$/.exec(head),isNote=/^:::note(?:[ \t]+(?:info|warn|alert))?[ \t]*$/.test(head),isHTML=/^<(?:details|dl|div|img)\b/i.test(head),isQuote=/^>/.test(head);
+      const fence=/^(`{3,}|~{3,})(.*)$/.exec(head),isNote=/^:::note(?:[ \t]+(?:info|warn|alert))?[ \t]*$/.test(head),isHTML=/^<(?:details|dl|div|img)\b/i.test(head),isQuote=/^>/.test(head),isComment=head.startsWith('<!--');
       const isTable=allowTables&&i+1<lines.length&&first.includes('|')&&lines[i+1].includes('|')&&tableCells(lines[i+1])?.every(c=>/^:?-{2,}:?$/.test(c.text));
       const isLayout=/^<(?:box|row|column|fieldset|diagram)>/.test(head);
-      if(!fence&&!isNote&&!isHTML&&!isQuote&&!isTable&&!isLayout)return null;
+      if(!fence&&!isNote&&!isHTML&&!isQuote&&!isTable&&!isLayout&&!isComment)return null;
       if(fence&&fence[1][0]==='`'&&fence[2].includes('`'))return null;
       let limit=i+1;const singleImage=/^<img\b[^<>]*\/?[ \t]*>[ \t]*$/i.test(head);
-      while(!singleImage&&limit<lines.length&&(!lines[limit].trim()||columns(ws(lines[limit]))>=base)){
+      const commentClosed=isComment&&head.includes('-->');
+      while(!singleImage&&!commentClosed&&limit<lines.length&&(!lines[limit].trim()||columns(ws(lines[limit]))>=base)){
         const line=lines[limit].slice(prefixAt(lines[limit],base));
         if(isTable&& !fence && (!line.includes('|')||!line.trim()))break;
         if(isQuote&&!/^[ \t]*>/.test(line))break;
         if(fence){const close=/^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);if(close&&close[1][0]===fence[1][0]&&close[1].length>=fence[1].length){limit++;break;}}
         if(isNote&&/^[ \t]*:::[ \t]*$/.test(line)){limit++;break;}
+        if(isComment&&line.includes('-->')){limit++;break;}
         limit++;
       }
       const sourceIndent=columns(ws(lines[i]));const local=lines.slice(i,limit).map(l=>l.slice(prefixAt(l,sourceIndent))),lf=fenceInfo(local);
@@ -130,6 +132,7 @@
         else if(!base&&(block=global.FRBDiagramComponent?.fenceBlocks(local,lf)?.get(0)))type='layout';
         else {block=lf.get(0)?.block;if(!block)return null;type='fence';}
       }else if(isNote){block=noteInfo(local,lf).get(0)?.block;type='note';}
+      else if(isComment){block=global.FRBCommentComponent?.parse(local);type='comment';}
       else if(isHTML){block=htmlBlocks(local,lf).get(0);type='html';}
       else if(isLayout){block=global.FRBLayoutCore?.info(local,lf)?.get(0);type='layout';}
       else if(isTable){block=tableInfo(local,lf).get(0);type='table';}
@@ -149,11 +152,12 @@
         else if(type==='table')tables.set(j,block);
         else if(type==='html')html.set(j,block);
         else if(type==='layout')layouts.set(j,block);
+        else if(type==='comment')comments.set(j,block);
       }
       return block;
     };
     const lists=listInfo(lines,new Map(),new Set(Array.from({length:properties?properties.end+1:0},(_,i)=>i)),recognize);
-    return {lists,fences,tables,notes,html,layouts,prefixAt};
+    return {lists,fences,tables,notes,html,layouts,comments,prefixAt};
   }
   const indentBlock=(text,base)=>base?text.split('\n').map(l=>l?' '.repeat(base)+l:'').join('\n'):text;
   function appendSafeInline(parent,text){
@@ -201,7 +205,7 @@
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
       this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
-      this._codeFences=new Map();this._detailsState=new Map();this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
+      this._codeFences=new Map();this._detailsState=new Map();this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
       if(options.documentLayout!==undefined&&!this.depth){this._layoutStore=new global.FRBDocumentLayout.Store(options.documentLayout,this._raw);this._layoutText=normalized(this._raw);this._layoutHistory=new Map();}
     }
@@ -396,7 +400,7 @@
         const catalog=global.FRBMarkdownSnippets;const readOnly=!!cm.getOption('readOnly');const run=id=>{if(this.cm===cm&&this.getValue()===original)catalog.apply(this,id,selection);};const restore=()=>{if(this.cm!==cm||this.getValue()!==original)return false;cm.focus();cm.setSelection(selection.from,selection.to);return true;};const copy=()=>{if(restore()&&selection.text)document.execCommand('copy');};const cut=()=>{if(restore()&&selection.text&&!readOnly)document.execCommand('cut');};const pasteText=()=>{if(!restore()||readOnly)return;const fallback=()=>{if(!restore())return;if(!document.execCommand('paste'))alert('クリップボードを読み取れません。Ctrl+V で貼り付けてください。');};if(navigator.clipboard?.readText)navigator.clipboard.readText().then(text=>{if(this.cm===cm&&this.getValue()===original&&!cm.getOption('readOnly')&&cm.hasFocus()){cm.setSelection(selection.from,selection.to);cm.replaceSelection(text,'end','+input');}}).catch(fallback);else fallback();};const paste=()=>{if(!restore()||readOnly)return;if(!this.options.template||this.depth!==0||!navigator.clipboard?.read)return pasteText();navigator.clipboard.read().then(async entries=>{if(this.cm!==cm||this.getValue()!==original)return;for(const entry of entries){const type=entry.types.find(t=>t.startsWith('image/'));if(type){const blob=await entry.getType(type);if(this.cm===cm&&this.getValue()===original)this._pasteImage(blob,selection);return;}}pasteText();}).catch(()=>pasteText());};const items=[{id:'cut',label:'切り取り',icon:'cut',shortcut:'Ctrl+X',disabled:readOnly||!selection.text,run:cut},{id:'copy',label:'コピー',icon:'copy',shortcut:'Ctrl+C',disabled:!selection.text,run:copy},{id:'paste',label:'貼り付け',icon:'paste',shortcut:'Ctrl+V',disabled:readOnly,run:paste}];const descriptor=global.FRBDocumentCommands?.selectedDescriptor(selection.text);if(descriptor&&this._openSelectedDatasource){const pathOrigin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'quick-dive',label:'ちょい掘り！',icon:'search',run:()=>this._openSelectedDatasource(descriptor,selection,original,pathOrigin)});}if(!slash&&this._openMarkdownOutline){const origin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'markdown-quick-dive',label:descriptor&&this._openSelectedDatasource?'このMarkdownをちょい掘り！':'ちょい掘り！',icon:'search',run:()=>this._openMarkdownOutline(original,origin)});}if(!readOnly&&!slash&&!selection.text){const indent=this._indentCommands(selection.to.line,original);if(indent.length)items.push({separator:true},...indent);}if(!readOnly){items.push({separator:true},...catalog.groups.filter(group=>group.items.some(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap))).map(group=>({label:group.label,icon:'format',children:group.items.filter(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap)).map(c=>({id:c.id,label:c.label,icon:'format',run:()=>run(c.id)}))})));}if(!readOnly&&this.options.template){const props=this._templateProperties(),shared={...this.options.template.config.variables,...this.options.template.config.image_roots};const group=(label,keys)=>({label,icon:'format',children:keys.map(key=>({label:'%'+key+'%',icon:'format',run:()=>{if(restore())cm.replaceSelection('%'+key+'%','end','+input');}}))});const children=[group('文書プロパティ',Object.keys(props)),group('共通変数',Object.keys(shared).filter(k=>!Object.hasOwn(props,k)))].filter(x=>x.children.length);if(children.length)items.push({label:'テンプレート',icon:'format',children});}if(!readOnly&&this._openTreasureBox){items.splice(3,0,{separator:true},{id:'treasure',label:'宝箱から探索',icon:'search',run:()=>this._openTreasureBox(selection.to,original)});}if(!readOnly&&this._openDatasource){let hasDocumentSource=false;try{const source=global.FRBDocumentProperties?.source(original);hasDocumentSource=source?.type==='json'||source?.type==='sqlite';}catch{}if(!this._openTreasureBox||hasDocumentSource)items.push({id:'data',label:'データソースを探索',icon:'search',run:origin=>this._openDatasource(selection.to,original,origin)});}if(slash&&!readOnly)items.push({separator:true},{id:'/',label:'文字 / を入力',icon:'format',run:()=>{if(restore())cm.replaceSelection('/','end','+input');}});const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this._contextPopup===popup){this._contextPopup=null;if(slash&&this.cm===cm)cm.focus();}}});this._contextPopup=popup;popup.open({items,anchor,toolbar:!readOnly&&selection.text?pop=>global.FRBFormatToolbar.create([{id:'bold',label:'太字',text:'B',run:()=>run('bold')},{id:'italic',label:'斜体',text:'I',run:()=>run('italic')},{id:'strike',label:'打ち消し',text:'S',run:()=>run('strike')},{id:'inlinecode',label:'コード',icon:'code',run:()=>run('inlinecode')}],pop):null});if(slash)popup.main?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
     }
     blockInsertionIndent(from,id){
-      if(this._mode==='source'||!['table','codeblock','quote','rule','info','warn','alert','details0','details1','definition','h1','h2','h3','h4','h5','h6'].includes(id))return 0;
+      if(this._mode==='source'||!['table','codeblock','quote','rule','info','warn','alert','details0','details1','definition','comment','h1','h2','h3','h4','h5','h6'].includes(id))return 0;
       const lines=this.cm.getValue().split('\n'),{lists}=documentStructure(lines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(this.getValue()):null});
       if(from.ch!==lines[from.line]?.length)return 0;
       const li=lists.get(from.line);if(li?.kind==='item')return li.contentCol;
@@ -902,6 +906,9 @@
     resize(){this.cm?.refresh();if(this._findBar&&!this._findBar.hidden)this._revealFind();}
     setListSymbols(symbols){this.commitPendingEdits();this.options.listSymbols=Array.isArray(symbols)?symbols.slice():undefined;this._dirtyPaint=true;this._paint();}
     setTheme(theme){const changed=this._theme!==theme;this._theme=theme;if(this.root){this.root.dataset.theme=theme;if(changed)global.FRBDiagramComponent?.refreshTheme(this.root,theme);}this._inlineEdit?.editor?.setTheme?.(theme);for(const grid of this._grids)grid.editing?.component?.setTheme?.(theme);}
+    commentCount(){return this._commentCount;}
+    setCommentsVisible(visible){const next=!!visible;if(next===this._commentsVisible)return;this._commentsVisible=next;this._dirtyPaint=true;this._paint();}
+    _syncCommentCount(count){if(count===this._commentCount)return;this._commentCount=count;this._emit('comments',count);}
     setMode(mode){this._clickRestore=null;this._textGesture=null;this.commitPendingEdits();if(!['source','live-preview'].includes(mode))throw new Error('Unknown mode');this._mode=mode;this._dirtyPaint=true;this._paint();}
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
@@ -1012,6 +1019,15 @@
       input.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
       input.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(this._readonly||!this._enabled)return;const raw=this.cm.getLine(i).slice(ch,ch+3);if(!/^\[[ xX]\]$/.test(raw))return;this.cm.replaceRange(raw[1]===' '?'[x]':'[ ]',pos(i,ch),pos(i,ch+3),'+input');});
       this._mark(i,ch,ch+3,{replacedWith:input,clearOnEnter:true});
+    }
+    _commentPreview(block,lines){
+      const cm=this.cm,from=pos(block.start,0),to=pos(block.end,lines[block.end].length),original=lines.slice(block.start,block.end+1).join('\n');
+      if(!this._commentsVisible){const wrap=document.createElement('span');wrap.className='frb-comment-hidden';this._markWidget(block,lines,wrap);return;}
+      const wrap=document.createElement('span');wrap.className='frb-comment-preview frb-source-object';
+      wrap.append(global.FRBCommentComponent.render(block));
+      const edit=document.createElement('button');edit.className='frb-block-edit';global.FRBMarkdownCore.sourceButton(edit,'コメントの原文を編集');edit.disabled=!this._enabled;wrap.append(edit);
+      this._bindBlockSource(wrap,edit,{original,label:'コメントの原文',canEdit:()=>this._enabled&&cm.getRange(from,to)===original,readOnly:this._readonly,validate:next=>{const ls=next.split('\n');const parsed=global.FRBCommentComponent.parse(ls.map(l=>l.replace(/^[ \t]*/,'')));return !!parsed&&parsed.end===ls.length-1;},apply:next=>cm.replaceRange(next,from,to,'frb-comment-source')});
+      this._markWidget(block,lines,wrap);
     }
     _htmlPreview(block,lines){
       const wrap=document.createElement('span');wrap.className='frb-html-preview frb-source-object frb-html-'+block.kind;const cm=this.cm;
@@ -1175,10 +1191,10 @@
       const paintStarted=startupMetrics?global.performance.now():0;
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
-        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();const sourceLines=cm.getValue('\n').split('\n'),structure=this.options.logosHost&&!this.depth&&sourceLines.some(line=>/^(?:`{3,}|~{3,})logos[ \t]*$/u.test(line))?documentStructure(sourceLines,{properties:global.FRBDocumentProperties?.parse(cm.getValue())}):null,logosLines=this._syncLogosWidgets(sourceLines,structure?.fences||new Map());for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
+        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
         const parseStarted=startupMetrics?global.performance.now():0;
         const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
-        const {lists,fences,tables,notes,html,layouts,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);
+        const {lists,fences,tables,notes,html,layouts,comments,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);this._syncCommentCount(new Set(comments.values()).size);
         if(startupMetrics)startupMetrics.markdown_parse_ms=(startupMetrics.markdown_parse_ms||0)+global.performance.now()-parseStarted;
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,
@@ -1186,7 +1202,7 @@
         const imageContext=this.options.template?this._imageContext():{key:'ordinary'},contextFor=raw=>{const t=this._imageSourceToken(raw);return t&&this.options.template&&/^%image_root%\/%image_storage_id%\/[^/]+\.png$/i.test(t.url)?imageContext:{key:JSON.stringify([this.options.template?this._resolveTemplate(t?.url||'').value:t?.url,this._readonly,this._enabled])};},existingImages=new Map(),kept=[];
         for(const entry of this._imageMarks){
           const r=entry.mark.find(),i=r?.from.line,line=lines[i],note=notes.get(i);
-          const valid=r&&r.to.line===i&&imageContext&&entry.contextKey===contextFor(entry.raw).key&&(!dirty||(line!==undefined&&(!properties||i>properties.end)&&!fences.has(i)&&!tables.has(i)&&!layouts.has(i)&&!html.has(i)&&!note?.boundary&&!horizontalRule(line)&&line.slice(r.from.ch,r.to.ch)===entry.raw&&inlineTokens(line,this._imageInlineStart(line)).some(t=>t.cls==='link'&&t.from-1===r.from.ch&&t.to===r.to.ch&&!escaped(line,t.from-1)&&this._imageSourceToken(entry.raw))));
+          const valid=r&&r.to.line===i&&imageContext&&entry.contextKey===contextFor(entry.raw).key&&(!dirty||(line!==undefined&&(!properties||i>properties.end)&&!fences.has(i)&&!tables.has(i)&&!layouts.has(i)&&!html.has(i)&&!comments.has(i)&&!note?.boundary&&!horizontalRule(line)&&line.slice(r.from.ch,r.to.ch)===entry.raw&&inlineTokens(line,this._imageInlineStart(line)).some(t=>t.cls==='link'&&t.from-1===r.from.ch&&t.to===r.to.ch&&!escaped(line,t.from-1)&&this._imageSourceToken(entry.raw))));
           if(valid){kept.push(entry);existingImages.set(`${i}:${r.from.ch}:${r.to.ch}`,entry);}
           else{entry.cancelDrag?.();entry.mark.clear();}
         }
@@ -1223,6 +1239,7 @@
             this._line(i,table||h||layout?'structured-continuation':'nested-block');
             if(table)this._line(i,'nested-table');
           }
+          const comment=comments.get(i);if(comment){if(i===comment.start)this._commentPreview(comment,lines);continue;}
           if(layout){if(i===layout.start)this._layoutPreview(layout,lines);continue;}
           if(h){if(i===h.start)this._htmlPreview(h,lines);continue;}
           if(table){if(i===table.start)this._tablePreview(table,lines);continue;}

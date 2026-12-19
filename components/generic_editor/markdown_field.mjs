@@ -34,7 +34,13 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  const captureHeight=()=>{if(autoHeight)return;const h=Number.parseFloat(host.style.height);if(host.style.height.endsWith('px')&&Number.isFinite(h)&&h>=80&&h<=20000)onResize?.(Math.round(h));};
  const bar=document.createElement('div');bar.className='ge-markdown-bar';const live=document.createElement('button'),source=document.createElement('button');for(const b of [live,source])b.type='button';live.setAttribute('aria-label','Live Preview');live.title='Live Preview';source.setAttribute('aria-label','原文');source.title='原文';
  window.FRBMarkdownCore.previewButton(live);
- window.FRBMarkdownCore.sourceButton(source);bar.append(live,source);
+ window.FRBMarkdownCore.sourceButton(source);
+ // Comment-layer toggle: the bar owns its presence, badge and state.
+ // No comments in the document means no icon at all.
+ const commentToggle=document.createElement('button');commentToggle.hidden=true;let commentsVisible=true,currentMode='live-preview';
+ const syncCommentToggle=()=>{const count=component.commentCount?.()||0;commentToggle.hidden=!count;if(count)window.FRBCommentComponent.toggleButton(commentToggle,count,commentsVisible);commentToggle.disabled=currentMode==='source';};
+ commentToggle.onclick=()=>{commentsVisible=!commentsVisible;component.setCommentsVisible(commentsVisible);syncCommentToggle();};
+ bar.append(commentToggle,live,source);
  // Forger document mode controls belong to the existing file header.
  const heading=wrap.classList.contains('forge-document-body')?document.querySelector('main>.heading'):null;
  (heading||host).append(bar);
@@ -63,7 +69,7 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  for(const input of inputs)input.addEventListener('input',()=>input.setCustomValidity(''));
  const updateSymbols=e=>{if(e.detail.sender!==component&&!validSymbols(field.list_symbols)&&!component._grids.some(g=>g.editing)&&!component._inlineEdit)component.setListSymbols(e.detail.symbols);};window.addEventListener('frb-list-symbols-changed',updateSymbols);
  const add=document.createElement('button');add.type='button';add.className='ge-add-properties';add.textContent='＋ プロパティを追加';add.title='文書先頭にプロパティを追加';add.onclick=()=>{if(component.addDocumentProperties())syncAdd();};if(allowAddProperties)bar.prepend(add);function syncAdd(){add.hidden=!allowAddProperties||component.cm.getOption('readOnly')||!!window.FRBDocumentProperties.parse(component.getValue());}syncAdd();
- const mode=v=>{try{component.setMode(v);}catch{host.querySelector('.frb-grid-source-input[aria-invalid=true]')?.focus({preventScroll:true});return;}live.setAttribute('aria-pressed',String(v==='live-preview'));source.setAttribute('aria-pressed',String(v==='source'));};live.onclick=()=>mode('live-preview');source.onclick=()=>mode("source");
+ const mode=v=>{try{component.setMode(v);}catch{host.querySelector('.frb-grid-source-input[aria-invalid=true]')?.focus({preventScroll:true});return;}currentMode=v;live.setAttribute('aria-pressed',String(v==='live-preview'));source.setAttribute('aria-pressed',String(v==='source'));syncCommentToggle();};live.onclick=()=>mode('live-preview');source.onclick=()=>mode("source");component.on('comments',syncCommentToggle);syncCommentToggle();
  started=startupMetrics?performance.now():0;
  mode("live-preview");
  if(startupMetrics)startupMetrics.markdown_mode_ms=(startupMetrics.markdown_mode_ms||0)+performance.now()-started;

@@ -493,7 +493,8 @@
                 "未分類"
               ],
               "grid": {
-                "visible": true
+                "visible": true,
+                "width": 96
               },
               "edit": {
                 "visible": true

@@ -1,0 +1,13 @@
+/* FRB Comment Component: marker band and comment-layer toggle (2026-12-19). */
+.frb-markdown-editor .frb-comment-preview{position:relative;display:block;max-width:100%;white-space:normal;}
+.frb-markdown-editor .frb-comment-marker{display:flex;align-items:center;gap:7px;border-left:3px solid #7db8e8;background:#eef6fd;color:#4a6b8a;border-radius:0 8px 8px 0;padding:5px 36px 5px 9px;font-size:.86em;line-height:1.55;}
+.frb-markdown-editor[data-theme="dark"] .frb-comment-marker{background:#1d2f42;color:#a9c8e4;}
+.frb-markdown-editor .frb-comment-marker-icon{display:inline-flex;flex:none;}
+.frb-markdown-editor .frb-comment-marker-text{overflow-wrap:anywhere;}
+.frb-markdown-editor .frb-comment-preview>.frb-block-edit{position:absolute;top:3px;right:3px;z-index:2;}
+.frb-markdown-editor .frb-comment-hidden{display:inline-block;width:0;height:0;overflow:hidden;vertical-align:top;}
+.ge-markdown-bar .frb-comment-toggle{position:relative;}
+.ge-markdown-bar .frb-comment-toggle[hidden]{display:none!important;}
+.ge-markdown-bar .frb-comment-toggle .frb-comment-badge{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;border-radius:999px;background:#4a90d9;color:#fff;font-size:10px;line-height:15px;text-align:center;padding:0 3px;pointer-events:none;}
+.ge-markdown-bar .frb-comment-toggle-off{opacity:.45;filter:grayscale(.7);}
+.ge-markdown-bar .frb-comment-toggle:disabled{opacity:.35;filter:grayscale(.7);cursor:default;}
