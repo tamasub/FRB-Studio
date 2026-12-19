@@ -138,6 +138,23 @@
   function previewButton(button,label='Live Preview'){
     button.type='button';button.classList.add('frb-preview-button');button.innerHTML=previewIcon;button.title=label;button.setAttribute('aria-label',label);return button;
   }
+  // Expand/restore presentation for bounded source editors, shared like the
+  // other component buttons instead of being drawn by each editor surface.
+  function expandButton(button,expanded){
+    button.type='button';button.classList.add('frb-source-expand');
+    button.innerHTML=expanded?'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx=".5"/><path d="M5 3h8v8"/></svg>':'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx=".5"/></svg>';
+    const name=expanded?'原文編集を元のサイズに戻す':'原文を最大化';
+    button.title=name;button.setAttribute('aria-label',name);button.setAttribute('aria-expanded',String(!!expanded));return button;
+  }
+  // One cluster for a component's corner buttons. Components decide which
+  // buttons go in ([expand] [copy] [source/preview] [gear]); the cluster
+  // owns their order, size and spacing so no component computes right
+  // offsets per button. Placement of the cluster itself is the host's.
+  function componentControls(...buttons){
+    const node=document.createElement('span');node.className='frb-component-controls';
+    node.setAttribute('cm-ignore-events','true');node.setAttribute('cm-not-content','true');
+    node.append(...buttons);return node;
+  }
   // Copy from the active popup's DOM realm as well as the main editor.
   async function copyText(text,doc=global.document){
     const win=doc.defaultView;
@@ -206,5 +223,5 @@
       if(body){if(line.classList.contains('frb-md-list')){const content=document.createElement('span');content.className='frb-md-list-body';appendInline(content,body);line.append(content);}else appendInline(line,body);}
     });return root;
   }
-  global.FRBMarkdownCore={codeRanges,renderCode,fenceInfo,escaped,inlineTokens,horizontalRule,listInfo,listMarker,listSymbol,columns,render,sourceButton,previewButton,sourceCopyButton,copyText,linkAttributes,openLink};
+  global.FRBMarkdownCore={codeRanges,renderCode,fenceInfo,escaped,inlineTokens,horizontalRule,listInfo,listMarker,listSymbol,columns,render,sourceButton,previewButton,expandButton,componentControls,sourceCopyButton,copyText,linkAttributes,openLink};
 })(typeof window!=="undefined"?window:globalThis);

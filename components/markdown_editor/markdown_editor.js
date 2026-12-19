@@ -497,10 +497,9 @@
     // Bounded source editors grow only by explicit action when content overflows.
     // Expansion is transient UI state, not part of Markdown or undo history.
     _sourceExpansion(input,{frame,controls=frame,placement='floating',notify=()=>{},measure=null,multiline=input.tagName==='TEXTAREA',observe=null}){
-      const cm=this.cm,button=document.createElement('button');button.type='button';button.className='frb-source-expand frb-source-expand-'+placement;button.hidden=true;
-      const icon=expanded=>expanded?'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx=".5"/><path d="M5 3h8v8"/></svg>':'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx=".5"/></svg>';
+      const cm=this.cm,button=document.createElement('button');button.className='frb-source-expand-'+placement;button.hidden=true;
       let expanded=false,disposed=false,previousStyle=null,previousScroll=null;
-      const label=()=>{const name=expanded?'原文編集を元のサイズに戻す':'原文を最大化';button.title=name;button.setAttribute('aria-label',name);button.setAttribute('aria-expanded',String(expanded));button.innerHTML=icon(expanded);};label();
+      const label=()=>global.FRBMarkdownCore.expandButton(button,expanded);label();
       const overflowing=()=>measure?measure():input.clientWidth>0&&input.clientHeight>0&&(input.scrollWidth>input.clientWidth+1||input.scrollHeight>input.clientHeight+1);
       const refresh=()=>{if(!disposed)button.hidden=!(expanded||overflowing());};
       const restore=()=>{if(!expanded)return;expanded=false;frame.classList.remove('frb-source-expanded');if(previousStyle===null)frame.removeAttribute('style');else frame.setAttribute('style',previousStyle);notify();if(this.cm===cm&&previousScroll)cm.scrollTo(previousScroll.left,previousScroll.top);previousScroll=null;};
@@ -511,7 +510,7 @@
           Object.assign(frame.style,{boxSizing:'border-box',width:Math.max(rect.width,available)+'px',maxWidth:'100%',height:Math.max(rect.height,multiline?height:rect.height)+'px'});notify();
         }label();refresh();input.focus({preventScroll:true});};
       button.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});button.addEventListener('click',toggle);
-      if(placement==='bar')controls.prepend(button);else controls.append(button);
+      if(placement==='bar'||placement==='cluster')controls.prepend(button);else controls.append(button);
       input.addEventListener('input',refresh);const observer=typeof ResizeObserver==='function'?new ResizeObserver(refresh):null;observer?.observe(input);observer?.observe(frame);if(observe)observer?.observe(observe);global.addEventListener('resize',refresh);refresh();
       return {refresh,dispose:()=>{if(disposed)return;disposed=true;observer?.disconnect();global.removeEventListener('resize',refresh);input.removeEventListener('input',refresh);restore();button.remove();}};
     }
@@ -535,7 +534,7 @@
     }
     // Plain, scoped editing for HTML fields and diagram text; outer syntax stays owned
     // by the parent. The existing inline transaction owns cancellation/undo/save.
-    _inlineTextTarget(node,{value,label,identity,canEdit,apply,render,multiline=false,validate,keepPreview=false,after,frame,onDraft,tryVisual,overlay=false,code=false,sourceExpansion=false}){
+    _inlineTextTarget(node,{value,label,identity,canEdit,apply,render,multiline=false,validate,keepPreview=false,after,frame,onDraft,tryVisual,overlay=false,code=false,sourceExpansion=false,sourceExpansionControls=null,autoGrow=false}){
       if(!canEdit())return;
       node.title='クリック / Enter で編集';
       const begin=e=>{if(!canEdit()||this._inlineEdit)return;
@@ -549,7 +548,10 @@
         if(rect){input.classList.add('frb-inline-fixed-input');if(multiline&&node.querySelector('.frb-detail-code'))input.classList.add('frb-inline-code-input');}
         if(overlay){const preview=document.createElement('span');preview.className='frb-inline-overlay-preview';preview.append(...node.childNodes);node.append(preview);input.classList.add('frb-inline-overlay-input');if(code){input.classList.add('frb-inline-code-input');input.wrap='off';}node.classList.add('frb-inline-overlay-active');}else if(!keepPreview)node.replaceChildren();node.append(input);node.classList.add('frb-inline-value-active');
         let draftCleanup;if(onDraft)draftCleanup=onDraft(input);
-        const expansion=sourceExpansion?this._sourceExpansion(input,{frame:node,notify:after}):null;
+        // Opt-in: the hidden preview mirror follows the draft, so the frame
+        // grows the moment a newline lands instead of only after commit.
+        if(autoGrow&&overlay&&multiline){const preview=node.querySelector('.frb-inline-overlay-preview');const sync=()=>{if(preview)preview.textContent=(input.value||' ')+(input.value.endsWith('\n')?' ':'');after?.();};input.addEventListener('input',sync);const prev=draftCleanup;draftCleanup=()=>{input.removeEventListener('input',sync);prev?.();};}
+        const expansion=sourceExpansion?this._sourceExpansion(input,{frame:node,controls:sourceExpansionControls||node,placement:sourceExpansionControls?'cluster':'floating',notify:after}):null;
         const session=this._startInline(node,null,()=>{const next=input.value;if(validate&&!validate(next)){input.setAttribute('aria-invalid','true');throw Error('入力形式が不正です');}if(!canEdit()||next===value)return;return ()=>apply(next);},()=>{expansion?.dispose();draftCleanup?.();node.classList.remove('frb-inline-value-active','frb-inline-overlay-active');input.remove();for(const unlock of locks.reverse())unlock();if(!keepPreview)render();after?.();},()=>input.focus({preventScroll:true}));
         session.onDispose=()=>{expansion?.dispose();draftCleanup?.(false);};
         if(!multiline)input.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.keyCode!==229){ev.preventDefault();ev.stopPropagation();try{session.finish(true);}catch{}}});
@@ -617,8 +619,8 @@
     }
     // Explicit source is a local overlay, never an uncollapsed CodeMirror block.
     // The preview remains in flow; its measured border box is locked until close.
-    _addSourceCopy(wrap,getSource){
-      const copy=global.FRBMarkdownCore.sourceCopyButton(document.createElement('button'),getSource);wrap.append(copy);return copy;
+    _addSourceCopy(wrap,getSource,controls=null){
+      const copy=global.FRBMarkdownCore.sourceCopyButton(document.createElement('button'),getSource);if(controls)controls.prepend(copy);else wrap.append(copy);return copy;
     }
     _renderFenceControls(cm,handle,pre){
       const line=cm.getLineNumber(handle),block=this._codeFences.get(line);
@@ -642,9 +644,9 @@
       const first=Array.from(this.root.querySelectorAll('pre[data-frb-fence]')).find(p=>p.closest('.frb-markdown-editor')===this.root&&p.dataset.frbFence===key&&p.getBoundingClientRect().top>=top-1);
       (first||pre).classList.add('frb-fence-controls-visible');
     }
-    _bindBlockSource(wrap,edit,{original,canEdit,apply,label='部品のMarkdown原文',readOnly=false,validate}){
+    _bindBlockSource(wrap,edit,{original,canEdit,apply,label='部品のMarkdown原文',readOnly=false,validate,controls=null}){
       const cm=this.cm;
-      this._addSourceCopy(wrap,()=>wrap.isConnected?original:null);
+      this._addSourceCopy(wrap,()=>wrap.isConnected?original:null,controls);
       const stop=e=>{e.preventDefault();e.stopPropagation();};
       edit.addEventListener('mousedown',stop);
       edit.addEventListener('click',e=>{stop(e);
@@ -658,7 +660,7 @@
         const oldLabel=edit.getAttribute('aria-label'),oldTitle=edit.title;edit.setAttribute('aria-label',wrap.classList.contains('frb-managed-image')?'画像の原文を閉じる':'原文を閉じる');edit.title='原文を閉じる（確定）';
         wrap.classList.add('frb-bounded-source-open');if(wrap.classList.contains('frb-managed-image'))wrap.classList.add('frb-image-source-open');wrap.classList.toggle('frb-bounded-source-short',rect.height<40);wrap.append(input);
         const notify=()=>wrap.dispatchEvent(new Event('frb-diagram-resize'));
-        const expansion=this._sourceExpansion(input,{frame:wrap,placement:'adjacent',notify});
+        const expansion=this._sourceExpansion(input,{frame:wrap,controls:controls||wrap,placement:controls?'cluster':'adjacent',notify});
         let restored=false;
         const restore=()=>{if(restored)return;restored=true;expansion.dispose();input.remove();wrap.classList.remove('frb-bounded-source-open','frb-bounded-source-short','frb-image-source-open');if(style===null)wrap.removeAttribute('style');else wrap.setAttribute('style',style);edit.setAttribute('aria-label',oldLabel);edit.title=oldTitle;notify();if(this.cm===cm)cm.scrollTo(scroll.left,scroll.top);};
         try{const session=this._startInline(wrap,null,()=>{const next=input.value;if(readOnly||next===original)return;if(!canEdit())throw Error('部品が変更されました');if(validate&&!validate(next)){input.setAttribute('aria-invalid','true');throw Error('原文の形式が不正です');}return ()=>apply(next);},restore,()=>input.focus({preventScroll:true}));session.onDispose=restore;input.addEventListener('input',()=>input.removeAttribute('aria-invalid'));notify();}finally{this._gridFocusIntent=false;}
@@ -1024,9 +1026,15 @@
       const cm=this.cm,from=pos(block.start,0),to=pos(block.end,lines[block.end].length),original=lines.slice(block.start,block.end+1).join('\n');
       if(!this._commentsVisible){const wrap=document.createElement('span');wrap.className='frb-comment-hidden';this._markWidget(block,lines,wrap);return;}
       const wrap=document.createElement('span');wrap.className='frb-comment-preview frb-source-object';
-      wrap.append(global.FRBCommentComponent.render(block));
-      const edit=document.createElement('button');edit.className='frb-block-edit';global.FRBMarkdownCore.sourceButton(edit,'コメントの原文を編集');edit.disabled=!this._enabled;wrap.append(edit);
-      this._bindBlockSource(wrap,edit,{original,label:'コメントの原文',canEdit:()=>this._enabled&&cm.getRange(from,to)===original,readOnly:this._readonly,validate:next=>{const ls=next.split('\n');const parsed=global.FRBCommentComponent.parse(ls.map(l=>l.replace(/^[ \t]*/,'')));return !!parsed&&parsed.end===ls.length-1;},apply:next=>cm.replaceRange(next,from,to,'frb-comment-source')});
+      const marker=global.FRBCommentComponent.render(block);wrap.append(marker);
+      const controls=global.FRBMarkdownCore.componentControls();wrap.append(controls);
+      // Preview-state text editing, like Details titles: click the band and
+      // edit only the comment body; the <!-- --> form is re-applied on commit.
+      const label=marker.querySelector('.frb-comment-marker-text');
+      const canEdit=()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original;
+      if(label)this._inlineTextTarget(label,{value:block.text,label:'コメント',identity:'comment:'+block.text,canEdit,overlay:true,sourceExpansion:true,sourceExpansionControls:controls,autoGrow:true,multiline:true,validate:v=>!v.includes('-->'),render:()=>{label.textContent=block.text||'コメント';},apply:next=>cm.replaceRange(indentBlock(global.FRBCommentComponent.serialize(next),block.sourceIndent||0),from,to,'frb-comment-inline'),after:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});
+      const edit=document.createElement('button');global.FRBMarkdownCore.sourceButton(edit,'コメントの原文を編集');edit.disabled=!this._enabled;controls.append(edit);
+      this._bindBlockSource(wrap,edit,{original,label:'コメントの原文',canEdit:()=>this._enabled&&cm.getRange(from,to)===original,readOnly:this._readonly,validate:next=>{const ls=next.split('\n');const parsed=global.FRBCommentComponent.parse(ls.map(l=>l.replace(/^[ \t]*/,'')));return !!parsed&&parsed.end===ls.length-1;},controls,apply:next=>cm.replaceRange(next,from,to,'frb-comment-source')});
       this._markWidget(block,lines,wrap);
     }
     _htmlPreview(block,lines){

@@ -38,6 +38,11 @@
 ## 検証（Muse側）
 
 - `node --check`: 変更・新規JS 5ファイル PASS。
-- `node --test components/comment_component/tests/comment_component_contract.test.mjs`: 9/9 PASS。
+- `node --test components/comment_component/tests/comment_component_contract.test.mjs`: 12/12 PASS。
 - 文書構造の実動確認: 単独行・複数行・リスト内コメントを認識、フェンス内・未終端・末尾文字ありは非コメント、空行を含む複数行コメント可。
 - Windows / WebView2 / IME での実機確認は未実施。人間承認は tamasub。
+
+## 追記（同日）: 複数行表示と共通コントロール
+
+- コメント帯は中身を全文表示する（複数行はそのまま改行表示）。
+- 右上ボタンは markdown_core の共通部品 `componentControls` の束（[拡大□][コピー][原文]）に統一し、コメントで先行適用。他コンポーネントへの移行は棚卸し文書 `FRB-Component-Controls-Audit-20261219.md` の順でひとつずつ。

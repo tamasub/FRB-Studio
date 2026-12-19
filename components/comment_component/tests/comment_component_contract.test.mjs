@@ -14,10 +14,11 @@ const editorJs = read('..', '..', 'markdown_editor', 'markdown_editor.js');
 const fieldJs = read('..', '..', 'generic_editor', 'markdown_field.mjs');
 const assetsJs = read('..', '..', 'generic_editor', 'markdown_assets.mjs');
 const slashJs = read('..', '..', 'slash_menu', 'slash_menu.js');
+const coreJs = read('..', '..', 'markdown_core', 'markdown_core.js');
 
 const sandbox = {};
 vm.runInNewContext(componentJs, sandbox);
-const { parse } = sandbox.FRBCommentComponent;
+const { parse, serialize } = sandbox.FRBCommentComponent;
 
 test('parses a single-line block comment', () => {
   const block = parse(['<!-- 2026-12-19 Museが追加：合図 -->']);
@@ -68,4 +69,28 @@ test('assets load the comment component before the markdown editor', () => {
 
 test('insertion menu offers a comment beside Details', () => {
   assert.match(slashJs, /entry\('comment','コメント','<!-- コメント -->','コメント',true/);
+});
+
+test('serialize round-trips edited comment text', () => {
+  assert.equal(serialize('合図'), '<!-- 合図 -->');
+  assert.equal(parse(serialize('一行目\n二行目').split('\n')).text, '一行目\n二行目');
+});
+
+test('preview band offers inline editing of the comment body only', () => {
+  assert.match(editorJs, /identity:'comment:'\+block\.text/);
+  assert.match(editorJs, /FRBCommentComponent\.serialize\(next\)/);
+  assert.match(editorJs, /validate:v=>!v\.includes\('-->'\)/);
+});
+
+test('corner buttons form one shared cluster from markdown_core', () => {
+  assert.match(coreJs, /function componentControls\(\.\.\.buttons\)/);
+  assert.match(coreJs, /function expandButton\(button,expanded\)/);
+  assert.match(editorJs, /FRBMarkdownCore\.componentControls\(\)/);
+  assert.match(editorJs, /sourceExpansionControls:controls/);
+  assert.doesNotMatch(editorJs, /frb-source-expand-floating'\);button\.hidden/);
+});
+
+test('comment inline editing grows with newlines before commit', () => {
+  assert.match(editorJs, /autoGrow:true,multiline:true/);
+  assert.ok(editorJs.includes("input.value.endsWith('\\n')"));
 });

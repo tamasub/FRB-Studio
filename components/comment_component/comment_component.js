@@ -41,7 +41,7 @@
     icon.innerHTML = bubbleIcon;
     const label = document.createElement('span');
     label.className = 'frb-comment-marker-text';
-    label.textContent = block.summary || 'コメント';
+    label.textContent = block.text || 'コメント';
     node.append(icon, label);
     node.title = block.text || 'コメント';
     return node;
@@ -65,5 +65,12 @@
     return button;
   }
 
-  g.FRBCommentComponent = {parse, render, toggleButton};
+  // Canonical source form for edited comment text. The editor owns where
+  // this lands in the document; the comment form itself lives here.
+  function serialize(text) {
+    const body = String(text).trim();
+    return body.includes('\n') ? '<!--\n' + body + '\n-->' : '<!-- ' + body + ' -->';
+  }
+
+  g.FRBCommentComponent = {parse, render, toggleButton, serialize};
 })(typeof window !== 'undefined' ? window : globalThis);

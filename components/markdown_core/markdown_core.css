@@ -19,3 +19,9 @@
 .frb-md-list-marker,.frb-md-list>.frb-md-task{flex:none;}
 .frb-md-list-body{flex:1;min-width:0;}
 .frb-md-list-marker,.frb-md-list>.frb-md-task{color:inherit;box-sizing:border-box;min-width:1.35em;}.frb-md-list-body{min-width:0;}.frb-md-indented-code{background:#202221;color:#f2f2f2;font-family:Consolas,monospace;}
+/* Shared component corner controls: one cluster, uniform button geometry. */
+.frb-component-controls{display:inline-flex;align-items:center;gap:0;border-radius:4px;background:var(--frb-bg,#fff);}
+.frb-component-controls>button{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;box-sizing:border-box;min-width:0!important;min-height:0!important;padding:3px!important;margin:0;border:0;border-radius:4px;background:transparent;color:var(--frb-fg,inherit);line-height:1;cursor:pointer;}
+.frb-component-controls>button:hover,.frb-component-controls>button:focus-visible{background:color-mix(in srgb,var(--frb-accent,#7954b3) 15%,var(--frb-bg,#fff));color:var(--frb-accent,#7954b3);}
+.frb-component-controls>.frb-source-expand[hidden]{display:none!important;}
+.frb-component-controls>.frb-source-expand svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;}
