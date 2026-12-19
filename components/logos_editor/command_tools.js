@@ -13,7 +13,7 @@ function tree(catalog){
   if(m.args==='expression')return entry(name+'(式)',p+'(', (c.folders||[]).map(n=>entry(n,p+'('+n+'.',members('folder',p+'('+n+'.',[...seen,kind],')'+suffix))));
   const children=next(p);return entry(name,p+(children.length?'.':suffix),children);
  });}
- return [...q.roots.map(id=>qnode(id)).filter(Boolean),...Object.entries(w?.roots||{}).map(([n,k])=>entry(n,n+'.',members(k,n+'.'))),...(c.folders||[]).map(n=>entry(n,n+'.',members('folder',n+'.')))];
+ return [...(Array.isArray(catalog.namedSets)?[entry('超わがままセット(名前)','超わがままセット(',catalog.namedSets.map(name=>entry(name,g.FRBLogosWagamama?.format(name)??'超わがままセット('+name+')')))]:[]),...q.roots.map(id=>qnode(id)).filter(Boolean),...Object.entries(w?.roots||{}).map(([n,k])=>entry(n,n+'.',members(k,n+'.'))),...(c.folders||[]).map(n=>entry(n,n+'.',members('folder',n+'.')))];
 }
 function mount(input,catalog,getCompletion,{plus,down,help,historyStore,onNotice,onHistory,onChange}){
  const document=input.ownerDocument;

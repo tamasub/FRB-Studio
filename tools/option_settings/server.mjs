@@ -13,8 +13,9 @@ import { portableFilePath } from '../../components/generic_editor/file_path_cont
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
 import {explorerProfile} from './explorer_viewdef.mjs';
-import {wagamamaDefinitions} from './wagamama_definitions.mjs';
-import {treasureSources,qiitaArticles,qiitaReadToken,sqliteFieldCaptions} from './treasure_box.mjs';
+import {forgerLogosHistory} from './forger_logos_history.mjs';
+import {wagamamaDefinitions,listWagamamaSets,resolveWagamamaSet} from './wagamama_definitions.mjs';
+import {treasureSources,qiitaArticles,qiitaReadToken,sqliteFieldCaptions,resolveTreasureSetSource,normalizeTreasureSourceRef,sameTreasureSourceRef} from './treasure_box.mjs';
 import {imageConfig,storeImage,loadImage,loadImageReference} from './image_storage.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const editorRoot = path.resolve(here, '../../components/generic_editor');
@@ -68,6 +69,13 @@ const json=(res,status,body)=>{
 const sendError=(res,error)=>json(res,error?.code==='STALE_REVISION'?409:400,{error:error?.code||'ERROR',message:String(error?.message||error)});
 // JSON-lines protocol to the Launch host; log metadata only, never credentials or article data.
 const treasureTrace=(event,fields={})=>console.log(JSON.stringify({trace:event,...fields}));
+// Only bounded, named numeric startup measurements can enter the existing log bridge.
+// Never forward arbitrary browser strings, URLs, tokens, paths or document data.
+const startupFields={
+ summary:new Set(['module_ms','catalog_ms','compose_ms','image_config_ms','field_count','assets_wait_ms','assets_reused','css_count','css_ms','js_count','js_ms','mermaid_loaded','slowest_js_ms','slowest_js_index','registry_ms','fields_build_ms','markdown_field_ms','markdown_fields','markdown_chars','markdown_lines','markdown_mount_ms','markdown_bind_ms','markdown_mode_ms','markdown_parse_ms','markdown_paint_count','markdown_paint_ms','finalize_ms','success','ready_ms','finished_ms','visible_at_ready']),
+ frame:new Set(['frame_ms','visible'])
+};
+const startupReported=new Set();
 const server=http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -88,6 +96,23 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.headers['x-frb-option-token']!==token) return json(res,403,{error:'TOKEN_DENIED'});
     if (req.headers.origin && req.headers.origin!==`http://${req.headers.host}`) return json(res,403,{error:'ORIGIN_DENIED'});
+    if(req.method==='POST'&&u.pathname==='/api/diagnostics/startup'&&documentArgs){
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
+      const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>4096)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}
+      let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return json(res,400,{error:'INVALID_STARTUP_METRICS'});}
+      const kind=body?.kind,metrics=body?.metrics,allowed=typeof kind==='string'&&Object.hasOwn(startupFields,kind)?startupFields[kind]:null;
+      if(!allowed||!metrics||typeof metrics!=='object'||Array.isArray(metrics)||
+        Object.entries(metrics).some(([k,v])=>!allowed.has(k)||!Number.isFinite(v)||v<0||v>1e9)||
+        (kind==='summary'&&(![0,1].includes(metrics.success)||!Number.isFinite(metrics.finished_ms)||![0,1].includes(metrics.visible_at_ready)||(metrics.success===1&&(!Number.isFinite(metrics.ready_ms)||metrics.ready_ms>metrics.finished_ms))))||
+        (kind==='frame'&&(!Number.isFinite(metrics.frame_ms)||![0,1].includes(metrics.visible))))return json(res,400,{error:'INVALID_STARTUP_METRICS'});
+      if(!startupReported.has(kind)){
+        startupReported.add(kind);
+        const rounded=Object.fromEntries(Object.entries(metrics).map(([k,v])=>[k,Math.round(v*1000)/1000]));
+        const slowest=kind==='summary'&&Number.isInteger(metrics.slowest_js_index)?markdownScripts[metrics.slowest_js_index]:null;
+        treasureTrace('web.startup.'+kind,{metrics:rounded,...(slowest?{slowest_js:slowest}:{})});
+      }
+      return json(res,200,{ok:true});
+    }
     if(req.method==='POST'&&u.pathname==='/api/data/explorer/outputs'){
       if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
       const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>128*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}
@@ -100,6 +125,22 @@ const server=http.createServer(async (req,res)=>{
         child.on('close',code=>{clearTimeout(timer);if(code!==0)return reject(Error('Output CV 実行失敗: '+Buffer.concat(stderr).toString('utf8').slice(0,500)));try{resolve(JSON.parse(Buffer.concat(stdout).toString('utf8')));}catch(e){reject(e);}});
         child.stdin.end(JSON.stringify(input));
       });return json(res,200,outputs);
+    }
+    if(documentArgs&&u.pathname==='/api/data/explorer/logos-history'&&['GET','POST'].includes(req.method)){
+      let body;if(req.method==='POST'){
+        if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
+        const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>16*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!body||typeof body!=='object')throw Error('履歴入力が不正です');
+      }
+      return json(res,200,await forgerLogosHistory(coreArgs,body));
+    }
+    if(req.method==='GET'&&u.pathname==='/api/data/explorer/sets'){
+      const name=u.searchParams.get('name');
+      if(name===null)return json(res,200,await listWagamamaSets(coreArgs));
+      if(!documentArgs&&!treasureFolder)return json(res,403,{error:'SET_HOST_UNAVAILABLE'});
+      const resolved=await resolveWagamamaSet(coreArgs,name);
+      const source=await resolveTreasureSetSource(coreArgs,resolved.scope,resolved.source_ref);
+      const {formats,defaults}=await wagamamaDefinitions(coreArgs,resolved.scope);
+      return json(res,200,{...resolved,source,formats,defaults});
     }
     if(u.pathname==='/api/data/explorer/definitions'&&['GET','POST'].includes(req.method)){
       let body;if(req.method==='POST'){if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>128*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}body=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!body||typeof body!=='object')throw Error('定義が不正です');}
@@ -133,7 +174,14 @@ const server=http.createServer(async (req,res)=>{
     if(treasureFolder&&req.method==='GET'&&u.pathname==='/api/treasure-context'){if(!(await stat(treasureFolder)).isDirectory())throw Error('フォルダーを指定してください');return json(res,200,{folder:treasureFolder});}
     if(req.method==='GET' && u.pathname==='/api/data/treasure/sources' && (documentArgs||treasureFolder))return json(res,200,await treasureSources(coreArgs,treasureTrace));
     if(req.method==='GET' && ['/api/data/treasure/rows','/api/data/treasure/tables'].includes(u.pathname) && (documentArgs||treasureFolder)){
-      const source=(await treasureSources(coreArgs,treasureTrace)).find(s=>s.id===u.searchParams.get('id')&&s.url===u.searchParams.get('url'));
+      const sources=await treasureSources(coreArgs,treasureTrace),refParam=u.searchParams.get('source_ref');
+      let source;
+      if(refParam!==null){
+        const ref=normalizeTreasureSourceRef(JSON.parse(refParam));
+        const matches=sources.filter(s=>s.url===u.searchParams.get('url')&&sameTreasureSourceRef(s.registration_ref,ref));
+        if(matches.length!==1)throw Error(matches.length?'同一名称のデータソースが複数登録されています。':'未登録のデータソースです');
+        source=matches[0];
+      }else source=sources.find(s=>s.id===u.searchParams.get('id')&&s.url===u.searchParams.get('url'));
       if(!source)throw Error('未登録のデータソースです');
       if(source.type==='sqlite_table'){
         if(!path.isAbsolute(source.url))throw Error('DBのフルパスを指定してください。');

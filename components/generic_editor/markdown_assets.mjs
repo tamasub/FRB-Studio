@@ -20,7 +20,8 @@ export const markdownStyles = [
   "/components/data_explorer/data_explorer.css",
   "/components/wagamama_graph/wagamama_graph.css",
   "/components/data_aggregation/aggregation_explorer.css",
-  "/components/keyboarder_ex_web/keyboarder_ex_web.css"
+  "/components/keyboarder_ex_web/keyboarder_ex_web.css",
+  "/components/logos_editor/logos_editor.css"
 ];
 export const markdownScripts = [
   "/components/markdown_editor/vendor/codemirror/codemirror.js",
@@ -59,6 +60,11 @@ export const markdownScripts = [
   "/components/data_explorer/data_explorer.js",
   "/components/keyboarder_ex_web/airgrid.js",
   "/components/markdown_editor/variable_resolver.js",
+  "/components/markdown_editor/document_layout.js",
+  "/components/data_explorer/wagamama_asset.js",
+  "/components/logos_editor/completion.js",
+  "/components/logos_editor/command_tools.js",
+  "/components/logos_editor/logos_editor.js",
   "/components/markdown_editor/markdown_editor.js",
   "/components/markdown_editor/document_commands.js",
   "/components/markdown_core/markdown_outline.js",

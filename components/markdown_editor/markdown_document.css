@@ -106,11 +106,11 @@
 /* Images have no resting frame. The source overlay and resize handle remain functional. */
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-readme-preview{border:0;border-radius:0;padding:0;}
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-readme-html img{border:0;max-width:100%;}
-/* A document table uses its natural height, with one horizontal scroll surface.
+/* The table editor owns the sole scroll surface, including its opt-in height cap.
    Keep the insertion gutter and the explicitly sized rich table cells. */
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-document-table-inset{overflow:visible;}
 .frb-document-table-inset>.frb-grid{max-width:100%;}
-.frb-document-table-inset>.frb-grid>.frb-grid-scroll{height:auto;max-height:none;overflow-x:auto;overflow-y:hidden;}
+.frb-document-table-inset>.frb-grid>.frb-grid-scroll{height:auto;}
 .frb-document-table-inset>.frb-grid>.frb-grid-scroll>.frb-grid-layout{display:block;}
 .frb-markdown-editor .frb-document-table-auto>.frb-grid>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr> :is(td,th){border-color:var(--frb-document-table-rule);}
 /* Prism semantic tokens, including BAT command-line parameters. */

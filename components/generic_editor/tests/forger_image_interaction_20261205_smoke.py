@@ -87,10 +87,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   print('PASS: source edit/undo, validation and cancel',flush=True)
   def drag(delta):
    image.hover();b=grip.bounding_box();assert b;page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2);page.mouse.down();page.mouse.move(b['x']+b['width']/2+delta,b['y']+b['height']/2+delta*.6,steps=8);page.mouse.up();page.wait_for_timeout(180)
-  drag(100);assert 'frb-width=400' in text(page),text(page);page.wait_for_function("()=>document.querySelector('.frb-managed-image img')?.naturalWidth===300");g=geometry();assert abs(g['image'][2]-400)<2 and abs(g['image'][3]-240)<2,g
-  drag(-150);assert 'frb-width=250' in text(page),text(page);page.wait_for_function("()=>document.querySelector('.frb-managed-image img')?.naturalWidth===300");g=geometry();assert abs(g['image'][2]-250)<2 and abs(g['image'][3]-150)<2,g
-  cm(page).evaluate('e=>e.CodeMirror.undo()');assert 'frb-width=400' in text(page);cm(page).evaluate('e=>e.CodeMirror.redo()');assert 'frb-width=250' in text(page)
-  page.locator('#save').click();page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");assert 'frb-width=250' in json.loads(target.read_text(encoding='utf8'))['body'];page.locator('#reset').click();page.wait_for_function("()=>document.querySelector('#status').textContent==='文書を読み込みました'&&document.querySelector('.frb-managed-image img')?.naturalWidth===300");assert abs(geometry()['image'][2]-250)<2
+  drag(100);assert text(page)==old,text(page);page.wait_for_function("()=>document.querySelector('.frb-managed-image img')?.naturalWidth===300");g=geometry();assert abs(g['image'][2]-400)<2 and abs(g['image'][3]-240)<2,g
+  drag(-150);assert text(page)==old,text(page);page.wait_for_function("()=>document.querySelector('.frb-managed-image img')?.naturalWidth===300");g=geometry();assert abs(g['image'][2]-250)<2 and abs(g['image'][3]-150)<2,g
+  cm(page).evaluate('e=>e.CodeMirror.undo()');page.wait_for_function("()=>document.querySelector('.frb-managed-image')?.style.width==='400px'");assert text(page)==old;cm(page).evaluate('e=>e.CodeMirror.redo()');page.wait_for_function("()=>document.querySelector('.frb-managed-image')?.style.width==='250px'");assert text(page)==old
+  page.locator('#save').click();page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')");saved=json.loads(target.read_text(encoding='utf8'));assert saved['body']==old and saved['document_layout']['entries'][0]['format']['width']=='250px';page.locator('#reset').click();page.wait_for_function("()=>document.querySelector('#status').textContent==='文書を読み込みました'&&document.querySelector('.frb-managed-image img')?.naturalWidth===300");assert abs(geometry()['image'][2]-250)<2
   assert len(list(assets.rglob('*.png')))==1 and hashlib.sha256(png.read_bytes()).hexdigest()==png_hash
   print('PASS: enlarge/shrink, aspect ratio, one undo/redo per drag, persisted width and unchanged original PNG count',flush=True)
   page.set_viewport_size({'width':500,'height':700});page.wait_for_timeout(200)
@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
   cm(page).evaluate(r"e=>{const c=e.CodeMirror,ls=c.getValue().split('\n'),line=ls.findIndex(l=>l.startsWith('!['));c.focus();c.setCursor(line,ls[line].length)}")
   assert image.count()==1 and not inp.count()
   page.keyboard.press('Backspace');assert '![画像]' not in text(page),text(page);assert png.exists()
-  page.keyboard.press('Control+z');page.wait_for_function("()=>document.querySelector('.frb-managed-image img')?.naturalWidth===300");assert 'frb-width=250' in text(page)
+  page.keyboard.press('Control+z');page.wait_for_function("()=>document.querySelector('.frb-managed-image img')?.naturalWidth===300");assert text(page)==old and image.evaluate('e=>e.style.width')=='250px'
   print('PASS: atomic image can be deleted using Backspace and restored with Undo; PNG remains',flush=True)
   assert not errors,errors
  finally:

@@ -241,3 +241,32 @@
 .frb-wls-output-arrow svg{display:block;pointer-events:none}
 .frb-wls-output-split>button:disabled{opacity:.42;cursor:default}
 .frb-wls-output-popup .frb-kex-list>button{text-align:left;white-space:normal}
+
+/* The named set owns only the set reference controls. */
+.frb-wls-set-bar{flex:0 0 auto}
+.frb-wls-set-bar[hidden]{display:none!important}
+.frb-wls-set-bar>strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.frb-data-explorer .frb-wls-graph-bar>.frb-wls-icon{flex:none;min-width:0;width:25px;padding:0;border:0;background:transparent;color:inherit}
+.frb-data-explorer .frb-wls-graph-bar>[hidden]{display:none!important}
+
+/* Embedded ListSet: hover/focus reveals a small reversible control without
+   reserving a row or changing query, count, sorting or pagination. */
+.frb-wls-grid-frame{position:relative;min-width:0;display:flex;flex-direction:column}
+.frb-wls-list-controls-hidden>.frb-data-search,
+.frb-wls-list-controls-hidden>.frb-data-controls,
+.frb-wls-list-controls-hidden>.frb-agg-bar,
+.frb-wls-list-controls-hidden>.frb-wls-result-toggle{display:none!important}
+.frb-data-explorer .frb-wls-list-controls-toggle{position:absolute;top:-5px;left:8px;z-index:5;display:grid;place-items:center;width:24px;height:22px;min-height:0;padding:0;border-radius:5px;background:var(--panel,#fff);border:1px solid var(--line,#c9d1df);color:var(--muted,#536e65);box-shadow:0 1px 5px #14233b18;font:600 16px/1 system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .12s ease}
+.frb-wls-grid-frame:hover>.frb-wls-list-controls-toggle,.frb-wls-list-controls-toggle:focus-visible{opacity:1;pointer-events:auto}
+.frb-data-explorer .frb-wls-list-controls-toggle:hover{color:var(--text,#245f48);border-color:#78a78c}
+@media (hover:none){.frb-data-explorer .frb-wls-list-controls-toggle{opacity:1;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce){.frb-data-explorer .frb-wls-list-controls-toggle{transition:none}}
+
+.frb-logos-set-content{position:relative}
+.frb-logos-set-status:empty{display:none}
+.frb-logos-set-content>.frb-logos-set-refresh{position:absolute;top:2px;right:2px;z-index:7;width:24px;height:23px;display:grid;place-items:center;padding:0;border:1px solid var(--line,#c9d1df);border-radius:5px;background:var(--panel,#fff);color:inherit;font:inherit;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s ease}
+.frb-logos-set-content:hover>.frb-logos-set-refresh,.frb-logos-set-refresh:focus-visible,.frb-logos-set-content:has(>.frb-logos-set-status[role=alert])>.frb-logos-set-refresh{opacity:1;pointer-events:auto}
+@media (hover:none){.frb-logos-set-content>.frb-logos-set-refresh{opacity:1;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce){.frb-logos-set-content>.frb-logos-set-refresh{transition:none}}
+.frb-logos-set-refresh:disabled{cursor:default}
+.frb-logos-set-refresh:hover:not(:disabled){border-color:#78a78c}

@@ -1,10 +1,11 @@
 // Direct DataJSON host. No System/User overlay or destination from HTTP.
 import path from 'node:path';
 import {portableFilePath,expandFilePath} from './file_path_contract.mjs';
-import { fieldReadonly, isLockable, documentActions, resolveReferencedViewDef } from './field_contract.mjs';
+import { fieldReadonly, isLockable, isMarkdownField, documentActions, resolveReferencedViewDef } from './field_contract.mjs';
 import '../document_properties/document_properties.js';
 import '../markdown_core/markdown_core.js';
 import '../layout_core/layout_core.js';
+import '../markdown_editor/document_layout.js';
 import '../markdown_editor/markdown_editor.js';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, open, link, rm, rename, lstat } from 'node:fs/promises';
@@ -62,18 +63,35 @@ async function load({documentFile,studioRoot,selectOptions={},actionRegistryPath
   if(actionRegistryPath){try{const raw=await readFile(actionRegistryPath);registry=JSON.parse(raw.toString('utf8').replace(/^\uFEFF/,'')).actions||{};registryRevision=createHash('sha256').update(raw).digest('hex');}catch(e){if(e.code!=='ENOENT')throw e;}}
   // Never expose executable paths from installed definitions to the document.
   delete viewDef.registered_actions;
-  if(registryRevision!=='none')viewDef.registered_actions=Object.entries(registry).map(([id,a])=>({id,action_ref:id,caption:a.caption,caption_rules:a.caption_rules,propertyDefinitions:a.propertyDefinitions||[],enabled:a.enabled!==false,show_progress:a.show_progress!==false,show_completion:a.show_completion!==false}));
+  if(registryRevision!=='none')viewDef.registered_actions=Object.entries(registry).map(([id,a])=>({id,action_ref:id,caption:a.caption,caption_rules:a.caption_rules,propertyDefinitions:a.propertyDefinitions||[],enabled:a.enabled!==false,show_progress:a.show_progress!==false,show_completion:a.show_completion!==false,auto_save_property_updates:a.auto_save_property_updates===true}));
   const revision=current.revision+':'+definition.revision+(registryRevision==='none'?'':':'+registryRevision);
   return {file,data,fields,current,revision,viewDef,viewDefs,edited,id:'document',caption:path.basename(file),mode:'document',imported,bom};
 }
-const publicDoc=({id,caption,viewDef,viewDefs,edited,revision,mode,imported})=>({id,caption,viewDef,viewDefs,edited,revision,mode,imported,format:imported?'md':'json',canMarkdown:typeof edited.body==='string'});
+const layoutBodyField=fields=>fields.some(f=>f.field==='document_layout'||f.field.startsWith('document_layout.'))?undefined:fields.find(f=>f.field==='body'&&isMarkdownField(f));
+const publicDoc=({id,caption,viewDef,viewDefs,edited,revision,mode,imported,data,fields})=>{
+  const supportsLayout=!imported&&typeof edited.body==='string'&&layoutBodyField(fields);
+  const raw=supportsLayout?data.document_layout:undefined;
+  let documentLayout,layoutWarning;
+  if(supportsLayout){
+    try{documentLayout=globalThis.FRBDocumentLayout.validate(raw??globalThis.FRBDocumentLayout.empty(),edited.body,{allowStale:true});if(raw&&documentLayout.entries.length!==raw.entries.length)layoutWarning='外部変更された画像・表の書式は適用されません。';}
+    catch{layoutWarning='文書書式の定義が不正なため、独自書式の編集を無効にしました。原本は保持されます。';}
+  }
+  return {id,caption,viewDef,viewDefs,edited,revision,mode,imported,format:imported?'md':'json',canMarkdown:typeof edited.body==='string',documentLayout,layoutWarning};
+};
 export async function composeDocument(args){return publicDoc(await load(args));}
-async function mergeDocument(args,{edited,revision}){
+async function mergeDocument(args,{edited,revision,documentLayout}){
   const d=await load(args);
   if(revision!==d.revision)fail('文書またはViewDefが外部で更新されました。再読み込みしてください','STALE_REVISION');
   if(!obj(edited)||!isDeepStrictEqual(leaves(edited).sort(),d.fields.map(f=>f.field).sort()))fail('編集可能項目の不一致','VALIDATION_FAILED');
   const result=structuredClone(d.data);
   for(const f of d.fields){const parts=pathParts(f.field),raw=getPath(edited,parts).value,baseRaw=getPath(d.data,parts).value;const value=f.type==='file-select'?portableFilePath(raw,args.userProfile):raw,base=f.type==='file-select'?portableFilePath(baseRaw,args.userProfile):baseRaw;checkValue(f,value,base,{viewDefs:d.viewDefs});if((fieldReadonly(f)&&!isLockable(f))&&!isDeepStrictEqual(value,base))fail(f.field+': 読取専用','VALIDATION_FAILED');setPath(result,parts,value);}
+  if(documentLayout!==undefined){
+    const field=layoutBodyField(d.fields);
+    if(d.imported||!field||typeof result.body!=='string')fail('この文書では独自書式を保存できません','VALIDATION_FAILED');
+    let layout;try{if(Object.hasOwn(d.data,'document_layout'))globalThis.FRBDocumentLayout.validate(d.data.document_layout,d.data.body,{allowStale:true});layout=globalThis.FRBDocumentLayout.validate(documentLayout,result.body);}catch(e){fail(e.message,'VALIDATION_FAILED');}
+    if(fieldReadonly(field)&&!isLockable(field)&&!isDeepStrictEqual(layout,globalThis.FRBDocumentLayout.validate(d.data.document_layout??globalThis.FRBDocumentLayout.empty(),d.data.body,{allowStale:true})))fail('文書書式: 読取専用','VALIDATION_FAILED');
+    if(layout.entries.length)result.document_layout=layout;else delete result.document_layout;
+  }
   checkNumbers(result);
   return {d,result};
 }
@@ -109,7 +127,7 @@ async function markdownPlan(args,d,result){
     const fields=viewDefFields(template.view_def,0);
     if(fields.length!==1||fields[0].field!=='body')fail('Markdown取り込み用テンプレートの本文定義が不正です');
     checkValue(fields[0],plan.markdown,plan.markdown);plan.templateRevision=templateFile.revision;
-    for(const [key,value] of Object.entries(result))if(key!=='body'&&(!template||!Object.hasOwn(template,key)||!isDeepStrictEqual(value,template[key])))plan.warnings.push({line:null,message:'JSON固有の項目「'+key+'」はMarkdownに保存されません。'});
+    for(const [key,value] of Object.entries(result))if(key!=='body'&&(!template||!Object.hasOwn(template,key)||!isDeepStrictEqual(value,template[key])))plan.warnings.push({line:null,message:key==='document_layout'?'画像・表・コンポーネントのサイズ、配置等の独自書式はMarkdownに保存されません。':'JSON固有の項目「'+key+'」はMarkdownに保存されません。'});
   }
   return plan;
 }

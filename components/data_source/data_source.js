@@ -35,10 +35,10 @@ class JSONAdapter{
 class TreasureAdapter{
  constructor({request}={}){this.request=request;}
  async sources(){return this.request('treasure/sources');}
- async collections(source){return this.request('treasure/tables',{id:source.id,url:source.url});}
+ async collections(source){return this.request('treasure/tables',{id:source.id,url:source.url,...(source.registration_ref?{source_ref:JSON.stringify(source.registration_ref)}:{})});}
  saveProfile(profile,mode,fields){return this.request('explorer/viewdef',{id:profile.id},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,fields})});}
  async snapshot(source){
-  const data=await this.request('treasure/rows',{id:source.id,url:source.url,...(source.table?{table:source.table}:{})});
+  const data=await this.request('treasure/rows',{id:source.id,url:source.url,...(source.table?{table:source.table}:{}),...(source.registration_ref?{source_ref:JSON.stringify(source.registration_ref)}:{})});
   const snap=Array.isArray(data)?{rows:data,fields:[]}:normalizeSnapshot(data);
   const rawRows=snap.rows,rawKeys=new Set([...snap.fields.map(f=>f.field),...rawRows.flatMap(Object.keys)]),columns=Array.isArray(source.columns)?source.columns:[];
   const derived=columns.filter(c=>c.value!==undefined&&c.value!==null&&c.value!=='');

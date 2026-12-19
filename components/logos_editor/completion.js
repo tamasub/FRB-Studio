@@ -8,7 +8,8 @@ function choices(source, caret, catalog, selectionEnd=caret){
   const byId=Object.fromEntries(q.definitions.map(d=>[d.id,d]));
   const row=(label,value=label,detail='')=>({label,value,detail});
   const qrows=ids=>ids.map(id=>byId[id]).filter(Boolean).map(d=>row(d.name,d.name+(d.columns?'(':d.next?.some(id=>byId[id])?'.':''),d.columns?'列指定':d.kind));
-  const roots=()=>[...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,Object.keys(w.members[w.roots[n]]||{}).length?n+'.':n,w.context_types?.[n]||'能力')), ...(ctx.folders||[]).map(n=>row(n,Object.keys(w.members.folder||{}).length?n+'.':n,'フォルダー'))];
+  const namedSets=Array.isArray(catalog.namedSets)?catalog.namedSets:null;
+  const roots=()=>[...(namedSets?[row('超わがままセット','超わがままセット(','名前付き資産')]:[]),...qrows(q.roots),...Object.keys(w?.roots||{}).map(n=>row(n,Object.keys(w.members[w.roots[n]]||{}).length?n+'.':n,w.context_types?.[n]||'能力')), ...(ctx.folders||[]).map(n=>row(n,Object.keys(w.members.folder||{}).length?n+'.':n,'フォルダー'))];
   // Nested comment expressions must be capable of producing a string.
   function reaches(kind,target,seen=new Set()){if(kind===target)return true;if(seen.has(kind))return false;return Object.values(w?.members?.[kind]||{}).some(m=>reaches(m.result,target,new Set([...seen,kind])));}
   const members=kind=>Object.entries(w?.members?.[kind]||{}).map(([n,m])=>row(n+(m.args==='none'?'':'()'),n+(m.args==='none'?(m.result!==kind&&Object.keys(w.members[m.result]||{}).length?'.':''):'('),m.result));
@@ -77,6 +78,14 @@ function choices(source, caret, catalog, selectionEnd=caret){
       if(mode==='qiita')allowed=d.next;else kind=d.result;
     }
     return null;
+  }
+  // Name arguments are opaque references, not general Logos expressions.
+  const namedPrefix=namedSets&&/^\s*超わがままセット\s*\(/u.exec(text);
+  if(namedPrefix){
+    const start=namedPrefix[0].length,needle=source.slice(start,caret),tail=source.slice(selectionEnd);
+    if(/[)）]\s*$/.test(needle)&&!needle.startsWith('"'))return null;
+    const end=selectionEnd+(tail.match(/^[^）)]*/u)?.[0].length||0),closed=/^[)）]/u.test(source.slice(end));
+    return {start,end,needle:needle.replace(/^"/,''),items:namedSets.map(name=>row(name,(g.FRBLogosWagamama?.nameToken(name)??name)+(closed?'':')'),'名前付き資産'))};
   }
   const result=expression(text,0);if(!result)return null;
   // Replace the current token, not the remainder of the command. Preserve existing parentheses.

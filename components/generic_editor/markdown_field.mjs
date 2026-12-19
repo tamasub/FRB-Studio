@@ -1,14 +1,30 @@
 import {fieldReadonly,resolveRowAction} from './field_contract.mjs';
 import {markdownStyles,markdownScripts} from './markdown_assets.mjs';
-let loading,commands;
+let loading,commands,logosHost;
 function asset(url,style){return new Promise((resolve,reject)=>{const node=document.createElement(style?'link':'script');if(style){node.rel='stylesheet';node.href=url;}else node.src=url;node.onload=resolve;node.onerror=()=>reject(Error('Markdown部品の読込失敗: '+url));document.head.append(node);});}
-export function prepareMarkdownFields(request){
- if(!loading)loading=(async()=>{await Promise.all(markdownStyles.map(url=>asset(url,true)));for(const url of markdownScripts){if(url.endsWith('/mermaid.min.js')){try{await asset(url,false);}catch{/* existing Diagram adapter preserves original when Mermaid absent */}}else await asset(url,false);}
+export function prepareMarkdownFields(request,metrics=null){
+ if(metrics)metrics.assets_reused=loading?1:0;
+ if(!loading)loading=(async()=>{
+  let started=metrics?performance.now():0;
+  await Promise.all(markdownStyles.map(url=>asset(url,true)));
+  if(metrics){metrics.css_ms=performance.now()-started;metrics.css_count=markdownStyles.length;}
+  started=metrics?performance.now():0;
+  for(const [index,url] of markdownScripts.entries()){
+   const scriptStarted=metrics?performance.now():0;
+   if(url.endsWith('/mermaid.min.js')){try{await asset(url,false);if(metrics)metrics.mermaid_loaded=1;}catch{if(metrics)metrics.mermaid_loaded=0;/* existing Diagram adapter preserves original when Mermaid absent */}}else await asset(url,false);
+   if(metrics){const ms=performance.now()-scriptStarted;if(metrics.slowest_js_ms===undefined||ms>metrics.slowest_js_ms){metrics.slowest_js_ms=ms;metrics.slowest_js_index=index;}}
+  }
+  if(metrics){metrics.js_ms=performance.now()-started;metrics.js_count=markdownScripts.length;}
+  started=metrics?performance.now():0;
   window.FRBDataExplorer.resolveRowAction=resolveRowAction;
   const registry=new window.FRBDataSource.Registry().register('sqlite',new window.FRBDataSource.SQLiteAdapter({request})).register('json',new window.FRBDataSource.JSONAdapter({request})).register('treasure',new window.FRBDataSource.TreasureAdapter({request}));commands=new window.FRBDocumentCommands(registry,{api:request});
+  const history=(body)=>request('explorer/logos-history',{},body===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  logosHost={registry,request,historyStore:{read:()=>history(),add:(kind,command)=>history({action:'add',kind,command}),delete:command=>history({action:'delete',command})}};
+
+  if(metrics)metrics.registry_ms=performance.now()-started;
  })();return loading;
 }
-export function mountMarkdownField({field,value,wrap,onChange,propertyDefinitions,height,onResize,autoHeight=false,template=null,propertiesCollapsed=false,onPropertiesFold=null,allowAddProperties=false}){
+export function mountMarkdownField({field,value,wrap,onChange,propertyDefinitions,height,onResize,autoHeight=false,template=null,propertiesCollapsed=false,onPropertiesFold=null,allowAddProperties=false,startupMetrics=null,documentLayout=undefined}){
  if(typeof value!=='string')throw Error((field.caption||field.field)+': Markdown文字列が必要です');
  const host=document.createElement('div');host.className='ge-markdown-host';if(autoHeight)host.classList.add('ge-markdown-auto-height');host.id='field_'+field.field.replace(/\W/g,'_');
  wrap.classList.add('ge-markdown-field');wrap.append(host);
@@ -26,8 +42,15 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  const validSymbols=arr=>Array.isArray(arr)&&arr.length>0&&arr.length<=24&&arr.every(x=>typeof x==='string'&&Array.from(x).length===1&&!/\s/u.test(x));
  const savedSymbols=()=>{try{const a=JSON.parse(localStorage.getItem(symbolKey));return validSymbols(a)?a:null;}catch{return null;}};
  const listSymbols=validSymbols(field.list_symbols)?field.list_symbols:savedSymbols()||defaultSymbols;
- const component=new window.FRBMarkdownEditor({value,listSymbols,label:field.caption||field.field,theme:document.documentElement.dataset.theme,readOnly:fieldReadonly(field),propertyDefinitions,template,tableIndent:field.table_indent,propertiesCollapsed,onPropertiesFold});
- const content=document.createElement('div');content.className='ge-markdown-content';host.append(content);component.mount(content);const detach=commands.bind(component);const themeObserver=new MutationObserver(()=>{const theme=document.documentElement.dataset.theme||"light";document.documentElement.classList.toggle("dark",theme==="dark");component.setTheme(theme);});themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});component.on('change',()=>{syncAdd();onChange();});const sizeObserver=new ResizeObserver(()=>{captureHeight();component.resize();});sizeObserver.observe(host);
+ const component=new window.FRBMarkdownEditor({value,listSymbols,startupMetrics,documentLayout,logosHost,label:field.caption||field.field,theme:document.documentElement.dataset.theme,readOnly:fieldReadonly(field),propertyDefinitions,template,tableIndent:field.table_indent,propertiesCollapsed,onPropertiesFold});
+ const content=document.createElement('div');content.className='ge-markdown-content';host.append(content);
+ let started=startupMetrics?performance.now():0;
+ component.mount(content);
+ if(startupMetrics){startupMetrics.markdown_mount_ms=(startupMetrics.markdown_mount_ms||0)+performance.now()-started;startupMetrics.markdown_fields=(startupMetrics.markdown_fields||0)+1;startupMetrics.markdown_chars=(startupMetrics.markdown_chars||0)+value.length;startupMetrics.markdown_lines=(startupMetrics.markdown_lines||0)+component.cm.lineCount();}
+ started=startupMetrics?performance.now():0;
+ const detach=commands.bind(component);
+ if(startupMetrics)startupMetrics.markdown_bind_ms=(startupMetrics.markdown_bind_ms||0)+performance.now()-started;
+ const themeObserver=new MutationObserver(()=>{const theme=document.documentElement.dataset.theme||"light";document.documentElement.classList.toggle("dark",theme==="dark");component.setTheme(theme);});themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});component.on('change',()=>{syncAdd();onChange();});const sizeObserver=new ResizeObserver(()=>{captureHeight();component.resize();});sizeObserver.observe(host);
  // Presentation preference, never part of the Markdown or DataJSON.
  const settings=document.createElement('button');settings.type='button';settings.textContent='⚙';settings.title='箇条書き記号の設定';settings.setAttribute('aria-label',settings.title);bar.append(settings);
  const dialog=document.createElement('dialog');dialog.className='ge-markdown-list-settings';dialog.setAttribute('aria-label',settings.title);
@@ -40,6 +63,11 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  for(const input of inputs)input.addEventListener('input',()=>input.setCustomValidity(''));
  const updateSymbols=e=>{if(e.detail.sender!==component&&!validSymbols(field.list_symbols)&&!component._grids.some(g=>g.editing)&&!component._inlineEdit)component.setListSymbols(e.detail.symbols);};window.addEventListener('frb-list-symbols-changed',updateSymbols);
  const add=document.createElement('button');add.type='button';add.className='ge-add-properties';add.textContent='＋ プロパティを追加';add.title='文書先頭にプロパティを追加';add.onclick=()=>{if(component.addDocumentProperties())syncAdd();};if(allowAddProperties)bar.prepend(add);function syncAdd(){add.hidden=!allowAddProperties||component.cm.getOption('readOnly')||!!window.FRBDocumentProperties.parse(component.getValue());}syncAdd();
- const mode=v=>{try{component.setMode(v);}catch{host.querySelector('.frb-grid-source-input[aria-invalid=true]')?.focus({preventScroll:true});return;}live.setAttribute('aria-pressed',String(v==='live-preview'));source.setAttribute('aria-pressed',String(v==='source'));};live.onclick=()=>mode('live-preview');source.onclick=()=>mode('source');mode('live-preview');
+ const mode=v=>{try{component.setMode(v);}catch{host.querySelector('.frb-grid-source-input[aria-invalid=true]')?.focus({preventScroll:true});return;}live.setAttribute('aria-pressed',String(v==='live-preview'));source.setAttribute('aria-pressed',String(v==='source'));};live.onclick=()=>mode('live-preview');source.onclick=()=>mode("source");
+ started=startupMetrics?performance.now():0;
+ mode("live-preview");
+ if(startupMetrics)startupMetrics.markdown_mode_ms=(startupMetrics.markdown_mode_ms||0)+performance.now()-started;
+ // Stop measuring before user interaction, even though this editor remains mounted.
+ component.options.startupMetrics=null;
  return {input:host,component,setReadOnly:value=>{component.setReadOnly(value);syncAdd();},getValue:()=>component.getValue(),commit:()=>component.commitPendingEdits(),checkValidity:()=>true,refresh:()=>component.resize(),captureHeight,destroy:()=>{sizeObserver.disconnect();themeObserver.disconnect();detach();window.removeEventListener('frb-list-symbols-changed',updateSymbols);dialog.remove();component.destroy();bar.remove();}};
 }

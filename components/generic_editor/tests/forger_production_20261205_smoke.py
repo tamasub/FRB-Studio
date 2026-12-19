@@ -44,13 +44,37 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
   row('actions').locator('.frb-doc-tag button').click();assert action.count()==0
   choose('actions','qiita');assert action.inner_text()=='Qiita投稿'
   row('qiita_id').locator('.frb-doc-property-value').click();inp=row('qiita_id').locator('input');inp.fill('');inp.press('0');assert inp.input_value()=='0';inp.fill('');inp.press('Enter')
-  action.click();page.wait_for_function("JSON.parse(window.frbTakeAction()).stage==='api.accepted'");page.evaluate("window.frbFinishAction({success:true,message:'投稿完了',property_updates:{qiita_id:'b'.repeat(20)}})");assert action.inner_text()=='Qiita記事更新'
+  def start_action():
+   action.click();page.wait_for_function("JSON.parse(window.frbTakeAction()).stage==='api.accepted'")
+   return page.evaluate("JSON.parse(window.frbTakeAction()).request")
+  def finish(success=True,qiita_id='b'*20):
+   page.evaluate("r=>window.frbFinishAction(r)",{'success':success,'message':'投稿完了' if success else '投稿失敗','property_updates':{'qiita_id':qiita_id}})
+  def dirty():return page.evaluate("JSON.parse(window.frbEditorTabState()).dirty")
+  def status():return page.locator('#status').inner_text()
+  def append_body(text):body.evaluate("(e,t)=>{const c=e.CodeMirror;c.replaceRange(t,{line:c.lastLine(),ch:c.getLine(c.lastLine()).length})}",text)
+  # POST success saves both the submitted body and the returned ID, with no manual saving.
+  append_body('公開対象の本文')
+  before=doc.read_bytes();request=start_action();assert request['action']['auto_save_property_updates'] is True
+  assert doc.read_bytes()==before
+  finish();assert action.inner_text()=='Qiita記事更新'
+  saved=doc.read_bytes();assert json.loads(saved)['body']==raw();assert 'b'*20 in raw();assert '公開対象の本文' in raw();assert not dirty();assert '自動保存完了' in status()
+  # Next action carries the stored ID. Failure never writes returned properties.
+  request=start_action();assert 'b'*20 in request['snapshot']['body'];finish(False,'c'*20)
+  assert doc.read_bytes()==saved and 'c'*20 not in raw() and not dirty()
+  # Changes made during the action must not silently be committed.
+  start_action();append_body('処理中変更');finish()
+  assert doc.read_bytes()==saved and '処理中変更' in raw() and dirty();assert '自動保存未完了' in status()
+  page.locator('#save').click();page.wait_for_function("!JSON.parse(window.frbEditorTabState()).dirty");assert json.loads(doc.read_bytes())['body']==raw()
+  print('PASS: publish result automatically persists ID and submitted body; next action uses ID; failed action and concurrent edits do not save',flush=True)
   # Paste same image twice through actual Node service; the PNG lives only once.
   for i in range(2):
    body.evaluate("""e=>{const c=e.CodeMirror;c.setCursor(c.lastLine(),c.getLine(c.lastLine()).length);c.focus();const canvas=document.createElement('canvas');canvas.width=20;canvas.height=15;canvas.getContext('2d').fillRect(0,0,20,15);return new Promise(resolve=>canvas.toBlob(blob=>{const d=new DataTransfer();d.items.add(new File([blob],'test.png',{type:'image/png'}));c.getInputField().dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));resolve();}));}""")
    page.wait_for_function("n=>document.querySelector('#field_body .CodeMirror').CodeMirror.getValue().split('![画像]').length===n+1",arg=i+1,timeout=10000)
   files=list((d/'assets').rglob('*.png'));assert len(files)==1,files;assert raw().count(files[0].name)==2;assert 'image_storage_id:' not in raw()
+  # Protect against writing over changes made outside Forger while posting.
+  start_action();external=json.loads(doc.read_bytes());external['external_change']=True;doc.write_text(json.dumps(external,ensure_ascii=False),encoding='utf8');external_bytes=doc.read_bytes()
+  finish();assert doc.read_bytes()==external_bytes;assert '自動保存未完了' in status();assert dirty()
   assert not errors,errors
-  print('PASS: production registry, combo overlay, selection/remove, numeric zero, caption/result, hash paste dedup')
+  print('PASS: production registry, combo overlay, selection/remove, numeric zero, caption/result, hash paste dedup, external revision guard')
   browser.close()
  finally:child.terminate();child.wait()

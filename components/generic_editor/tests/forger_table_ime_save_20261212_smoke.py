@@ -5,6 +5,9 @@ with tempfile.TemporaryDirectory() as tmp:
  base=pathlib.Path(tmp);system=base/'launch/config';defs=base/'launch/defs/launch/options';user=base/'user';db=base/'file_index.db';system.mkdir(parents=True);defs.mkdir(parents=True)
  def dump(p,v):p.write_text(json.dumps(v,ensure_ascii=False),encoding='utf8')
  original=json.loads((root/'components/markdown_editor/tests/fixtures/forger_table_ime.json').read_text(encoding='utf-8'))
+ # Two references to the same image: independent format identities.
+ image='![画像](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh9sAAAAASUVORK5CYII=)'
+ original['body']+='\n'+image+'\n\n'+image+'\n'
  target=base/'Forger Document.json';dump(target,original);original_bytes=target.read_bytes()
  with sqlite3.connect(db) as c:
   c.execute('create table files(path text,name text,name_fold text,directory text,extension text,root_key text)');c.execute('insert into files values (?,?,?,?,?,?)',('C:/テスト.md','テスト.md','テスト.md','C:/','.md','C:'))
@@ -46,5 +49,36 @@ with tempfile.TemporaryDirectory() as tmp:
    print('PASS: actual Forger Node host, selected-cell IME, Ctrl+S pending draft, disk JSON and reload',flush=True)
    button=page.get_by_role('button',name='箇条書き記号の設定');button.click();dialog=page.get_by_role('dialog',name='箇条書き記号の設定');dialog.get_by_role('textbox',name='Level 1',exact=True).fill('◆');dialog.get_by_role('button',name='適用').click();assert target.read_bytes()!=original_bytes and json.loads(target.read_text(encoding='utf-8'))==saved
    button.click();assert dialog.get_by_role('textbox',name='Level 1',exact=True).input_value()=='◆';dialog.get_by_role('button',name='標準に戻す').click();dialog.get_by_role('button',name='適用').click();assert not errors,errors
-   print('PASS: real settings dialog, change/reset, unchanged file',flush=True);b.close()
+   print('PASS: real settings dialog, change/reset, unchanged file',flush=True)
+   # Layout controls run through the same save/reload path. Markdown body is unchanged.
+   cell.click(button='right');page.get_by_role('menuitem',name='表のサイズ・配置').click()
+   layout=page.get_by_role('dialog',name='表のサイズ・配置')
+   layout.get_by_label('表の幅（px または %）').fill('65%')
+   layout.get_by_label('表全体の配置').select_option('center')
+   layout.get_by_label('選択列の幅（px）').fill('180')
+   layout.get_by_label('選択行の最小高さ（px）').fill('70')
+   layout.get_by_label('選択セルの上下位置').select_option('bottom')
+   layout.get_by_role('button',name='適用').click()
+   grid=page.locator('#field_body .frb-grid-table').first
+   assert grid.evaluate("e=>e.style.width")=='65%'
+   assert cell.evaluate("e=>e.style.verticalAlign")=='bottom'
+   images=page.locator('.frb-managed-image');assert images.count()==2
+   images.first.click(button='right');image_dialog=page.get_by_role('dialog',name='画像のサイズ・配置')
+   image_dialog.get_by_label('表示幅（px または %）').fill('120px')
+   image_dialog.get_by_label('画像の配置').select_option('right')
+   image_dialog.get_by_role('button',name='適用').click()
+   assert images.first.evaluate("e=>e.style.width")=='120px'
+   assert images.first.get_attribute('data-image-align')=='right'
+   assert images.nth(1).get_attribute('data-image-align') is None
+   page.keyboard.press('Control+s')
+   page.wait_for_function("document.querySelector('#status').textContent.startsWith('保存しました')")
+   formatted=json.loads(target.read_text(encoding='utf-8'));assert formatted['body']==saved['body']
+   entries=formatted['document_layout']['entries'];assert len(entries)==2
+   assert entries[0]['format']['width']=='65%' and entries[1]['format']=={'width':'120px','align':'right'}
+   page.locator('#reset').click();page.wait_for_function("document.querySelector('#status').textContent==='文書を読み込みました'")
+   assert grid.evaluate("e=>e.style.width")=='65%'
+   assert cell.evaluate("e=>e.style.verticalAlign")=='bottom'
+   assert images.first.get_attribute('data-image-align')=='right'
+   assert not errors,errors
+   print('PASS: table/image layout UI, separate JSON metadata, unchanged body and reload',flush=True);b.close()
  finally:child.terminate();child.wait()

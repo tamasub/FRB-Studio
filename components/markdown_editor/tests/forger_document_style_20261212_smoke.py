@@ -32,14 +32,35 @@ with sync_playwright() as p:
     assert css('.frb-readme-preview','borderLeftWidth')=='0px' and css('.frb-readme-preview','paddingLeft')=='0px'
     assert page.locator('pre.frb-structured-list').count()==3
     print('PASS: image x aligned to body/parent/nested text',image_x,offsets,flush=True)
+    # Short tables: no vertical bar on wrapper, root or the inner surface;
+    # the selection control appears only on hover (keyboard focus is allowed).
+    small='| 項目 | 値 |\n| --- | --- |\n|  |  |'
+    source(small+'\n\n'+small)
+    wraps=page.locator('.frb-document-table-inset');assert wraps.count()==2
+    def geo(w=None):
+        return (w or wraps.first).evaluate("""w=>{const g=w.querySelector('.frb-table-grid'),s=g.querySelector('.frb-grid-scroll'),t=s.querySelector('table'),c=getComputedStyle(s);return {outer:getComputedStyle(w).overflowY,root:getComputedStyle(g).overflowY,scroll:s.scrollHeight,client:s.clientHeight,table:t.getBoundingClientRect().height,overflowY:c.overflowY,overflowX:c.overflowX,scrollWidth:s.scrollWidth,clientWidth:s.clientWidth,rows:t.rows.length,capped:s.classList.contains('frb-grid-height-capped')}}""")
+    page.mouse.move(0,0)
+    for w in wraps.all():
+        g=geo(w);assert g['outer']=='visible' and g['root']=='visible' and g['overflowY']=='hidden' and not g['capped'] and g['scroll']<=g['client']+1,g
+        button=w.get_by_role('button',name='表全体を選択')
+        assert button.evaluate('e=>getComputedStyle(e).opacity')=='0'
+    first=wraps.first;first.locator('table').hover();button=first.get_by_role('button',name='表全体を選択')
+    assert button.evaluate('e=>getComputedStyle(e).opacity')=='1';button.click();assert first.locator('.frb-grid-selected').count()==4
+    page.mouse.move(0,0);assert button.evaluate('e=>getComputedStyle(e).opacity')=='0'
+    print('PASS: two short tables, single scroll surface, select-all only on hover',flush=True)
     raw='| 項目 | 値 |\n| --- | --- |\n'+'\n'.join(f'| 行{i} | 説明{i} |' for i in range(35))+'\n\n終了'
     source(raw)
-    def geo():return page.locator('.frb-document-table-inset').first.evaluate('''w=>{const s=w.querySelector('.frb-grid-scroll'),t=w.querySelector('table'),c=getComputedStyle(s);return {wrap:w.clientHeight,scroll:s.scrollHeight,client:s.clientHeight,table:t.getBoundingClientRect().height,overflowY:c.overflowY,overflowX:c.overflowX,scrollWidth:s.scrollWidth,clientWidth:s.clientWidth,rows:t.rows.length}}''')
-    g=geo();assert g['rows']==36 and g['scroll']<=g['client']+1 and g['table']>800 and g['overflowY']=='hidden',g
+    page.wait_for_function("document.querySelector('.frb-grid-scroll')?.classList.contains('frb-grid-height-capped')")
+    g=geo();assert g['rows']==36 and g['table']>800 and g['scroll']>g['client'] and g['client']<=480 and g['overflowY']=='auto' and g['root']=='visible',g
+    scroll=wraps.first.locator('.frb-grid-scroll');scroll.evaluate('e=>e.scrollTop=e.scrollHeight')
+    assert scroll.evaluate('e=>e.scrollTop')>0
+    # Return to a short table. The cap must be removed rather than leaving an empty viewport.
+    source(small);page.wait_for_function("!document.querySelector('.frb-grid-scroll')?.classList.contains('frb-grid-height-capped')")
+    g=geo();assert g['client']<480 and g['overflowY']=='hidden' and g['scroll']<=g['client']+1,g
     assert css('.frb-grid-table td','borderLeftColor')=='rgb(211, 211, 211)'
     raw='| '+' | '.join('列'+str(i) for i in range(18))+' |\n| '+' | '.join('---' for _ in range(18))+' |\n| '+' | '.join('長い文字列'+str(i) for i in range(18))+' |'
-    source(raw);page.set_viewport_size({'width':450,'height':900});page.evaluate('editor.resize()');g2=geo();assert g2['overflowX']=='auto' and g2['scrollWidth']>g2['clientWidth'] and g2['scroll']<=g2['client']+1,g2
-    print('PASS: tall table natural height; narrow wide table horizontal overflow only',g,g2,flush=True)
+    source(raw);page.set_viewport_size({'width':450,'height':900});page.evaluate('editor.resize()');g2=geo();assert g2['overflowX']=='auto' and g2['scrollWidth']>g2['clientWidth'] and g2['scroll']<=g2['client']+1 and not g2['capped'],g2
+    print('PASS: tall table cap, short table shrinks naturally, wide table horizontal overflow only',g,g2,flush=True)
     page.set_viewport_size({'width':1300,'height':1000})
     raw='```bat\npy -3.15 --version\nupdate_python_env.bat --no-build\n_★run_windows.bat\n```\n\n```python\nprint("hello")\n```\n\n```json\n{"read_only":true}\n```'
     source(raw)

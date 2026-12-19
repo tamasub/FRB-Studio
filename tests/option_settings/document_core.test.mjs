@@ -91,3 +91,62 @@ test('JSON -> Markdown: additional metadata warns, original JSON preserved',asyn
 test('Markdown BOM and stale source preservation',async t=>{
  const {args,md,raw}=await markdownFixture(t);const bytes=Buffer.from('\ufeff'+raw);await writeFile(md,bytes);const doc=await composeDocument(args);await saveDocument(args,doc);assert.deepEqual(await readFile(md),bytes);doc.edited.body+='x';const saved=await saveDocument(args,doc);assert.equal(await readFile(md,'utf8'),'\ufeff'+raw+'x');await writeFile(md,raw);await assert.rejects(saveDocument(args,saved),{code:'STALE_REVISION'});
 });
+
+test('JSON document layout: identical image occurrences, table formatting and byte-preserved body',async t=>{
+ const {args,original,documentFile}=await fixture(t);
+ const raw='![画像](x.png)',table='| A | B |\n| --- | --- |\n| a | b |',lf='😀\n'+raw+'\n\n'+raw+'\n\n'+table;
+ original.body=lf.replaceAll('\n','\r\n');await writeFile(documentFile,JSON.stringify(original,null,2));
+ const doc=await composeDocument(args),L=globalThis.FRBDocumentLayout,store=new L.Store(doc.documentLayout,original.body);
+ const first=lf.indexOf(raw),second=lf.indexOf(raw,first+raw.length),ts=lf.indexOf(table);
+ const image={width:'60%',align:'center'},image2={width:'240px',align:'right'},fmt={width:'75%',align:'center',sizes:{rows:[null,80],cols:[140,200]},styles:{table:{},rows:[{},{}],cells:[[{},{}],[{align:'right',verticalAlign:'middle'},{}]]}};
+ store.set('image',first,first+raw.length,raw,image);store.set('image',second,second+raw.length,raw,image2);store.set('table',ts,ts+table.length,table,fmt);
+ const saved=await saveDocument(args,{...doc,documentLayout:store.snapshot()});
+ const actual=JSON.parse(await readFile(documentFile,'utf8'));
+ assert.deepEqual(actual,{...original,document_layout:store.snapshot()});
+ assert.deepEqual(saved.documentLayout,actual.document_layout);
+ const bytes=await readFile(documentFile);await saveDocument(args,saved);assert.deepEqual(await readFile(documentFile),bytes);
+ const before='前置き\n';store.change(0,0,before,null,lf);
+ const changed=before+lf;assert.deepEqual(store.get('image',first+before.length,first+before.length+raw.length,raw),image);
+ assert.deepEqual(store.get('image',second+before.length,second+before.length+raw.length,raw),image2);
+ const table2=table.replace('| a | b |','| b | a |'),newStart=ts+before.length;
+ const moved={...fmt,sizes:{rows:[null,80],cols:[200,140]}};
+ store.change(newStart,newStart+table.length,table2,{kind:'table',format:moved},changed);
+ const body=changed.slice(0,newStart)+table2;
+ const edited={...saved.edited,body};const result=await saveDocument(args,{...saved,edited,documentLayout:store.snapshot()});
+ assert.deepEqual(result.documentLayout.entries.at(-1).format,moved);
+ assert.equal(result.edited.body,body);
+ const reset=new L.Store(result.documentLayout,body);for(const entry of reset.snapshot().entries)reset.set(entry.kind,entry.start,entry.end,body.slice(entry.start,entry.end),{});
+ await saveDocument(args,{...result,documentLayout:reset.snapshot()});assert.equal('document_layout' in JSON.parse(await readFile(documentFile,'utf8')),false);
+});
+test('document layout: stale or invalid submissions cannot modify source; Markdown warns without removing the JSON original',async t=>{
+ const {args,md,target,raw}=await markdownFixture(t),L=globalThis.FRBDocumentLayout;
+ const originalMarkdown=await composeDocument(args);assert.equal(originalMarkdown.documentLayout,undefined);
+ await assert.rejects(saveDocument(args,{...originalMarkdown,documentLayout:L.empty()}),{code:'VALIDATION_FAILED'});
+ const doc=await saveDocument(args,{...originalMarkdown,format:'json'}),image='![a](a.png)',body=raw+'\n'+image;
+ const store=new L.Store(L.empty(),body),normalized=body.replace(/\r\n?/g,'\n');store.set('image',normalized.indexOf(image),normalized.length,image,{width:'300px',align:'left'});
+ const valid=await saveDocument(args,{...doc,edited:{body},documentLayout:store.snapshot()});const bytes=await readFile(target);
+ const invalid=structuredClone(valid.documentLayout);invalid.entries[0].format.width='url(unsafe)';
+ await assert.rejects(saveDocument(args,{...valid,documentLayout:invalid}),{code:'VALIDATION_FAILED'});
+ await assert.rejects(saveDocument(args,{...valid,edited:{body:'changed'}}),{code:'VALIDATION_FAILED'});assert.deepEqual(await readFile(target),bytes);
+ const preview=await saveDocument(args,{...valid,format:'md'});assert.ok(preview.confirmation.warnings.some(x=>x.message.includes('画像・表')));
+ assert.deepEqual(await readFile(target),bytes);assert.equal(await readFile(md,'utf8'),raw);
+ await saveDocument(args,{...valid,format:'md',confirmation:preview.confirmation.token});assert.deepEqual(await readFile(target),bytes);assert.equal(await readFile(md,'utf8'),body);
+});
+test('document layout: indentation, exact source matching and safe invalidation on overlapping external change',()=>{
+ const L=globalThis.FRBDocumentLayout,table='| A |\n| --- |\n| B |',img='![a](x.png)',body=table+'\n\n'+img;
+ const store=new L.Store(L.empty(),body);store.set('table',0,table.length,table,{width:'80%'});store.set('image',table.length+2,body.length,img,{align:'right'});
+ const indent=table.split('\n').map(x=>'  '+x).join('\n');store.change(0,table.length,indent,null,body);
+ const changed=indent+'\n\n'+img;assert.equal(store.get('table',0,indent.length,indent).width,'80%');assert.equal(store.get('image',indent.length+2,changed.length,img).align,'right');
+ const incoming=new L.Store(store.snapshot(),'new\n'+changed);assert.deepEqual(incoming.snapshot(),L.empty());
+ store.change(3,4,'X',null,changed);assert.equal(store.snapshot().entries.length,1);assert.equal(store.snapshot().entries[0].kind,'image');
+});
+test('shared TableEditor model carries widths and vertical styles through column and row reordering',async()=>{
+ globalThis.window=globalThis;
+ await import('../../components/table_editor/table_editor.js');
+ const grid=new globalThis.FRBTableEditor({layoutControls:true,model:{rows:[['A','B'],['x','y'],['p','q']],align:['left','right'],sizes:{rows:[null,50,70],cols:[120,250]},layout:{width:'70%',align:'right'},styles:{table:{},rows:[{},{},{}],cells:[[{},{}],[{verticalAlign:'bottom'},{}],[{},{}]]}}});
+ grid.render=()=>{};grid.paint=()=>{};grid.root={isConnected:false};
+ grid.active=[1,0];grid.anchor=[1,0];grid.action('col-right');
+ assert.deepEqual(grid.getValue().sizes.cols,[250,120]);assert.equal(grid.getValue().styles.cells[1][1].verticalAlign,'bottom');assert.deepEqual(grid.getValue().rows[1],['y','x']);
+ grid.action('row-down');assert.deepEqual(grid.getValue().sizes.rows,[null,70,50]);assert.equal(grid.getValue().styles.cells[2][1].verticalAlign,'bottom');assert.deepEqual(grid.getValue().layout,{width:'70%',align:'right'});
+ grid.action('col-delete');assert.deepEqual(grid.getValue().sizes.cols,[250]);assert.deepEqual(grid.getValue().rows[2],['y']);
+});

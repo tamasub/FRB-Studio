@@ -1,5 +1,10 @@
 .frb-grid{--grid-accent:var(--frb-accent,#7954b3);--grid-bg:var(--frb-bg,#fff);--grid-code:var(--frb-code,#f1f2f6);--grid-fg:var(--frb-fg,#28313e);--grid-border:var(--frb-muted,#aaa);display:inline-block;position:relative;vertical-align:top;max-width:100%;white-space:normal;color:var(--grid-fg);font:inherit;outline:none;padding:2px 1px;}
-.frb-grid-scroll{display:block;max-width:100%;overflow:auto;}.frb-grid-table{border-collapse:collapse;table-layout:auto;font:inherit;margin:0}.frb-grid-table td,.frb-grid-table th{border:1px solid var(--grid-border);padding:5px 10px;min-width:65px;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;cursor:cell;user-select:none}.frb-grid-table th{background:var(--grid-code);font-weight:700}.frb-grid:focus-within>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr>.frb-grid-active{outline:2px solid var(--grid-accent);outline-offset:-2px}.frb-grid-input{box-sizing:border-box;width:100%;min-width:70px;font:inherit;color:inherit;border:0;outline:0;background:var(--grid-bg);padding:0;margin:0;user-select:text}
+.frb-grid-scroll{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;}.frb-grid-table{border-collapse:collapse;table-layout:auto;font:inherit;margin:0}.frb-grid-table td,.frb-grid-table th{border:1px solid var(--grid-border);padding:5px 10px;min-width:65px;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;cursor:cell;user-select:none}.frb-grid-table th{background:var(--grid-code);font-weight:700}.frb-grid:focus-within>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr>.frb-grid-active{outline:2px solid var(--grid-accent);outline-offset:-2px}.frb-grid-input{box-sizing:border-box;width:100%;min-width:70px;font:inherit;color:inherit;border:0;outline:0;background:var(--grid-bg);padding:0;margin:0;user-select:text}
+
+/* The data explorer also uses .frb-grid. Never let its outer overflow:auto
+   create a second scroll surface around a table editor. */
+.frb-grid.frb-table-grid{box-sizing:border-box;overflow:visible;scroll-padding-top:0;}
+.frb-table-grid>.frb-grid-scroll.frb-grid-height-capped{max-height:var(--frb-table-scroll-max-height);overflow-y:auto;}
 
 /* Selection overlays preserve saved background colors. */
 .frb-grid:focus-within>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table> :is(thead,tbody)>tr>.frb-grid-selected{background-image:linear-gradient(color-mix(in srgb,var(--grid-accent) 15%,transparent),color-mix(in srgb,var(--grid-accent) 15%,transparent));}
@@ -36,3 +41,28 @@
 .frb-grid textarea.frb-grid-ime-sink{position:absolute;width:2px;height:1.5em;min-width:0;min-height:0;padding:0;border:0;opacity:0;pointer-events:none;resize:none;overflow:hidden;}
 .frb-grid-table tbody>tr:nth-child(odd)>td{background-color:color-mix(in srgb,var(--grid-fg) 7%,var(--grid-bg));}
 .frb-grid textarea.frb-grid-ime-sink.frb-ime-composing{opacity:1;z-index:3;width:var(--frb-ime-width,100px);background:var(--grid-bg);color:var(--grid-fg);font:inherit;box-shadow:0 0 0 1px var(--grid-accent);}
+
+/* Table selection is independent of document persistence. Resize controls
+   are mounted only when the host explicitly supports layout metadata. */
+.frb-grid-table-controls{position:absolute;inset:0;pointer-events:none;z-index:4;}
+.frb-grid-select-all{position:absolute;display:grid;place-items:center;box-sizing:border-box;opacity:0;pointer-events:none;padding:0!important;margin:0!important;min-height:0!important;min-width:0!important;border:1px solid var(--grid-border);border-radius:2px;background:var(--grid-bg);color:var(--grid-fg);font:12px/1 system-ui;cursor:pointer;}
+.frb-table-grid:hover>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table-controls>.frb-grid-select-all,.frb-grid-select-all:focus-visible{opacity:1;pointer-events:auto;}
+.frb-grid-select-all:hover,.frb-grid-select-all:focus-visible{background:var(--grid-accent);color:var(--grid-bg);border-color:var(--grid-accent);}
+.frb-grid-resize-handle{position:absolute;box-sizing:border-box;pointer-events:auto;touch-action:none;user-select:none;}
+.frb-grid-resize-handle[data-axis=col]{cursor:col-resize;}
+.frb-grid-resize-handle[data-axis=row]{cursor:row-resize;}
+.frb-grid-resize-handle[data-axis=col]::after,.frb-grid-resize-handle[data-axis=row]::after{content:'';position:absolute;background:var(--grid-accent);opacity:0;pointer-events:none;}
+.frb-grid-resize-handle[data-axis=col]::after{inset:0 auto 0 3px;width:2px;}
+.frb-grid-resize-handle[data-axis=row]::after{inset:3px 0 auto 0;height:2px;}
+.frb-grid-resize-handle:hover::after,.frb-grid-resize-handle:active::after{opacity:1;}
+.frb-grid-resize-handle[data-axis=table]{cursor:nwse-resize;background:var(--grid-bg);border-radius:2px;opacity:0;}
+.frb-grid:hover>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table-controls>.frb-grid-resize-handle[data-axis=table],.frb-grid-resizing .frb-grid-resize-handle[data-axis=table]{opacity:1;}
+.frb-grid-resize-handle[data-axis=table]::after{content:'';position:absolute;right:3px;bottom:3px;width:8px;height:8px;border-right:2px solid var(--grid-accent);border-bottom:2px solid var(--grid-accent);}
+.frb-grid-resize-handle[data-axis=table][data-side=left]{cursor:nesw-resize;}
+.frb-grid-resize-handle[data-axis=table][data-side=left]::after{left:3px;right:auto;border-right:0;border-left:2px solid var(--grid-accent);}
+.frb-grid:has(.frb-grid-edit-host,.frb-grid-input-overlay)>.frb-grid-scroll>.frb-grid-layout>.frb-grid-table-controls{visibility:hidden;}
+.frb-grid-resize-tip{position:absolute;z-index:1;background:var(--grid-fg);color:var(--grid-bg);border-radius:3px;padding:2px 6px;font:12px/1.3 system-ui;white-space:nowrap;pointer-events:none;}
+.frb-grid-resize-tip[hidden]{display:none;}
+.frb-grid-table.frb-grid-fixed-columns{table-layout:fixed;max-width:none;}
+.frb-grid-table.frb-grid-fixed-columns > :is(thead,tbody)>tr> :is(td,th){min-width:0;max-width:none;overflow-wrap:anywhere;}
+.frb-grid-table.frb-grid-fixed-columns > :is(thead,tbody)>tr> :is(td,th)>.frb-md-preview{overflow-wrap:anywhere;white-space:normal;}

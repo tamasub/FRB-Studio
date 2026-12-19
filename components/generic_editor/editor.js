@@ -5,6 +5,11 @@ import { startQuickDive,startTreasureExplore } from './quick_dive.mjs';
 const root = document;
 const qs = new URLSearchParams(location.search);
 const token = qs.get('token');
+// Initial document only; the existing editor/save paths do not await diagnostics.
+const startup = qs.get('startup_trace')==='1'?{module_ms:performance.now()}:null;
+function reportStartup(kind,metrics){
+  void api('/api/diagnostics/startup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,metrics})}).catch(()=>{});
+}
 // Per-document presentation preferences supplied by the native host, never DataJSON.
 const editorHeights=new Map();
 let propertiesCollapsed=false;try{propertiesCollapsed=JSON.parse(qs.get('editor_heights')||'{}').propertiesCollapsed===true;}catch{}
@@ -51,19 +56,23 @@ async function api(url,options={}) {
 const childEditors=[];
 let childSequence=0;
 class GenericEditor {
-  constructor({fieldsHost=el('fields'),statusHost=el('status'),child=false}={}){this.fieldsHost=fieldsHost;this.statusHost=statusHost;this.child=child;this.fieldPrefix=child?'child_'+(++childSequence)+'_field_':'field_';this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;this.actionButtons=[];this.actionPropertySnapshot=null;}
+  constructor({fieldsHost=el('fields'),statusHost=el('status'),child=false}={}){this.fieldsHost=fieldsHost;this.statusHost=statusHost;this.child=child;this.fieldPrefix=child?'child_'+(++childSequence)+'_field_':'field_';this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;this.actionButtons=[];this.actionPropertySnapshot=null;this.actionEditVersion=null;}
   status(text,bad=false) { this.statusHost.textContent=text; this.statusHost.title=text; this.statusHost.classList.toggle('error',bad); this.statusHost.setAttribute('role',bad?'alert':'status'); }
   imagePending(){return [...this.inputs.values()].some(a=>a.component?._imagePending);}
-  async open(id) {
+  async open(id,metrics=null) {
     if(childEditors.length||this.loading||this.saving||this.running||this.imagePending())return;
     if(this.dirty && !confirm(this.documentMode?'未保存の編集内容を破棄して文書を再読み込みしますか？':'未保存の編集内容を破棄して設定を切り替えますか？'))return;
     this.loading=true;
     try{
       this.status('読み込み中…');
+      let started=metrics?performance.now():0;
       const doc=await api(`/api/compose?id=${encodeURIComponent(id)}`);
+      if(metrics)metrics.compose_ms=performance.now()-started;
       this.documentMode=doc.mode==='document';
       this.viewDefs=doc.viewDefs;
+      started=metrics?performance.now():0;
       this.imageConfig=this.documentMode?await api("/api/images/config"):null;
+      if(metrics&&this.documentMode)metrics.image_config_ms=performance.now()-started;
       this.registeredActions=doc.viewDef.registered_actions||[];this.actionDefinitions=doc.viewDef;
       if(this.documentMode)editorHeights.clear(); // automatic layout supersedes legacy manual preferences
       root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
@@ -73,19 +82,28 @@ class GenericEditor {
       this.legacyTitleField=this.documentMode&&fields.some(f=>f.field==='body'&&isMarkdownField(f))?fields.find(f=>f.field==='title'&&f.type==='text'&&!isLockable(f)):null;
       const visibleFields=fields.filter(f=>f!==this.legacyTitleField);
       root.documentElement.dataset.documentLayout=this.documentMode&&visibleFields.length===1&&visibleFields[0].field==='body'&&isMarkdownField(visibleFields[0])?'single-body':'fields';
-      if(fields.some(f=>isMarkdownField(f)||f.type==='file-select'))await prepareMarkdownFields((endpoint,params={},options)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params),options));
+      if(metrics)metrics.field_count=visibleFields.length;
+      if(fields.some(f=>isMarkdownField(f)||f.type==='file-select')){
+        started=metrics?performance.now():0;
+        await prepareMarkdownFields((endpoint,params={},options)=>api('/api/data/'+endpoint+'?'+new URLSearchParams(params),options),metrics);
+        if(metrics)metrics.assets_wait_ms=performance.now()-started;
+      }
+      started=metrics?performance.now():0;
       for(const adapter of this.inputs.values()){adapter.captureHeight?.();adapter.destroy?.();}
-      this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
+      this.documentLayout=doc.documentLayout;this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
       this.inputs.clear();this.helpFields=[];this.actionButtons=[];this.fieldsHost.replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
-      for(const field of visibleFields)this.buildField(field,atPath(doc.edited,field.field));
+      for(const field of visibleFields)this.buildField(field,atPath(doc.edited,field.field),metrics);
+      if(metrics)metrics.fields_build_ms=performance.now()-started;
+      started=metrics?performance.now():0;
       this.configureActions(doc.viewDef);
       this.refreshConditionalVisibility();
       el('option-buttons').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.id===id));
       const hasUser=Object.keys(doc.edited).some(()=>true) && doc.revision!=='missing';
       el('ownership').textContent=this.documentMode?'DataJSON':hasUser?'User設定あり／保存で再確定':'System標準値を表示中（まだUser保存なし）';
-      this.status(this.documentMode?'文書を読み込みました':'設定を読み込みました');
+      this.status(doc.layoutWarning|| (this.documentMode?'文書を読み込みました':'設定を読み込みました'));
+      if(metrics){metrics.finalize_ms=performance.now()-started;metrics.success=1;}
     }catch(error){this.status(error.message,true);}
-    finally{this.loading=false;}
+    finally{this.loading=false;if(metrics?.success===1)metrics.ready_ms=performance.now();}
   }
   // Shared Studio ViewDef contract: visibleWhen is presentation only.
   // The field's value stays in the edit model while temporarily hidden,
@@ -117,7 +135,7 @@ class GenericEditor {
     }
     for(const {action,button} of this.actionButtons)button.textContent=actionCaption(action,key=>Object.hasOwn(props,key)?props[key]:undefined);
   }
-  buildField(field,value) {
+  buildField(field,value,metrics=null) {
     const wrap=root.createElement('div');wrap.className='field';
     // Existing Studio ViewDef: a readonly textarea with defaultValue is informational.
     // It is NEVER part of editable data, dirty tracking, or the User JSON.
@@ -150,7 +168,8 @@ class GenericEditor {
     const isBody=!this.child&&this.documentMode&&field.field==='body'&&isMarkdownField(field);if(isBody){wrap.classList.add('forge-document-body');label.classList.add('forge-visually-hidden');}
     const changed=()=>{this.changeVersion++;this.dirty=true;this.status('未保存の変更があります');this.refreshConditionalVisibility();};
     if(isMarkdownField(field)){
-      wrap.append(label);this.fieldsHost.append(wrap);const adapter=mountMarkdownField({field,value,wrap,onChange:changed,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%'),defaultValue:this.imageConfig.default_image_root?'%'+this.imageConfig.default_image_root+'%':''}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,allowAddProperties:isBody,propertiesCollapsed:isBody?propertiesCollapsed:false,onPropertiesFold:isBody?value=>{propertiesCollapsed=value;}:null,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
+      wrap.append(label);this.fieldsHost.append(wrap);const started=metrics?performance.now():0;const adapter=mountMarkdownField({field,value,wrap,documentLayout:isBody?this.documentLayout:undefined,onChange:changed,startupMetrics:metrics,propertyDefinitions:this.documentMode?[...forgerProperties.map(d=>d.key==='actions'?{...d,choices:this.registeredActions.map(a=>a.id)}:d.key==='image_root'?{...d,choices:Object.keys(this.imageConfig.image_roots||{}).map(k=>'%'+k+'%'),defaultValue:this.imageConfig.default_image_root?'%'+this.imageConfig.default_image_root+'%':''}:d.key==='image_storage_id'?{...d,choices:[...new Set([...d.choices,...Object.keys(this.imageConfig.variables||{}).map(k=>'%'+k+'%')])]}:d),...([...this.registeredActions.flatMap(a=>a.propertyDefinitions||[]),...(field.propertyDefinitions||[])].filter((d,i,all)=>!forgerProperties.some(p=>p.key===d.key)&&all.findIndex(x=>x.key===d.key)===i))]:field.propertyDefinitions,autoHeight:this.documentMode,allowAddProperties:isBody,propertiesCollapsed:isBody?propertiesCollapsed:false,onPropertiesFold:isBody?value=>{propertiesCollapsed=value;}:null,template:this.documentMode?{config:this.imageConfig,request:api,onError:message=>this.status(message,true)}:null});
+      if(metrics)metrics.markdown_field_ms=(metrics.markdown_field_ms||0)+performance.now()-started;
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     if(field.type==='objectArray'){
@@ -239,21 +258,36 @@ class GenericEditor {
     if(childEditors.length||this.loading||this.saving||this.imagePending()){this.status('読み込み・保存・画像処理の完了後に実行してください',true);return;}
     this.status('実行準備中…');
     this.running=true;this.actionStage='button.clicked';this.actionSequence++;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=true);
-    try{const edited=this.gather();this.actionPropertySnapshot=this.documentProperties();this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision})});
+    try{const edited=this.gather();this.actionPropertySnapshot=this.documentProperties();this.actionEditVersion=this.changeVersion;this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision,documentLayout:this.gatherLayout()})});
       this.actionRequest=request;this.actionStage='api.accepted';this.status('実行確認待ち…');
       // Browser experiment cannot execute native programs. Host claims one request.
       if(!qs.has('native')){this.actionRequest=null;this.finishAction({success:false,message:'Launchから開いて実行してください'});}
     }catch(e){this.finishAction({success:false,message:e.message});this.actionStage='api.failed';}
   }
-  finishAction(result){
-    const before=this.actionPropertySnapshot;this.actionPropertySnapshot=null;this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');
+  async finishAction(result){
+    const before=this.actionPropertySnapshot,editVersion=this.actionEditVersion,action=this.actionRequest?.action;
+    this.actionPropertySnapshot=null;this.actionEditVersion=null;this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');
     let message=result.message||'処理終了',bad=!result.success;
+    // Only the installed registry can opt in; legacy document Actions keep manual save.
+    const autoSave=Boolean(action?.action_ref)&&action.auto_save_property_updates===true;
     if(result.success&&result.property_updates){
       try{
         const component=this.documentPropertyEditor();if(!component||!before)throw Error('文書への書き戻し対象がありません');
         component.commitPendingEdits();const current=this.documentProperties();
         for(const key of Object.keys(result.property_updates))if(!Object.is(current[key],before[key])&&!Object.is(current[key],result.property_updates[key]))throw Error(key+' が処理中に変更されました');
-        component.updateDocumentProperties(result.property_updates);message+='（文書プロパティ反映済み・保存してください）';
+        // Do not persist edits made after the action's approved snapshot.
+        const unchanged=this.changeVersion===editVersion;
+        component.updateDocumentProperties(result.property_updates);
+        this.refreshActionCaptions();
+        if(autoSave&&unchanged&&this.format==='json'&&this.canSave&&!this.imagePending()&&!childEditors.length){
+          this.status(message+'（文書プロパティ自動保存中…）');
+          const saved=await this.save();
+          if(saved)this.status(message+'（文書プロパティ・JSONの自動保存完了）'+(this.dirty?'（未保存の変更あり）':''));
+          else this.status(message+'（文書プロパティ反映済み・自動保存未完了: '+this.statusHost.textContent+'）',true);
+          return;
+        }
+        if(autoSave){bad=true;message+='（文書プロパティ反映済み・自動保存未完了: '+(!unchanged?'処理中に文書が編集されました':'現在の文書は自動保存できません')+'。保存してください）';}
+        else message+='（文書プロパティ反映済み・保存してください）';
       }catch(e){bad=true;message+='（書き戻し未完了: '+e.message+' / '+JSON.stringify(result.property_updates)+'）';}
     }
     this.refreshActionCaptions();this.status(message,bad);
@@ -291,6 +325,7 @@ class GenericEditor {
     }
     return edited;
   }
+  gatherLayout(){return this.documentPropertyEditor()?.getDocumentLayout?.();}
   showSaveFormat(doc){
     this.format=doc.format||(doc.imported?'md':'json');this.canMarkdown=doc.canMarkdown;
     root.querySelector('.explain').textContent=this.format==='md'?'Markdown文書を編集します。':'ViewDefで公開された項目を元のJSONへ保存します。';
@@ -312,11 +347,11 @@ class GenericEditor {
     });
   }
   async save(format=this.format) {
-    if(childEditors.length||!this.id||this.loading||this.saving||this.running||!this.canSave||this.imagePending())return;
+    if(childEditors.length||!this.id||this.loading||this.saving||this.running||!this.canSave||this.imagePending())return false;
     this.saving=true;el('save').disabled=true;el('save-format').disabled=true;el('save-menu').hidden=true;
     try {
       const edited=this.gather();const version=this.changeVersion;
-      const payload={edited,revision:this.revision,...(this.documentMode?{format}:{})};
+      const payload={edited,revision:this.revision,...(this.documentMode?{format,documentLayout:this.gatherLayout()}:{})};
       const send=()=>api(`/api/save?id=${encodeURIComponent(this.id)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       // Prevent edits between preview, confirmation and write.
       this.fieldsHost.inert=true;
@@ -324,7 +359,7 @@ class GenericEditor {
       while(doc.confirmation){
         const c=doc.confirmation;
         const choice=await this.confirmSave(c,payload.format);
-        if(choice==='cancel'){this.status('保存をキャンセルしました');return;}
+        if(choice==='cancel'){this.status('保存をキャンセルしました');return false;}
         if(choice==='json'){payload.format='json';delete payload.confirmation;}
         else payload.confirmation=c.token;
         doc=await send();
@@ -336,7 +371,8 @@ class GenericEditor {
       if(refresh&&!this.dirty){this.saving=false;await this.open(this.id);this.saving=true;}
       if(this.documentMode&&!this.dirty)for(const {field,input} of this.inputs.values())if(field.type==='file-select')input.value=atPath(doc.edited,field.field);
       el('ownership').textContent=this.documentMode?'DataJSON 保存済み':'User設定として保存済み';this.status(this.dirty?'保存後に未保存の変更があります':this.documentMode?'保存しました。':'保存しました。設定値はUser責任で保持されます。');
-    }catch(err){this.status(err.message,true);}
+      return true;
+    }catch(err){this.status(err.message,true);return false;}
     finally{this.fieldsHost.inert=false;this.saving=false;el('save').disabled=!this.canSave;el('save-format').disabled=!this.canSave;}
   }
 }
@@ -376,11 +412,27 @@ window.addEventListener('beforeunload',event=>{if(editor.dirty||childEditors.len
     if(!token)throw new Error('起動トークンがありません');
     if(qs.get('quick_dive')==='1'){await startQuickDive(api);return;}
     if(qs.get('treasure_explore')==='1'){await startTreasureExplore(api);return;}
+    const started=startup?performance.now():0;
     const catalog=await api('/api/options');
+    if(startup)startup.catalog_ms=performance.now()-started;
     for(const option of catalog){
       const button=root.createElement('button');button.type='button';button.textContent=option.caption;button.dataset.id=option.id;
       button.addEventListener('click',()=>editor.open(option.id));el('option-buttons').appendChild(button);
     }
-    if(catalog.length)await editor.open(catalog[0].id);
+    if(catalog.length)await editor.open(catalog[0].id,startup);
   }catch(error){editor.status(error.message,true);}
+  finally{
+    if(startup&&!qs.has('quick_dive')&&!qs.has('treasure_explore')){
+      startup.success=startup.success||0;
+      startup.finished_ms=performance.now();
+      startup.visible_at_ready=document.visibilityState==='visible'?1:0;
+      reportStartup('summary',startup);
+      if(startup.success&&startup.visible_at_ready&&typeof requestAnimationFrame==='function'){
+        // Second rAF is a post-ready rendering opportunity, not a physical frame guarantee.
+        requestAnimationFrame(()=>requestAnimationFrame(()=>reportStartup('frame',{
+          frame_ms:performance.now(),visible:document.visibilityState==='visible'?1:0
+        })));
+      }
+    }
+  }
 })();

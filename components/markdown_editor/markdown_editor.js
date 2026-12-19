@@ -47,6 +47,7 @@
     return obj(st)&&Object.keys(st).every(k=>['table','rows','cells'].includes(k))&&style(st.table)&&Array.isArray(st.rows)&&st.rows.length===m.rows.length&&st.rows.every(style)&&Array.isArray(st.cells)&&st.cells.length===m.rows.length&&st.cells.every(r=>Array.isArray(r)&&r.length===m.align.length&&r.every(style));
   }
   function richSource(model){return '```frb-table\n'+JSON.stringify({version:1,...model},null,2)+'\n```';}
+  const DEFAULT_DOCUMENT_TABLE_SCROLL_HEIGHT=480; // CSS px, including table controls/gutters.
   const MAX_TABLE_DEPTH=3; // outer table plus two nested levels; source is never truncated.
   function blockModel(block){if(block.rich){const {version,...model}=block.model;return model;}return {rows:block.rows.map(row=>row.map(c=>trimAscii(c.raw))),align:block.align.slice()};}
   function flattenNested(raw,depth=0){if(depth>=MAX_TABLE_DEPTH+4)return raw;let lines=normalized(raw).split("\n");if(global.FRBLayoutCore)lines=global.FRBLayoutCore.standard(lines,global.FRBLayoutCore.info(lines,fenceInfo(lines))).split("\n");const tables=tableInfo(lines,fenceInfo(lines));const out=[];for(let i=0;i<lines.length;i++){const t=tables.get(i);if(t&&t.start===i){out.push(...blockModel(t).rows.map(row=>row.map(v=>flattenNested(v,depth+1)).join(" / ")));i=t.end;}else out.push(lines[i]);}return out.join("\n");}
@@ -199,9 +200,10 @@
   class MarkdownEditor {
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
-      this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
+      this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
       this._codeFences=new Map();this._detailsState=new Map();this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
+      if(options.documentLayout!==undefined&&!this.depth){this._layoutStore=new global.FRBDocumentLayout.Store(options.documentLayout,this._raw);this._layoutText=normalized(this._raw);this._layoutHistory=new Map();}
     }
     mount(container) {
       if (this.cm) throw new Error('Already mounted');
@@ -265,7 +267,8 @@
       this.cm.on('renderLine',(cm,handle,pre)=>this._renderFenceControls(cm,handle,pre));
       this.root.addEventListener('mouseover',e=>this._hoverFence(e.target));
       this.root.addEventListener('mouseout',e=>{if(!this.root.contains(e.relatedTarget))this._hoverFence(null);});
-      this.cm.on('changes',()=>{this._dirtyPaint=true;this._paint();if(!this._silent)this._emit('change',this.getValue());});
+      if(this._layoutStore)this._layoutGen=this.cm.changeGeneration();
+      this.cm.on('changes',(cm,changes)=>{this._trackLayout(changes);this._dirtyPaint=true;this._paint();if(!this._silent)this._emit('change',this.getValue());});
       this.cm.on('cursorActivity',()=>this._paint());
       this.cm.on('focus',()=>{this._paint();this._emit('focus');});
       this.cm.on('blur',()=>{if(!this._gridFocusIntent&&!this._propertyPointer)this._paint();this._emit('blur');});
@@ -328,7 +331,7 @@
       this.root.addEventListener('click',e=>{const link=external(e);if(link){e.preventDefault();e.stopPropagation();global.FRBMarkdownCore.openLink(link.dataset.frbLink);}},true);
       // The shared menu owns the right-click gesture. Do not let CM's native
       // right mousedown focus its hidden textarea or move the visible viewport.
-      const ownsContext=e=>!e.target.closest('.frb-inline-value-input,.frb-fieldset-legend-input,.frb-image-source-input')&&e.target.closest('.frb-markdown-editor')===this.root&&!this.root.contains(e.target.closest('.frb-grid'))&&!(e.target.closest('.frb-doc-properties,.frb-layout-widget')&&!this.options.compact)&&!!global.FRBMarkdownSnippets&&!!global.FRBContextMenu;
+      const ownsContext=e=>!e.target.closest('.frb-logos-block,[data-document-layout=true],.frb-inline-value-input,.frb-fieldset-legend-input,.frb-image-source-input')&&e.target.closest('.frb-markdown-editor')===this.root&&!this.root.contains(e.target.closest('.frb-grid'))&&!(e.target.closest('.frb-doc-properties,.frb-layout-widget')&&!this.options.compact)&&!!global.FRBMarkdownSnippets&&!!global.FRBContextMenu;
       this.root.addEventListener('mousedown',e=>{if(e.button===2&&ownsContext(e)&&!e.target.closest('input,textarea,button,select')){e.preventDefault();e.stopPropagation();}},true);
       this._contextHandler=e=>{if(!ownsContext(e))return;const catalog=global.FRBMarkdownSnippets;e.preventDefault();e.stopImmediatePropagation();if(this._contextPopup)this._contextPopup.close();const cm=this.cm;const original=this.getValue();
         // Capture an insertion target without moving the live caret. Moving it
@@ -375,7 +378,7 @@
       this._findHits.forEach((hit,i)=>{const cls=i===this._findIndex?'frb-find-current':'frb-find-hit',w=this._findWidget(hit);if(w)this._findTarget(w,hit).classList.add(cls);else this._findMarks.push(cm.markText(hit.from,hit.to,{className:cls}));});});
       if(this._findStatus){const n=this._findHits.length;this._findStatus.textContent=this._findInput.value?`${this._findIndex+1} / ${n}`:'';this._findPrev.disabled=this._findNext.disabled=!n;}
     }
-    _revealFind(){const hit=this._findHits[this._findIndex];if(!hit)return;const w=this._findWidget(hit);this.cm.scrollIntoView(w?pos(w.block.start,0):hit.from,35);if(w){const target=this._findTarget(w,hit);if(target.isConnected){const sc=this.cm.getScrollerElement(),a=target.getBoundingClientRect(),b=sc.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom){const info=this.cm.getScrollInfo();this.cm.scrollTo(null,info.top+a.top-b.top-35);}const inner=target.closest('.frb-grid-scroll');if(inner){const x=inner.getBoundingClientRect();if(a.left<x.left||a.right>x.right)inner.scrollLeft+=a.left-x.left;}}}}
+    _revealFind(){const hit=this._findHits[this._findIndex];if(!hit)return;const w=this._findWidget(hit);this.cm.scrollIntoView(w?pos(w.block.start,0):hit.from,35);if(w){const target=this._findTarget(w,hit);if(target.isConnected){const inner=target.closest('.frb-grid-scroll');if(inner)global.FRBTableEditor.revealInViewport(inner,target);const sc=this.cm.getScrollerElement(),a=target.getBoundingClientRect(),b=sc.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom){const info=this.cm.getScrollInfo();this.cm.scrollTo(null,info.top+a.top-b.top-35);}}}}
     // Capture the selected text's visible geometry before the menu takes focus.
     _selectedPathOrigin(selection){
       const cm=this.cm,a=cm.cursorCoords(selection.from,'window'),b=cm.cursorCoords(selection.to,'window');
@@ -725,6 +728,53 @@
       this._inlineTextTarget(widget,{value:raw,label:'変数のMarkdown原文',identity:'variable:'+raw,canEdit,overlay:true,sourceExpansion:true,after:()=>{if(mark.find())mark.changed();},render,apply:next=>{const r=range();if(r)cm.replaceRange(next,r.from,r.to,'frb-variable');}});
       widget.title=resolved.errors.join('\n')||raw+' — クリック / Enter で原文編集';
     }
+    getDocumentLayout(){return this._layoutStore?.snapshot();}
+    _layoutFormat(kind,from,to,raw){return this._layoutStore?.get(kind,this.cm.indexFromPos(from),this.cm.indexFromPos(to),raw)||null;}
+    _writeLayout(kind,from,to,raw,format){
+      if(!this._layoutStore||this._readonly||!this._enabled||this.cm.getRange(from,to)!==raw)return false;
+      const before=this._layoutFormat(kind,from,to,raw)||{};
+      if(JSON.stringify(before)===JSON.stringify(format))return false;
+      // Identity replacement keeps the exact Markdown bytes but registers a
+      // normal CM history event. Its generation is the layout undo/redo key.
+      this._pendingLayout={kind,format,origin:'frb-document-layout'};
+      this.cm.replaceRange(raw,from,to,'frb-document-layout');return true;
+    }
+    _rememberLayout(generation){
+      if(!this._layoutHistory)return;
+      this._layoutHistory.delete(generation);this._layoutHistory.set(generation,this.getDocumentLayout());
+      while(this._layoutHistory.size>64)this._layoutHistory.delete(this._layoutHistory.keys().next().value);
+    }
+    _trackLayout(changes){
+      if(!this._layoutStore)return;
+      const newText=this.cm.getValue('\n'),generation=this.cm.changeGeneration(),historyChange=changes.some(c=>c.origin==='undo'||c.origin==='redo'),remembered=historyChange?this._layoutHistory.get(generation):null;
+      if(remembered){
+        this._rememberLayout(this._layoutGen);
+        this._layoutStore=new global.FRBDocumentLayout.Store(remembered,newText);this._layoutText=newText;this._layoutGen=generation;this._clearImagePaint();return;
+      }
+      if(!this._layoutStore.data.entries.length&&!this._pendingLayout&&!this._layoutHistory.size){this._layoutText=newText;this._layoutGen=generation;return;}
+      this._rememberLayout(this._layoutGen);
+      let text=this._layoutText;
+      // CodeMirror change ranges are in the coordinate space before each change.
+      const offset=(p)=>{let i=0;for(let line=0;line<p.line;line++){const n=text.indexOf('\n',i);if(n<0)return text.length;i=n+1;}return i+p.ch;};
+      for(const change of changes){
+        const start=offset(change.from),end=offset(change.to),replacement=change.text.join('\n');
+        const pending=this._pendingLayout;this._pendingLayout=null;
+        this._layoutStore.change(start,end,replacement,pending&&pending.origin===change.origin?pending:null,text);
+        text=text.slice(0,start)+replacement+text.slice(end);
+        if(pending?.kind==='image'&&change.origin==='frb-document-layout')this._clearImagePaint();
+      }
+      this._layoutText=text;this._layoutGen=generation;this._rememberLayout(generation);
+    }
+    _applyImageLayout(span,img,format,legacyWidth){
+      const width=format?.width||(legacyWidth?legacyWidth+'px':'');
+      span.style.width=width;span.classList.toggle('frb-image-sized',!!width);
+      if(format?.align){span.dataset.imageAlign=format.align;}else delete span.dataset.imageAlign;
+      if(format?.align&&!width&&img.naturalWidth)span.style.width=img.naturalWidth+'px';
+    }
+    _imageLayoutDialog(format,apply){
+      const L=global.FRBDocumentLayout;
+      L.dialog('画像のサイズ・配置',[{key:'width',label:'表示幅（px または %）',value:format?.width,placeholder:'自動（例: 400px / 60%）',validate:L.width},{key:'align',label:'画像の配置',value:format?.align,options:L.alignmentOptions}],values=>apply(Object.fromEntries(Object.entries(values).filter(([,v])=>v))));
+    }
     _imageWidth(title){const m=/(?:^| )frb-width=(\d+)$/.exec(title||'');const n=Number(m?.[1]);return Number.isInteger(n)&&n>=32&&n<=10000?n:null;}
     _imageSourceToken(raw){const t=inlineTokens(raw,0)[0];return !/[\r\n]/.test(raw)&&raw.startsWith('![')&&t?.cls==='link'&&t.from===1&&t.to===raw.length?t:null;}
     _imageWithWidth(raw,width){const t=this._imageSourceToken(raw);if(!t)return raw;const title=(t.title||'').replace(/(?:^| )frb-width=\d+$/,'').trimEnd();return raw.slice(0,t.bodyTo+2)+t.url+' "'+(title?title+' ':'')+'frb-width='+width+'")';}
@@ -743,13 +793,19 @@
     _managedImage(raw,t,from,to,context){
       const m=/^%image_root%\/%image_storage_id%\/([^/]+\.png)$/i.exec(t.url);const managed=!!m&&!!this.options.template;
       const cm=this.cm,host=this.options.template,span=document.createElement('span');span.className='frb-managed-image frb-source-object';
-      const originalWidth=this._imageWidth(t.title);if(originalWidth)span.style.width=originalWidth+'px';
+      const originalWidth=this._imageWidth(t.title);let format=this._layoutFormat('image',from,to,raw);if(originalWidth)span.style.width=originalWidth+'px';
       const img=document.createElement('img');img.alt=raw.slice(t.bodyFrom,t.bodyTo);img.draggable=false;span.append(img);
       const entry={raw,span,mark:null,cancelDrag:null,contextKey:context.key};
       const range=()=>{const r=entry.mark?.find();return this.cm===cm&&r&&cm.getRange(r.from,r.to)===raw?r:null;};
       const canEdit=()=>!this._readonly&&this._enabled&&!!range();
       const changed=()=>{span.classList.toggle('frb-image-compact-controls',span.getBoundingClientRect().height<40);if(entry.mark?.find())entry.mark.changed();};
-      const update=next=>{const r=range();if(!r||!canEdit())return;cm.replaceRange(next,r.from,r.to,'frb-image');};
+      const update=next=>{const r=range();if(!r||!canEdit())return;if(format)this._pendingLayout={kind:'image',format,origin:'frb-image'};cm.replaceRange(next,r.from,r.to,'frb-image');};
+      const applyFormat=next=>{const r=range();if(!r||!canEdit()||!this._writeLayout('image',r.from,r.to,raw,next))return;format=next;this._applyImageLayout(span,img,format,originalWidth);changed();};
+      if(this._layoutStore){span.dataset.documentLayout='true';const button=document.createElement('button');button.type='button';button.className='frb-image-format-toggle';button.title='画像のサイズ・配置';button.setAttribute('aria-label',button.title);button.textContent='⚙';button.disabled=!this._enabled||this._readonly;span.append(button);
+        const open=()=>{if(canEdit()&&!this._inlineEdit)this._imageLayoutDialog(format||{width:originalWidth?originalWidth+'px':''},applyFormat);};
+        button.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open();});
+        span.addEventListener('contextmenu',e=>{if(!canEdit()||this._inlineEdit||e.target.closest('textarea'))return;e.preventDefault();e.stopPropagation();open();});
+      }
       const edit=document.createElement('button');global.FRBMarkdownCore.sourceButton(edit,'画像の原文を編集');edit.classList.add('frb-image-source-toggle');edit.disabled=!this._enabled||this._readonly;span.append(edit);
       const grip=document.createElement('span');grip.className='frb-image-resize-handle';grip.setAttribute('aria-label','画像サイズを変更');grip.title='ドラッグで画像サイズを変更';grip.hidden=!this._enabled||this._readonly;span.append(grip);
       const stop=e=>{e.preventDefault();e.stopPropagation();};
@@ -759,15 +815,15 @@
       grip.addEventListener('pointerdown',e=>{if(e.button!==0||!canEdit()||!img.naturalWidth||this._inlineEdit)return;stop(e);this._clickRestore=null;
         const start=span.getBoundingClientRect().width,x=e.clientX,old=span.style.width,id=e.pointerId;let width=start,moved=false;
         const maximum=Math.max(32,Math.min(10000,cm.getWrapperElement().clientWidth-40));
-        const move=ev=>{if(ev.pointerId!==id)return;stop(ev);if(Math.abs(ev.clientX-x)<2&&!moved)return;moved=true;width=Math.round(Math.max(32,Math.min(maximum,start+ev.clientX-x)));span.style.width=width+'px';span.classList.add('frb-image-resizing','frb-image-sized');changed();};
-        const finish=(ev,save)=>{if(ev&&ev.pointerId!==id)return;if(ev)stop(ev);grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',up);grip.removeEventListener('pointercancel',cancel);grip.removeEventListener('lostpointercapture',cancel);global.removeEventListener('blur',blur);entry.cancelDrag=null;span.classList.remove('frb-image-resizing');try{if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);}catch{}if(save&&moved&&canEdit()){update(this._imageWithWidth(raw,width));}else{span.style.width=old;span.classList.toggle('frb-image-sized',!!originalWidth);changed();}};
+        const move=ev=>{if(ev.pointerId!==id)return;stop(ev);if(Math.abs(ev.clientX-x)<2&&!moved)return;moved=true;width=Math.round(Math.max(32,Math.min(maximum,start+(ev.clientX-x)*(format?.align==='right'?-1:format?.align==='center'?2:1))));span.style.width=width+'px';span.classList.add('frb-image-resizing','frb-image-sized');changed();};
+        const finish=(ev,save)=>{if(ev&&ev.pointerId!==id)return;if(ev)stop(ev);grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',up);grip.removeEventListener('pointercancel',cancel);grip.removeEventListener('lostpointercapture',cancel);global.removeEventListener('blur',blur);entry.cancelDrag=null;span.classList.remove('frb-image-resizing');try{if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);}catch{}if(save&&moved&&canEdit()){if(this._layoutStore)applyFormat({...format,width:width+'px'});else update(this._imageWithWidth(raw,width));}else{span.style.width=old;this._applyImageLayout(span,img,format,originalWidth);changed();}};
         const up=ev=>finish(ev,true),cancel=ev=>finish(ev,false),blur=()=>finish(null,false);entry.cancelDrag=blur;
         grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);grip.addEventListener('lostpointercapture',cancel);global.addEventListener('blur',blur);grip.setPointerCapture(id);
       });
-      span.classList.toggle('frb-image-sized',!!originalWidth);
+      this._applyImageLayout(span,img,format,originalWidth);
       span.addEventListener('mousedown',e=>{if(e.target===span||e.target===img)stop(e);});
       const error=message=>{span.classList.add('frb-variable-warning');img.hidden=true;let label=span.querySelector('.frb-image-error');if(!label){label=document.createElement('span');label.className='frb-image-error';span.prepend(label);}label.textContent='画像を表示できません';label.title=String(message);changed();};
-      img.onload=changed;img.onerror=()=>error('画像読み込みエラー');
+      img.onload=()=>{this._applyImageLayout(span,img,format,originalWidth);changed();};img.onerror=()=>error('画像読み込みエラー');
       try{
         if(managed){if(context.error)throw Error(context.error);const {root,storage}=context,name=m[1],key=JSON.stringify([root,storage,name]);
           const cache=host.imageCache??=new Map();let promise=cache.get(key);if(!promise){promise=host.request('/api/images/read?'+new URLSearchParams({root,storage,name})).then(r=>r.data);cache.set(key,promise);promise.catch(()=>cache.delete(key));if(cache.size>48)cache.delete(cache.keys().next().value);}promise.then(data=>{if(entry.mark?.find())img.src=data;}).catch(e=>error(e.message||e));
@@ -835,7 +891,7 @@
       if(active&&this.root.contains(active)&&active!==this.cm.getInputField())active.blur();
       const selection=global.getSelection?.();if(selection?.anchorNode&&this.root.contains(selection.anchorNode)&&!this.cm.hasFocus())selection.removeAllRanges();
       this._silent=true;
-      try {this.cm.setValue(normalized(value));this.cm.clearHistory();this._dirtyPaint=true;this._paint();}
+      try {this.cm.setValue(normalized(value));this.cm.clearHistory();if(this._layoutStore){this._layoutHistory.clear();this._layoutGen=this.cm.changeGeneration();}this._dirtyPaint=true;this._paint();}
       finally {this._silent=false;}
     }
     setReadOnly(value){if(value)this.commitPendingEdits();this._readonly=Boolean(value);this._applyState();}
@@ -850,7 +906,79 @@
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
-    destroy(){if(this.cm){document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
+    destroy(){if(this.cm){document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
+    _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
+    _syncLogosWidgets(lines,fences){
+      const cm=this.cm,host=this.options.logosHost,mode=this._mode,used=new Set();
+      if(!host||this.depth||this.options.compact||!global.FRBLogosWagamama||!global.FRBLogosEditor){this._clearLogosPaint();return used;}
+      // Initial syntax: a top-level closed logos fence containing one command.
+      // Multiline/unclosed/nested blocks stay ordinary Markdown code.
+      const candidates=new Map();
+      for(const [i,f] of fences){const b=f.block;if(i!==b.start||!b.closed||b.owner||b.sourceIndent||b.end-i>2||!/^(`{3,}|~{3,})logos[ \t]*$/u.test(lines[i]))continue;const raw=lines.slice(i,b.end+1).join('\n');candidates.set(i,{block:b,raw,expression:lines.slice(i+1,b.end).join('\n')});}
+      const retained=[];
+      for(const entry of this._logosMarks){
+        const range=entry.mark?.find(),candidate=range&&candidates.get(range.from.line);
+        if(candidate&&entry.mode===mode&&entry.raw===candidate.raw&&range.from.ch===0&&range.to.line===candidate.block.end&&range.to.ch===lines[range.to.line].length){
+          entry.component?.setDisabled?.(this._readonly||!this._enabled);entry.updateLayout?.();retained.push(entry);candidates.delete(range.from.line);for(let j=range.from.line;j<=range.to.line;j++)used.add(j);this._findWidgets.push({block:candidate.block,wrap:entry.wrap});
+        }else{entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}
+      }
+      this._logosMarks=retained;
+      for(const {block,raw,expression} of candidates.values()){
+        const wrap=document.createElement('div');wrap.className='frb-logos-block frb-source-object';wrap.dataset.frbLogosMode=mode;wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
+        const entry={mode,raw,wrap,mark:null,component:null};this._logosMarks.push(entry);
+        const marker=(from,to)=>cm.markText(from,to,{replacedWith:wrap,clearOnEnter:false});
+        entry.mark=marker(pos(block.start,0),pos(block.end,lines[block.end].length));
+        let queued=false;const notify=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;if(this.cm===cm&&entry.mark?.find())entry.mark.changed();});};
+        if(mode==='source'){
+          const opening=document.createElement('div'),closing=document.createElement('div'),editorHost=document.createElement('div'),notice=document.createElement('small');
+          opening.className=closing.className='frb-logos-fence';opening.textContent=lines[block.start];closing.textContent=lines[block.end];notice.className='frb-logos-source-notice';notice.setAttribute('role','status');notice.hidden=true;wrap.append(opening,editorHost,closing,notice);
+          const names=[],catalog={qiita:{roots:[],definitions:[]},work:null,context:{},namedSets:names};
+          const message=text=>{notice.textContent=text||'';notice.hidden=!text;notify();};
+          entry.component=global.FRBLogosEditor.mount(editorHost,{catalog,historyStore:host.historyStore,initialValue:expression,placeholder:'超わがままセット(名前)',disabled:this._readonly||!this._enabled,onNotice:message,
+            onChange:next=>{
+              const r=entry.mark?.find();if(!r||this.cm!==cm||this._readonly||!this._enabled||/[\r\n]/.test(next)||cm.getRange(r.from,r.to)!==entry.raw)return;
+              const input=entry.component.getControlElement(),focus=input===document.activeElement,selection=[input.selectionStart,input.selectionEnd],newRaw=opening.textContent+'\n'+next+'\n'+closing.textContent;if(newRaw===entry.raw)return;
+              const format=this._layoutFormat('component',r.from,r.to,entry.raw);
+              cm.operation(()=>{entry.mark.clear();entry.raw=newRaw;if(format)this._pendingLayout={kind:'component',format,origin:'frb-logos-source'};cm.replaceRange(newRaw,r.from,r.to,'frb-logos-source');entry.mark=marker(r.from,pos(r.from.line+2,closing.textContent.length));});
+              // Undo/redo and F12 always see the CodeMirror source, not a second
+              // editable copy. Preserve focus when CM replaces the line widget.
+              if(focus&&entry.mark?.find()){input.focus({preventScroll:true});input.setSelectionRange(...selection);}
+              message('');
+            },onSubmit:async value=>{try{global.FRBLogosWagamama.parse(value);await host.historyStore.add('history',value);if(entry.mark?.find())message('Logos記述を確認しました。');}catch(e){if(entry.mark?.find())message(e.message);}}});
+          host.request('explorer/sets').then(items=>{if(entry.mark?.find()&&Array.isArray(items))names.splice(0,names.length,...items.map(item=>item.name).filter(n=>typeof n==='string'));}).catch(e=>{if(entry.mark?.find())message('セット一覧取得失敗: '+e.message);});
+        }else{
+          const inner=document.createElement('div');inner.className='frb-document-component-content';wrap.append(inner);
+          entry.component=global.FRBLogosWagamama.mount(inner,{expression,registry:host.registry,request:host.request,onResize:notify});
+          if(this._layoutStore)this._bindComponentLayout(entry,inner,marker,notify);
+        }
+        for(let j=block.start;j<=block.end;j++)used.add(j);this._findWidgets.push({block,wrap});notify();
+      }
+      return used;
+    }
+    // A generic document-component frame. The content knows nothing about
+    // document layout, pointer resizing or the location of the layout store.
+    _bindComponentLayout(entry,inner,marker,notify){
+      const cm=this.cm,wrap=entry.wrap,L=global.FRBDocumentLayout;
+      wrap.dataset.documentLayout='true';wrap.classList.add('frb-document-component');
+      const button=document.createElement('button'),grip=document.createElement('button');button.type=grip.type='button';button.className='frb-component-layout-button';grip.className='frb-component-resize-grip';button.textContent='⚙';button.title='コンポーネントのサイズ・配置';grip.title='コンポーネントのサイズ変更';button.setAttribute('aria-label',button.title);grip.setAttribute('aria-label',grip.title);wrap.append(button,grip);
+      const range=()=>entry.mark?.find(),editable=()=>this.cm===cm&&this._enabled&&!this._readonly&&!!range();
+      const current=()=>{const r=range();return r?this._layoutFormat('component',r.from,r.to,entry.raw)||{}:{};};
+      const style=format=>{const width=format.width||'100%',height=format.height||'',align=format.align||'left',overflow=format.height?'auto':'';if(wrap.style.width===width&&wrap.style.height===height&&wrap.dataset.componentAlign===align&&inner.style.overflow===overflow)return;wrap.style.width=width;wrap.style.height=height;wrap.dataset.componentAlign=align;inner.style.overflow=overflow;notify();};
+      entry.updateLayout=()=>{button.disabled=grip.disabled=!editable();if(!entry.cancelDrag)style(current());};
+      const save=format=>{if(!editable())return;const r=range();cm.operation(()=>{entry.mark.clear();this._writeLayout('component',r.from,r.to,entry.raw,format);entry.mark=marker(r.from,r.to);});entry.updateLayout();};
+      button.onclick=()=>{if(!editable())return;const format=current();L.dialog('コンポーネントのサイズ・配置',[
+        {key:'width',label:'幅（px または %）',value:format.width,placeholder:'自動',validate:L.width},
+        {key:'height',label:'高さ（px）',value:format.height,placeholder:'自動',validate:v=>/^[1-9]\d{0,4}px$/.test(v)&&parseInt(v)<=10000},
+        {key:'align',label:'配置',value:format.align,options:L.alignmentOptions}
+      ],values=>save(Object.fromEntries(Object.entries(values).filter(([,value])=>value))));};
+      grip.addEventListener('pointerdown',e=>{
+        if(e.button!==0||!editable()||entry.cancelDrag)return;e.preventDefault();e.stopPropagation();
+        const id=e.pointerId,rect=wrap.getBoundingClientRect(),format=current(),x=e.clientX,y=e.clientY;let width=rect.width,height=rect.height,moved=false;
+        const move=ev=>{if(ev.pointerId!==id)return;ev.preventDefault();ev.stopPropagation();width=Math.round(Math.min(10000,Math.max(180,rect.width+ev.clientX-x)));height=Math.round(Math.min(10000,Math.max(80,rect.height+ev.clientY-y)));moved=moved||Math.abs(ev.clientX-x)+Math.abs(ev.clientY-y)>2;style({...format,width:width+'px',height:height+'px'});};
+        const finish=(ev,commit)=>{if(ev&&ev.pointerId!==id)return;grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',up);grip.removeEventListener('pointercancel',cancel);grip.removeEventListener('lostpointercapture',cancel);global.removeEventListener('blur',abort);entry.cancelDrag=null;wrap.classList.remove('frb-component-resizing');try{if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);}catch{}if(commit&&moved&&editable())save({...format,width:width+'px',height:height+'px'});else style(format);};
+        const up=ev=>finish(ev,true),cancel=ev=>finish(ev,false),abort=()=>finish(null,false);entry.cancelDrag=abort;wrap.classList.add('frb-component-resizing');grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);grip.addEventListener('lostpointercapture',cancel);global.addEventListener('blur',abort);grip.setPointerCapture(id);
+      });entry.updateLayout();
+    }
     _clearPaint(){this.root?.querySelectorAll('.frb-doc-properties').forEach(x=>x.disposePropertyCombo?.());this._propertyPopup?.destroy();this._propertyPopup=null;this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];this._findWidgets=[];}
     _line(i,cls){const name='frb-'+cls;const h=this.cm.addLineClass(i,'text',name);this._classes.push([h,name]);}
     _mark(i,a,b,options){if(a>=b)return;this._marks.push(this.cm.markText(pos(i,a),pos(i,b),options));}
@@ -911,6 +1039,14 @@
         };
         for(const child of template.content.childNodes)copy(child,body);
         wrap.classList.add('frb-readme-preview');
+        const single=body.children.length===1&&body.firstElementChild?.tagName==='IMG'&&!Array.from(body.childNodes).some(n=>n.nodeType===3&&n.textContent.trim());
+        if(single&&this._layoutStore){
+          const image=body.firstElementChild;let format=this._layoutFormat('image',from,to,original);
+          const apply=()=>{image.style.width=format?.width||'';image.style.height=format?.width?'auto':'';image.style.display=format?.align?'block':'';image.style.marginLeft=format?.align==='center'||format?.align==='right'?'auto':'';image.style.marginRight=format?.align==='center'?'auto':format?.align==='right'?'0':'';resize();};
+          const open=()=>{if(!canEdit()||this._inlineEdit)return;this._imageLayoutDialog(format,next=>{if(this._writeLayout('image',from,to,original,next)){format=next;apply();}});};
+          const button=document.createElement('button');button.type='button';button.className='frb-html-image-format-toggle';button.textContent='⚙';button.title='画像のサイズ・配置';button.setAttribute('aria-label',button.title);button.disabled=this._readonly||!this._enabled;wrap.append(button);wrap.dataset.documentLayout='true';
+          button.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open();});body.addEventListener('contextmenu',e=>{if(canEdit()){e.preventDefault();e.stopPropagation();open();}});apply();
+        }
       }else if(block.kind==='details'){
         const details=document.createElement('details'),summary=document.createElement('summary'),label=document.createElement('span');label.className='frb-details-label';label.textContent=block.summary||' ';summary.append(label);details.append(summary);wrap.append(details);
         const key=JSON.stringify([block.start,lines.slice(block.start,block.end+1)]);details.open=this._detailsState.get(key)??block.open;
@@ -966,13 +1102,27 @@
     }
     _tablePreview(block,lines){
       const wrap=document.createElement('span');wrap.className='frb-table-wrap frb-table-interactive frb-source-object';if(!this.options.compact&&!this.depth){wrap.classList.add('frb-document-table-inset');if(!block.rich)wrap.classList.add('frb-document-table-auto');}
-      const cm=this.cm, original=lines.slice(block.start,block.end+1).join('\n');
+      const cm=this.cm, original=lines.slice(block.start,block.end+1).join('\n'),from=pos(block.start,0),to=pos(block.end,lines[block.end].length);
+      const base=this._tableModel(block);let format=this._layoutFormat('table',from,to,original);
+      const projected={...base};
+      if(format){for(const key of ['styles','sizes'])if(Object.hasOwn(format,key)){if(format[key])projected[key]=format[key];else delete projected[key];}projected.layout={width:format.width,align:format.align};}
+      if(this._layoutStore)wrap.classList.add('frb-table-resizable');
+      const updateWrap=model=>{wrap.classList.toggle('frb-table-layout-custom',!!(model.layout?.width||model.layout?.align));wrap.dispatchEvent(new Event('frb-diagram-resize'));};
+      updateWrap(projected);
       if(cm.hasFocus()&&!cm.somethingSelected()&&cm.getCursor().line>=block.start&&cm.getCursor().line<=block.end)wrap.classList.add('frb-table-current');
       const pending=this._pendingTable?.start===block.start?this._pendingTable:null;
       const current=()=>cm.getRange(pos(block.start,0),pos(block.end,lines[block.end].length))===original;
       const source=p=>{if(this._enabled&&current())this._richTableSource(block,lines,wrap,grid);};
-      const grid=new global.FRBTableEditor({model:this._tableModel(block),selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>{const preview=MarkdownEditor.renderCell(v,{...options,listSymbols:this.options.listSymbols},this.depth+1);if(wrap.classList.contains('frb-document-table-auto')&&preview.children.length===1&&preview.firstElementChild.matches('.frb-md-line:not(.frb-md-list):not(.frb-md-heading):not(.frb-md-quote)')&&/^[\x21-\x7e]{1,8}$/.test(preview.textContent))preview.classList.add('frb-table-short-token');return preview;},createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1,listSymbols:this.options.listSymbols}),readOnly:this._readonly,disabled:!this._enabled,cellInsertions:[...(this.depth+1<MAX_TABLE_DEPTH?[{id:'table',label:'表の追加',value:'|  |  |\n| --- | --- |\n|  |  |'}]:[]),...Object.entries(global.FRBLayoutCore?.templates||{}).filter(([k])=>['box','row','column','diagram','fieldset'].includes(k)).map(([id,value])=>({id,label:({box:'Box',row:'Row',column:'Column',diagram:'Diagram',fieldset:'Fieldset'})[id],value}))],
-        onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;const localLines=block.local?[...lines.slice(0,block.start),...block.local]:lines;const serialized=this._tableSerialize(block,localLines,model);const text=block.sourceIndent&&!block.rich&&!serialized.startsWith('```')&&serialized.split('\n').length===block.local.length?serialized.split('\n').map((l,j)=>lines[block.start+j].slice(0,lines[block.start+j].length-block.local[j].length)+l).join('\n'):indentBlock(serialized,block.sourceIndent||0);if(text===original)return;this._pendingTable={start:block.start,selection,restore};cm.replaceRange(text,pos(block.start,0),pos(block.end,lines[block.end].length),'frb-table');},
+      const grid=new global.FRBTableEditor({model:projected,layoutControls:!!this._layoutStore,scrollViewportHeight:!this.options.compact&&!this.depth?(Number.isFinite(this.options.tableScrollHeight)&&this.options.tableScrollHeight>0?this.options.tableScrollHeight:DEFAULT_DOCUMENT_TABLE_SCROLL_HEIGHT):null,selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>{const preview=MarkdownEditor.renderCell(v,{...options,listSymbols:this.options.listSymbols},this.depth+1);if(wrap.classList.contains('frb-document-table-auto')&&preview.children.length===1&&preview.firstElementChild.matches('.frb-md-line:not(.frb-md-list):not(.frb-md-heading):not(.frb-md-quote)')&&/^[\x21-\x7e]{1,8}$/.test(preview.textContent))preview.classList.add('frb-table-short-token');return preview;},createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1,listSymbols:this.options.listSymbols}),readOnly:this._readonly,disabled:!this._enabled,cellInsertions:[...(this.depth+1<MAX_TABLE_DEPTH?[{id:'table',label:'表の追加',value:'|  |  |\n| --- | --- |\n|  |  |'}]:[]),...Object.entries(global.FRBLayoutCore?.templates||{}).filter(([k])=>['box','row','column','diagram','fieldset'].includes(k)).map(([id,value])=>({id,label:({box:'Box',row:'Row',column:'Column',diagram:'Diagram',fieldset:'Fieldset'})[id],value}))],
+        onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;
+          const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+          const sameContent=same(model.rows,base.rows)&&same(model.align,base.align);
+          const typography=m=>{if(!m.styles)return undefined;const strip=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>!['align','verticalAlign'].includes(k)));const st={table:strip(m.styles.table),rows:m.styles.rows.map(strip),cells:m.styles.cells.map(row=>row.map(strip))};return [st.table,...st.rows,...st.cells.flat()].some(o=>Object.keys(o).length)?st:undefined;};
+          const extract=(m,b={})=>{const f={};for(const key of ['width','align'])if(m.layout?.[key])f[key]=m.layout[key];for(const key of ['sizes','styles'])if(!same(m[key],b[key]))f[key]=m[key]??null;return f;};
+          if(this._layoutStore&&sameContent&&same(typography(model),typography(base))){format=extract(model,base);this._pendingTable={start:block.start,selection,restore};if(!this._writeLayout('table',from,to,original,format))this._pendingTable=null;return;}
+          let sourceModel=model;
+          if(this._layoutStore&&format&&Object.keys(format).length){sourceModel={rows:model.rows,align:model.align};const type=typography(model);if(type)sourceModel.styles=type;format=extract(model,sourceModel);}
+          const localLines=block.local?[...lines.slice(0,block.start),...block.local]:lines;const serialized=this._tableSerialize(block,localLines,sourceModel);const text=block.sourceIndent&&!block.rich&&!serialized.startsWith('```')&&serialized.split('\n').length===block.local.length?serialized.split('\n').map((l,j)=>lines[block.start+j].slice(0,lines[block.start+j].length-block.local[j].length)+l).join('\n'):indentBlock(serialized,block.sourceIndent||0);if(text===original)return;this._pendingTable={start:block.start,selection,restore};if(this._layoutStore&&format&&Object.keys(format).length)this._pendingLayout={kind:'table',format,origin:'frb-table'};cm.replaceRange(text,from,to,'frb-table');},
         documentCommands:()=>current()?this._indentCommands(block.start,cm.getValue()):[],onSource:source,onUndo:(redo,selection)=>{if(this._readonly||!this._enabled)return;this._pendingTable={start:block.start,selection,restore:true};redo?cm.redo():cm.undo();this._pendingTable=null;},onExit:()=>{cm.focus();},onFocus:()=>{this._gridFocusIntent=true;queueMicrotask(()=>{this._gridFocusIntent=false;});}});
       grid.mount(wrap);this._grids.push(grid);
       const edit=document.createElement('button');edit.className='frb-table-source-toggle';global.FRBMarkdownCore.sourceButton(edit,'表の原文を編集');edit.disabled=!this._enabled;wrap.append(edit);
@@ -991,7 +1141,7 @@
         const selection=global.getSelection?.();const propertyNode=selection?.anchorNode?.parentElement?.closest('.frb-doc-property-value');
         if(cm.somethingSelected()||this._propertyPointer||(propertyNode&&this.root.contains(propertyNode)&&!selection.isCollapsed)||(!cm.hasFocus()&&this.root.contains(document.activeElement)&&document.activeElement?.closest('.frb-doc-property-value')))return;
       }
-      if(!this._dirtyPaint&&(this._grids.some(g=>g.editing)||this.root.querySelector('.frb-grid:focus-within')))return;const active=new Set();
+      if(!this._dirtyPaint&&(this._grids.some(g=>g.editing||g.resizing)||this.root.querySelector('.frb-grid:focus-within')))return;const active=new Set();
       if(cm.hasFocus())for(const sel of cm.listSelections())for(let i=Math.min(sel.anchor.line,sel.head.line);i<=Math.max(sel.anchor.line,sel.head.line);i++)active.add(i);
       // Keep the fixed-width rendered prefix while editing the list body.
       // Show the literal list marker in that slot on the active line; expose
@@ -1003,11 +1153,15 @@
       const listBodyCaret=!this.options.compact&&cm.hasFocus()&&!cm.somethingSelected()&&caretMarker&&caret.ch>=caretPrefix+(caretTask?.[0].length||0);
       const key=this._mode+':'+(this._mode==='source'?'':[...active].join(',')+(listBodyCaret?':list-body':''));
       if(!this._dirtyPaint&&key===this._lastKey)return;
+      const startupMetrics=this.options.startupMetrics;
+      const paintStarted=startupMetrics?global.performance.now():0;
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
-        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();for(let i=0;i<cm.lineCount();i++)for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
+        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();const sourceLines=cm.getValue('\n').split('\n'),structure=this.options.logosHost&&!this.depth&&sourceLines.some(line=>/^(?:`{3,}|~{3,})logos[ \t]*$/u.test(line))?documentStructure(sourceLines,{properties:global.FRBDocumentProperties?.parse(cm.getValue())}):null,logosLines=this._syncLogosWidgets(sourceLines,structure?.fences||new Map());for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
+        const parseStarted=startupMetrics?global.performance.now():0;
         const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
-        const {lists,fences,tables,notes,html,layouts,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();
+        const {lists,fences,tables,notes,html,layouts,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);
+        if(startupMetrics)startupMetrics.markdown_parse_ms=(startupMetrics.markdown_parse_ms||0)+global.performance.now()-parseStarted;
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,
         // and resolved storage context before creating any overlapping marks.
@@ -1029,7 +1183,7 @@
           if((before?.kind==='item'||before?.kind==='continuation')&&after?.kind==='item')for(let j=start;j<i;j++)listGaps.add(j);
         }
         const codeTokens=new Map();
-        if(!this.options.compact)for(const [i,f] of fences){if(i!==f.block.start||tables.has(i)||layouts.has(i)||html.has(i))continue;
+        if(!this.options.compact)for(const [i,f] of fences){if(i!==f.block.start||logosLines.has(i)||tables.has(i)||layouts.has(i)||html.has(i))continue;
           const language=f.block.local[0].replace(/^[ \t]*(?:`{3,}|~{3,})[ \t]*/, '').trim().split(/\s+/)[0];
           const end=f.block.closed?f.block.end:f.block.end+1,body=lines.slice(i+1,end),raw=body.join('\n');
           let row=i+1,offset=0;
@@ -1040,7 +1194,7 @@
         }
         for(const i of active){const f=fences.get(i);if(f)blocks.add(f.block);}
         for(let i=0;i<lines.length;i++){
-          const s=lines[i],a=active.has(i),f=fences.get(i);
+          if(logosLines.has(i))continue;const s=lines[i],a=active.has(i),f=fences.get(i);
           if(listGaps.has(i)&&!a)this._line(i,'list-gap');
           if(properties&&i<=properties.end&&!activeProperties){if(i===0){const original=lines.slice(0,properties.end+1).join('\n');const wrap=global.FRBDocumentProperties.render(properties,()=>{if(!this._enabled)return;cm.setCursor(pos(1,0));cm.focus();this._dirtyPaint=true;this._paint();},{readOnly:this._readonly||!this._enabled,pick:this._pickDatasource,definitions:this.options.propertyDefinitions,collapsed:this._propertiesCollapsed,onFold:value=>{this._propertiesCollapsed=value;this.options.onPropertiesFold?.(value);},start:(host,commit,restore,focus)=>this._startInline(host,null,commit,restore,focus),apply:next=>{if(this._readonly||!this._enabled||cm.getRange(pos(0,0),pos(properties.end,lines[properties.end].length))!==original||next===original)return;cm.replaceRange(next,pos(0,0),pos(properties.end,lines[properties.end].length),'frb-properties');}});this._markWidget(properties,lines,wrap);}continue;}
           if(properties&&i<=properties.end&&activeProperties){this._line(i,'table-source');continue;}
@@ -1118,7 +1272,10 @@
             this._variablePreview(i,from,to,m[0]);
           }
         }
-      });}finally{this._painting=false;}
+      });}finally{
+        this._painting=false;
+        if(startupMetrics){startupMetrics.markdown_paint_count=(startupMetrics.markdown_paint_count||0)+1;startupMetrics.markdown_paint_ms=(startupMetrics.markdown_paint_ms||0)+global.performance.now()-paintStarted;}
+      }
       // CodeMirror can update line classes without rebuilding their DOM. Reconcile
       // existing visible lines as well as the renderLine path for new viewport lines.
       for(const view of cm.display.view)if(view.text)this._renderFenceControls(cm,view.line,view.text);
