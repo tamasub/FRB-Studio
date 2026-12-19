@@ -918,18 +918,24 @@
       const retained=[];
       for(const entry of this._logosMarks){
         const range=entry.mark?.find(),candidate=range&&candidates.get(range.from.line);
-        if(candidate&&entry.mode===mode&&entry.raw===candidate.raw&&range.from.ch===0&&range.to.line===candidate.block.end&&range.to.ch===lines[range.to.line].length){
+        // A component may open its own Logos source while the document stays
+        // in Live Preview. The flag rides on the entry and is handed to the
+        // replacement entry when toggling forces a repaint.
+        const effective=mode==='source'||entry.localSource?'source':'live-preview';
+        if(candidate&&entry.mode!==effective&&entry.raw===candidate.raw){candidate.localSource=!!entry.localSource;candidate.focusLocal=!!entry.focusLocal;}
+        if(candidate&&entry.mode===effective&&entry.raw===candidate.raw&&range.from.ch===0&&range.to.line===candidate.block.end&&range.to.ch===lines[range.to.line].length){
           entry.component?.setDisabled?.(this._readonly||!this._enabled);entry.updateLayout?.();retained.push(entry);candidates.delete(range.from.line);for(let j=range.from.line;j<=range.to.line;j++)used.add(j);this._findWidgets.push({block:candidate.block,wrap:entry.wrap});
         }else{entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}
       }
       this._logosMarks=retained;
-      for(const {block,raw,expression} of candidates.values()){
-        const wrap=document.createElement('div');wrap.className='frb-logos-block frb-source-object';wrap.dataset.frbLogosMode=mode;wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
-        const entry={mode,raw,wrap,mark:null,component:null};this._logosMarks.push(entry);
+      for(const {block,raw,expression,localSource,focusLocal} of candidates.values()){
+        const effective=mode==='source'||localSource?'source':'live-preview';
+        const wrap=document.createElement('div');wrap.className='frb-logos-block frb-source-object';wrap.dataset.frbLogosMode=effective;wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
+        const entry={mode:effective,localSource:!!localSource,focusLocal:!!focusLocal,raw,wrap,mark:null,component:null};this._logosMarks.push(entry);
         const marker=(from,to)=>cm.markText(from,to,{replacedWith:wrap,clearOnEnter:false});
         entry.mark=marker(pos(block.start,0),pos(block.end,lines[block.end].length));
         let queued=false;const notify=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;if(this.cm===cm&&entry.mark?.find())entry.mark.changed();});};
-        if(mode==='source'){
+        if(effective==='source'){
           const opening=document.createElement('div'),closing=document.createElement('div'),editorHost=document.createElement('div'),notice=document.createElement('small');
           opening.className=closing.className='frb-logos-fence';opening.textContent=lines[block.start];closing.textContent=lines[block.end];notice.className='frb-logos-source-notice';notice.setAttribute('role','status');notice.hidden=true;wrap.append(opening,editorHost,closing,notice);
           const names=[],catalog={qiita:{roots:[],definitions:[]},work:null,context:{},namedSets:names};
@@ -945,9 +951,21 @@
               if(focus&&entry.mark?.find()){input.focus({preventScroll:true});input.setSelectionRange(...selection);}
               message('');
             },onSubmit:async value=>{try{global.FRBLogosWagamama.parse(value);await host.historyStore.add('history',value);if(entry.mark?.find())message('Logos記述を確認しました。');}catch(e){if(entry.mark?.find())message(e.message);}}});
+          if(entry.localSource&&mode!=='source'){
+            const back=global.FRBMarkdownCore.previewButton(document.createElement('button'),'コンポーネント表示に戻る');back.classList.add('frb-logos-source-toggle','frb-logos-source-close');back.setAttribute('aria-pressed','true');
+            back.onclick=()=>{entry.localSource=false;entry.focusLocal=false;this._dirtyPaint=true;this._paint();};
+            wrap.append(back);
+          }
+          if(entry.focusLocal){entry.focusLocal=false;queueMicrotask(()=>{if(entry.mark?.find())entry.component?.getControlElement?.()?.focus({preventScroll:true});});}
           host.request('explorer/sets').then(items=>{if(entry.mark?.find()&&Array.isArray(items))names.splice(0,names.length,...items.map(item=>item.name).filter(n=>typeof n==='string'));}).catch(e=>{if(entry.mark?.find())message('セット一覧取得失敗: '+e.message);});
         }else{
+          // The host owns the exact Markdown fence; the Logos asset owns only its rendered content.
+          // Native hover preview does not change layout, focus, or the document source.
+          wrap.title=raw;
           const inner=document.createElement('div');inner.className='frb-document-component-content';wrap.append(inner);
+          const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),'Logos原文を編集');edit.classList.add('frb-logos-source-toggle');edit.setAttribute('aria-pressed','false');edit.disabled=!this._enabled||this._readonly;
+          edit.onclick=()=>{if(!this._enabled||this._readonly)return;entry.localSource=true;entry.focusLocal=true;this._dirtyPaint=true;this._paint();};
+          wrap.append(edit);
           entry.component=global.FRBLogosWagamama.mount(inner,{expression,registry:host.registry,request:host.request,onResize:notify});
           if(this._layoutStore)this._bindComponentLayout(entry,inner,marker,notify);
         }

@@ -352,6 +352,11 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-document-component[data-component-align=right]{margin-inline-start:auto;margin-inline-end:0}
 .frb-markdown-editor .frb-document-component-content{min-width:0;min-height:0;flex:1 1 auto}
 .frb-markdown-editor :is(.frb-component-layout-button,.frb-component-resize-grip){position:absolute;z-index:8;opacity:0;pointer-events:none;border:1px solid #a7b5ae;background:var(--panel,#fff);color:inherit;border-radius:3px}
-.frb-markdown-editor .frb-component-layout-button{top:3px;right:32px;padding:1px 5px;cursor:pointer}
+.frb-markdown-editor .frb-component-layout-button{top:-23px;right:32px;padding:1px 5px;cursor:pointer}
 .frb-markdown-editor .frb-component-resize-grip{bottom:0;right:0;width:17px;height:17px;padding:0;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#809c8b55 50%)}
 .frb-markdown-editor .frb-document-component:is(:hover,:focus-within,.frb-component-resizing) :is(.frb-component-layout-button,.frb-component-resize-grip):not(:disabled){opacity:1;pointer-events:auto}
+/* Component-local Logos source toggle (2026-12-19): hover reveals the source
+   icon beside the layout gear; while open it stays visible to return. */
+.frb-markdown-editor .frb-logos-block{position:relative}
+.frb-markdown-editor .frb-logos-block>.frb-logos-source-toggle{position:absolute;top:-23px;right:3px;z-index:9;width:23px;height:23px;box-sizing:border-box;padding:3px;border:1px solid #a7b5ae;border-radius:3px;background:var(--panel,#fff);color:inherit;cursor:pointer}
+.frb-markdown-editor .frb-logos-block>.frb-logos-source-close{opacity:1;pointer-events:auto}

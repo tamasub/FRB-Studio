@@ -33,7 +33,7 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  // Capture only explicitly chosen sizes, so untouched fields stay responsive.
  const captureHeight=()=>{if(autoHeight)return;const h=Number.parseFloat(host.style.height);if(host.style.height.endsWith('px')&&Number.isFinite(h)&&h>=80&&h<=20000)onResize?.(Math.round(h));};
  const bar=document.createElement('div');bar.className='ge-markdown-bar';const live=document.createElement('button'),source=document.createElement('button');for(const b of [live,source])b.type='button';live.setAttribute('aria-label','Live Preview');live.title='Live Preview';source.setAttribute('aria-label','原文');source.title='原文';
- live.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 5C9 3.5 5 4 3 5v14c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0V5c-2-1-6-1.5-9 0zM12 5v14"/></svg>';
+ window.FRBMarkdownCore.previewButton(live);
  window.FRBMarkdownCore.sourceButton(source);bar.append(live,source);
  // Forger document mode controls belong to the existing file header.
  const heading=wrap.classList.contains('forge-document-body')?document.querySelector('main>.heading'):null;

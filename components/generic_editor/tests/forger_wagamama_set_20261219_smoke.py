@@ -65,6 +65,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         list_widget=page.locator('.frb-logos-block[data-frb-logos-mode=live-preview]')
         list_widget.locator('.frb-data-row').first.wait_for()
         assert list_widget.locator('.frb-data-row').count()==2
+        assert list_widget.get_attribute('title')=='```logos\n超わがままセット(明石一覧)\n```'
+        assert page.locator('#field_body .CodeMirror').evaluate('e=>e.CodeMirror.getValue()')==list_raw
         assert not list_widget.get_by_text('明石一覧',exact=True).count()
         assert not list_widget.locator('.frb-data-search').is_visible()
         assert not list_widget.locator('.frb-data-controls').is_visible()
@@ -87,6 +89,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.locator('#field_body .CodeMirror').evaluate('(e,value)=>e.CodeMirror.setValue(value)',raw)
         widget=page.locator('.frb-logos-block[data-frb-logos-mode=live-preview]')
         widget.locator('svg[role=img]').wait_for(timeout=15000)
+        assert widget.get_attribute('title')=='```logos\n超わがままセット(明石分析)\n```'
         assert widget.locator('.frb-agg-layout').count()==0
         assert widget.locator('.frb-data-list').evaluate("e=>e.classList.contains('frb-wls-result-folded')")
         page.get_by_role('button',name='原文',exact=True).click()

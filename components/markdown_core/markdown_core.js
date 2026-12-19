@@ -132,6 +132,12 @@
   function sourceButton(button,label='原文'){
     button.type='button';button.classList.add('frb-source-button');button.innerHTML=sourceIcon;button.title=label;button.setAttribute('aria-label',label);return button;
   }
+  // The matching Live Preview presentation, shared by the document mode
+  // bar and per-component source toggles returning to rendered display.
+  const previewIcon='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 5C9 3.5 5 4 3 5v14c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0V5c-2-1-6-1.5-9 0zM12 5v14"/></svg>';
+  function previewButton(button,label='Live Preview'){
+    button.type='button';button.classList.add('frb-preview-button');button.innerHTML=previewIcon;button.title=label;button.setAttribute('aria-label',label);return button;
+  }
   // Copy from the active popup's DOM realm as well as the main editor.
   async function copyText(text,doc=global.document){
     const win=doc.defaultView;
@@ -200,5 +206,5 @@
       if(body){if(line.classList.contains('frb-md-list')){const content=document.createElement('span');content.className='frb-md-list-body';appendInline(content,body);line.append(content);}else appendInline(line,body);}
     });return root;
   }
-  global.FRBMarkdownCore={codeRanges,renderCode,fenceInfo,escaped,inlineTokens,horizontalRule,listInfo,listMarker,listSymbol,columns,render,sourceButton,sourceCopyButton,copyText,linkAttributes,openLink};
+  global.FRBMarkdownCore={codeRanges,renderCode,fenceInfo,escaped,inlineTokens,horizontalRule,listInfo,listMarker,listSymbol,columns,render,sourceButton,previewButton,sourceCopyButton,copyText,linkAttributes,openLink};
 })(typeof window!=="undefined"?window:globalThis);
