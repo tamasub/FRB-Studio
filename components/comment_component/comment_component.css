@@ -6,8 +6,10 @@
 .frb-markdown-editor .frb-comment-marker-text{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;}
 .frb-markdown-editor .frb-comment-preview>.frb-component-controls{position:absolute;top:2px;right:3px;z-index:2;opacity:0;pointer-events:none;transition:opacity .1s;}
 .frb-markdown-editor .frb-comment-preview:hover>.frb-component-controls,.frb-markdown-editor .frb-comment-preview:focus-within>.frb-component-controls{opacity:1;pointer-events:auto;}
-.frb-markdown-editor .frb-comment-preview.frb-bounded-source-open>.frb-component-controls{visibility:visible;opacity:1;pointer-events:auto;}
-.frb-markdown-editor .frb-comment-preview.frb-bounded-source-short>.frb-component-controls{top:-23px;}
+/* Source state: the cluster stays inside the frame (top:3px, clear of the
+   frame line and the scrollbar). The generic short-block rule would lift it
+   above the band, where the CodeMirror line widget clips it away. */
+.frb-markdown-editor .frb-comment-preview.frb-bounded-source-open>.frb-component-controls{visibility:visible;opacity:1;pointer-events:auto;top:3px;right:18px;z-index:6;}
 .frb-markdown-editor .frb-comment-hidden{display:inline-block;width:0;height:0;overflow:hidden;vertical-align:top;}
 .ge-markdown-bar .frb-comment-toggle{position:relative;}
 .ge-markdown-bar .frb-comment-toggle[hidden]{display:none!important;}

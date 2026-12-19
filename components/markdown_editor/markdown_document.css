@@ -44,9 +44,9 @@
   background:linear-gradient(var(--frb-document-fence-bg),var(--frb-document-fence-bg)) center / calc(100% - 6px) 100% no-repeat;
 }
 .frb-markdown-editor .CodeMirror pre.frb-indented-code{background:#202221;color:#f2f2f2;font-family:Consolas,monospace;}
-.frb-markdown-editor .CodeMirror pre.frb-note-info,.frb-markdown-editor .CodeMirror pre.frb-note-warn,.frb-markdown-editor .CodeMirror pre.frb-note-alert{border-left:0;padding-inline-start:1em;background:var(--frb-note-bg);}
-.frb-markdown-editor .frb-note-info{--frb-note-color:#438d19;--frb-note-bg:#dff2ce;}.frb-markdown-editor .frb-note-warn{--frb-note-color:#a58b00;--frb-note-bg:#fff1b4;}.frb-markdown-editor .frb-note-alert{--frb-note-color:#bf001b;--frb-note-bg:#fad7d9;}
-.frb-markdown-editor[data-theme=dark] .frb-note-info{--frb-note-bg:#263c25;--frb-note-color:#a7d99b;}.frb-markdown-editor[data-theme=dark] .frb-note-warn{--frb-note-bg:#44391c;--frb-note-color:#f3d96c;}.frb-markdown-editor[data-theme=dark] .frb-note-alert{--frb-note-bg:#492629;--frb-note-color:#ffb0b0;}
+.frb-markdown-editor .CodeMirror pre.frb-note-info,.frb-markdown-editor .CodeMirror pre.frb-note-warn,.frb-markdown-editor .CodeMirror pre.frb-note-alert{border-left:0;padding-inline-start:1em;background:var(--frb-note-bg);color:var(--frb-note-fg);}
+.frb-markdown-editor .frb-note-info{--frb-note-color:#5da244;--frb-note-bg:#e8f5de;--frb-note-fg:#33512a;}.frb-markdown-editor .frb-note-warn{--frb-note-color:#c2a33d;--frb-note-bg:#fdf4cf;--frb-note-fg:#5f4f14;}.frb-markdown-editor .frb-note-alert{--frb-note-color:#d96a72;--frb-note-bg:#fbe7e9;--frb-note-fg:#6e2a30;}
+.frb-markdown-editor[data-theme=dark] .frb-note-info{--frb-note-bg:#263c25;--frb-note-color:#a7d99b;--frb-note-fg:#cfe8c4;}.frb-markdown-editor[data-theme=dark] .frb-note-warn{--frb-note-bg:#44391c;--frb-note-color:#f3d96c;--frb-note-fg:#f0e2ae;}.frb-markdown-editor[data-theme=dark] .frb-note-alert{--frb-note-bg:#492629;--frb-note-color:#ffb0b0;--frb-note-fg:#f3caca;}
 .frb-markdown-editor .frb-html-preview{border:1px solid var(--frb-muted);border-radius:5px;padding:7px 10px;}
 .frb-markdown-editor .frb-html-preview.frb-html-dl,.frb-markdown-editor .frb-html-preview.frb-html-details{display:block;border:0;border-radius:0;padding:0;min-width:0;width:100%;box-sizing:border-box;}
 .frb-markdown-editor .frb-html-preview dt{font-weight:700;}.frb-markdown-editor .frb-html-preview dd{margin-inline-start:2em;}

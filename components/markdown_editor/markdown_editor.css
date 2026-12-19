@@ -46,7 +46,10 @@
 .frb-grid-source-bar button{font:inherit;line-height:1;min-height:0!important;padding:1px 5px!important;cursor:pointer;}
 .frb-grid-source-panel .frb-grid-source-input{display:block;flex:1;min-height:0!important;width:100%;box-sizing:border-box;resize:none;overflow:auto;border:0;padding:3px;font:12px/1.4 Consolas,monospace;color:var(--frb-fg);background:var(--frb-code);}
 .frb-grid-source-input[aria-invalid=true]{outline:2px solid #c65b5b;outline-offset:-2px;}
-.frb-grid[hidden]{display:none;}
+/* Hidden must win over the table width rules below (.frb-table-layout-custom
+   and .frb-table-resizable set display:block at equal specificity, later in
+   the file), or the grid stays visible under its source panel. */
+.frb-markdown-editor .frb-grid[hidden]{display:none!important;}
 
 .frb-layout-fixed-editor.frb-markdown-compact,.frb-layout-fixed-editor.frb-markdown-compact>.CodeMirror{height:100%;min-height:0}.frb-layout-fixed-editor .CodeMirror-scroll{min-height:0!important;overflow:auto!important}
 
@@ -143,26 +146,30 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 /* Bounded source controls: no in-flow geometry change until explicitly expanded. */
 .frb-markdown-editor .frb-source-expand[hidden]{display:none!important;}
 .frb-markdown-editor .frb-source-expand{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;min-width:0!important;min-height:0!important;padding:1px!important;margin:0;border:0;border-radius:3px;background:var(--frb-bg);color:var(--frb-fg);cursor:pointer;line-height:1;}
-.frb-markdown-editor .frb-source-expand:hover,.frb-markdown-editor .frb-source-expand:focus-visible{background:var(--frb-code);color:var(--frb-accent);outline:1px solid var(--frb-accent);}
+/* Hover matches copy/preview: accent-tinted background, no outline frame.
+   The outline is kept for keyboard focus only. */
+.frb-markdown-editor .frb-source-expand:hover{background:color-mix(in srgb,var(--frb-accent) 15%,var(--frb-bg));color:var(--frb-accent);}
+.frb-markdown-editor .frb-source-expand:focus-visible{background:color-mix(in srgb,var(--frb-accent) 15%,var(--frb-bg));color:var(--frb-accent);outline:1px solid var(--frb-accent);}
 .frb-markdown-editor .frb-source-expand svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;}
-.frb-markdown-editor .frb-source-expand-floating{position:absolute;top:-20px;right:0;z-index:7;}
+.frb-markdown-editor .frb-source-expand-floating{position:absolute;top:-26px;right:15px;z-index:7;}
 .frb-markdown-editor .frb-source-expand-adjacent{position:absolute;top:0;right:23px;z-index:4;}
 .frb-markdown-editor .frb-source-expanded{display:inline-block;vertical-align:top;}
 .frb-markdown-editor .frb-grid-source-panel.frb-source-expanded{display:inline-flex;}
 .frb-markdown-editor .frb-source-expanded>.frb-inline-overlay-input{max-height:100%;}
 
 /* Very short icons must keep source controls clear of the resize handle. */
-.frb-managed-image.frb-image-compact-controls>.frb-image-source-toggle,.frb-managed-image.frb-image-compact-controls>.frb-source-expand-adjacent{top:-20px;}
+.frb-managed-image.frb-image-compact-controls>.frb-image-source-toggle,.frb-managed-image.frb-image-compact-controls>.frb-source-expand-adjacent{top:-26px;}
 
 /* One explicit bounded source surface for composite blocks and images.
    Existing preview stays in flow; source and controls never add line boxes. */
 .frb-markdown-editor .frb-bounded-source-open{position:relative;box-sizing:border-box;}
-.frb-markdown-editor .frb-bounded-source-open>:not(.frb-source-button):not(.frb-source-expand):not(.frb-bounded-source-input){visibility:hidden;pointer-events:none;}
-.frb-markdown-editor .frb-bounded-source-open>.frb-source-button{opacity:1;pointer-events:auto;position:absolute;top:0;right:0;z-index:5;float:none;background:var(--frb-bg);}
+.frb-markdown-editor .frb-bounded-source-open>:not(.frb-source-button):not(.frb-source-expand):not(.frb-bounded-source-input):not(.frb-component-controls){visibility:hidden;pointer-events:none;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-component-controls{z-index:6;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-source-button{opacity:1;pointer-events:auto;position:absolute;top:3px;right:15px;z-index:5;float:none;background:var(--frb-bg);}
 .frb-markdown-editor .frb-bounded-source-open>.frb-bounded-source-input{position:absolute;inset:0;z-index:3;display:block;box-sizing:border-box;width:100%;height:100%;min-height:0!important;max-height:100%;margin:0;padding:4px 25px 4px 5px;resize:none;overflow:auto;white-space:pre;font:12px/1.5 Consolas,monospace;background:var(--frb-code);color:var(--frb-fg);border:1px solid var(--frb-muted);border-radius:3px;}
 .frb-markdown-editor .frb-bounded-source-input[aria-invalid=true]{outline:2px solid #c65b5b;outline-offset:-2px;}
-.frb-markdown-editor .frb-bounded-source-open>.frb-source-expand-adjacent{z-index:6;}
-.frb-markdown-editor .frb-bounded-source-short>.frb-source-button,.frb-markdown-editor .frb-bounded-source-short>.frb-source-expand-adjacent{top:-20px;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-source-expand-adjacent{z-index:6;top:3px;right:38px;}
+.frb-markdown-editor .frb-bounded-source-short>.frb-source-button,.frb-markdown-editor .frb-bounded-source-short>.frb-source-expand-adjacent{top:-26px;}
 .frb-markdown-editor .frb-fieldset-legend.frb-inline-overlay-active{display:inline-block;vertical-align:baseline;}
 
 .frb-markdown-editor .frb-managed-image.frb-bounded-source-open>.frb-bounded-source-input{white-space:pre-wrap;overflow-wrap:anywhere;}
@@ -237,12 +244,12 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-source-object:hover>.frb-source-copy,.frb-markdown-editor .frb-source-object:focus-within>.frb-source-copy,.frb-markdown-editor .frb-source-object>.frb-source-copy:focus-visible,.frb-markdown-editor .frb-table-current>.frb-source-copy{opacity:1;pointer-events:auto;}
 .frb-markdown-editor .frb-source-object:has(>.frb-source-copy:focus-visible)>.frb-source-button{opacity:1;pointer-events:auto;}
 .frb-markdown-editor .frb-managed-image>.frb-source-copy,.frb-markdown-editor .frb-table-interactive>.frb-source-copy{top:0;right:23px;}
-.frb-markdown-editor .frb-bounded-source-open>.frb-source-copy{visibility:visible;pointer-events:auto;opacity:1;top:0;right:23px;}
-.frb-markdown-editor .frb-bounded-source-open:has(>.frb-source-expand:not([hidden]))>.frb-source-copy{right:45px;}
-.frb-markdown-editor .frb-bounded-source-short>.frb-source-copy,.frb-markdown-editor .frb-image-compact-controls>.frb-source-copy{top:-20px;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-source-copy{visibility:visible;pointer-events:auto;opacity:1;top:3px;right:38px;}
+.frb-markdown-editor .frb-bounded-source-open:has(>.frb-source-expand:not([hidden]))>.frb-source-copy{right:60px;}
+.frb-markdown-editor .frb-bounded-source-short>.frb-source-copy,.frb-markdown-editor .frb-image-compact-controls>.frb-source-copy{top:-26px;}
 .frb-markdown-editor .frb-table-interactive:has(.frb-grid-source-panel)>.frb-source-copy{display:none;}
-.frb-markdown-editor .frb-bounded-source-open>.frb-bounded-source-input{padding-right:49px;}
-.frb-markdown-editor .frb-bounded-source-open:has(>.frb-source-expand:not([hidden]))>.frb-bounded-source-input{padding-right:70px;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-bounded-source-input{padding-right:64px;scrollbar-gutter:stable;}
+.frb-markdown-editor .frb-bounded-source-open:has(>.frb-source-expand:not([hidden]))>.frb-bounded-source-input{padding-right:85px;}
 /* Native fence lines keep their editing and selection behavior. Only the
    outside corners are rounded, so wrapped/interior lines remain seamless. */
 .frb-markdown-editor .CodeMirror pre.frb-fenced{position:relative;}
@@ -289,7 +296,7 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .CodeMirror pre.frb-note-hidden-boundary{line-height:.45em;font-size:inherit;}
 .frb-markdown-editor .CodeMirror pre.frb-note-hidden-boundary .frb-invisible-fence{font-size:0;}
 .frb-markdown-editor .CodeMirror pre.frb-note-first-body{position:relative;padding-inline-start:2.5em;}
-.frb-markdown-editor .CodeMirror pre.frb-note-first-body::before{position:absolute;left:.8em;top:.28em;display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:var(--frb-note-color);color:white;font-weight:700;line-height:1;content:'✓';}
+.frb-markdown-editor .CodeMirror pre.frb-note-first-body::before{position:absolute;left:.72em;top:.32em;display:inline-grid;place-items:center;width:1.2em;height:1.2em;border-radius:50%;background:var(--frb-note-color);color:white;font-size:.88em;font-weight:700;line-height:1;content:'✓';box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--frb-note-color) 70%,white);}
 .frb-markdown-editor .CodeMirror pre.frb-note-warn.frb-note-first-body::before{content:'!';}.frb-markdown-editor .CodeMirror pre.frb-note-alert.frb-note-first-body::before{content:'×';}
 .frb-markdown-editor .CodeMirror pre.frb-note-info:not(.frb-note-boundary),.frb-markdown-editor .CodeMirror pre.frb-note-warn:not(.frb-note-boundary),.frb-markdown-editor .CodeMirror pre.frb-note-alert:not(.frb-note-boundary){padding-inline-start:2.5em;}
 
@@ -306,7 +313,7 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-managed-image>.frb-image-format-toggle{position:absolute;top:0;right:46px;z-index:3;padding:0 3px;border:0;border-radius:3px;background:var(--frb-bg);color:var(--frb-fg);opacity:0;pointer-events:none;cursor:pointer;font:16px/20px sans-serif;}
 .frb-managed-image:hover>.frb-image-format-toggle,.frb-managed-image:focus-within>.frb-image-format-toggle{opacity:1;pointer-events:auto;}
 .frb-managed-image.frb-image-source-open>.frb-image-format-toggle{display:none;}
-.frb-managed-image.frb-image-compact-controls>.frb-image-format-toggle{top:-20px;}
+.frb-managed-image.frb-image-compact-controls>.frb-image-format-toggle{top:-26px;}
 .frb-markdown-editor .frb-table-wrap.frb-table-layout-custom{display:block;width:100%;box-sizing:border-box;}
 .frb-table-layout-custom>.frb-grid{display:block;width:100%;}
 .frb-table-layout-custom>.frb-grid>.frb-grid-scroll>.frb-grid-layout{display:block;min-width:0;box-sizing:border-box;}
@@ -352,11 +359,38 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-document-component[data-component-align=right]{margin-inline-start:auto;margin-inline-end:0}
 .frb-markdown-editor .frb-document-component-content{min-width:0;min-height:0;flex:1 1 auto}
 .frb-markdown-editor :is(.frb-component-layout-button,.frb-component-resize-grip){position:absolute;z-index:8;opacity:0;pointer-events:none;border:1px solid #a7b5ae;background:var(--panel,#fff);color:inherit;border-radius:3px}
-.frb-markdown-editor .frb-component-layout-button{top:-23px;right:32px;padding:1px 5px;cursor:pointer}
+.frb-markdown-editor .frb-component-layout-button{top:-26px;right:32px;padding:1px 5px;cursor:pointer}
 .frb-markdown-editor .frb-component-resize-grip{bottom:0;right:0;width:17px;height:17px;padding:0;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#809c8b55 50%)}
 .frb-markdown-editor .frb-document-component:is(:hover,:focus-within,.frb-component-resizing) :is(.frb-component-layout-button,.frb-component-resize-grip):not(:disabled){opacity:1;pointer-events:auto}
 /* Component-local Logos source toggle (2026-12-19): hover reveals the source
    icon beside the layout gear; while open it stays visible to return. */
 .frb-markdown-editor .frb-logos-block{position:relative}
-.frb-markdown-editor .frb-logos-block>.frb-logos-source-toggle{position:absolute;top:-23px;right:3px;z-index:9;width:23px;height:23px;box-sizing:border-box;padding:3px;border:1px solid #a7b5ae;border-radius:3px;background:var(--panel,#fff);color:inherit;cursor:pointer}
+.frb-markdown-editor .frb-logos-block>.frb-logos-source-toggle{position:absolute;top:-26px;right:3px;z-index:9;width:23px;height:23px;box-sizing:border-box;padding:3px;border:1px solid #a7b5ae;border-radius:3px;background:var(--panel,#fff);color:inherit;cursor:pointer}
 .frb-markdown-editor .frb-logos-block>.frb-logos-source-close{opacity:1;pointer-events:auto}
+
+/* Component controls cluster, expanded from the comment component to every
+   component (2026-12-19). One cluster, fixed order
+   [expand][copy][source/preview][gear]; components no longer place buttons
+   individually. Inside placement clears the frame line (top:3px); source
+   state shifts left of the scrollbar (right:18px) and stays visible with
+   the preview (book) icon; short blocks and Logos sit above the frame
+   (top:-26px, never straddling the line). Hover is an accent-tinted
+   background with no outline, matching the confirmed comment cluster. */
+.frb-markdown-editor .frb-source-object>.frb-component-controls{position:absolute;top:3px;right:3px;z-index:7;opacity:0;pointer-events:none;transition:opacity .1s;}
+.frb-markdown-editor .frb-source-object:hover>.frb-component-controls,.frb-markdown-editor .frb-source-object:focus-within>.frb-component-controls,.frb-markdown-editor .frb-table-current>.frb-table-controls{opacity:1;pointer-events:auto;}
+.frb-markdown-editor .frb-source-object:has(>.frb-component-controls>button:focus-visible){outline:1px solid var(--frb-object-hover-border,#c5c7cc);outline-offset:0;}
+.frb-markdown-editor .frb-bounded-source-open>.frb-component-controls{top:3px;right:18px;opacity:1;pointer-events:auto;visibility:visible;}
+.frb-markdown-editor .frb-bounded-source-short>.frb-component-controls{top:-26px;}
+.frb-markdown-editor .frb-managed-image.frb-image-compact-controls>.frb-component-controls{top:-26px;}
+.frb-markdown-editor .frb-source-object>.frb-component-controls.frb-controls-above{top:-26px;right:3px;z-index:9;}
+.frb-markdown-editor .frb-source-object>.frb-component-controls.frb-controls-always{opacity:1;pointer-events:auto;}
+/* Buttons inside the cluster lose their old individual placement. */
+.frb-markdown-editor .frb-component-controls>button{position:static;float:none;opacity:1;pointer-events:auto;border:0;background:transparent;}
+.frb-markdown-editor .frb-component-controls>button:hover{background:color-mix(in srgb,var(--frb-accent) 15%,var(--frb-bg));color:var(--frb-accent);outline:none;}
+.frb-markdown-editor .frb-component-controls>button:disabled{opacity:.4;cursor:default;}
+.frb-markdown-editor .frb-bounded-source-open .frb-image-format-toggle{display:none;}
+/* Table: cluster replaces the floating toggle+copy; the grid source panel
+   keeps its own bar (expand stays there). */
+.frb-markdown-editor .frb-table-interactive:has(.frb-grid-source-panel)>.frb-table-controls{display:none;}
+/* Fence: same cluster, inside the frame line. */
+.frb-markdown-editor .frb-fence-controls{top:3px;right:3px;}

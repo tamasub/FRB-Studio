@@ -142,7 +142,9 @@
   // other component buttons instead of being drawn by each editor surface.
   function expandButton(button,expanded){
     button.type='button';button.classList.add('frb-source-expand');
-    button.innerHTML=expanded?'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx=".5"/><path d="M5 3h8v8"/></svg>':'<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx=".5"/></svg>';
+    // Diagonal arrows, not overlapping rectangles: the restore glyph must
+    // not be mistaken for the copy button beside it in the same cluster.
+    button.innerHTML=expanded?'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg>':'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2 9.5 6.5M7 14H2V9M2 14l4.5-4.5"/></svg>';
     const name=expanded?'原文編集を元のサイズに戻す':'原文を最大化';
     button.title=name;button.setAttribute('aria-label',name);button.setAttribute('aria-expanded',String(!!expanded));return button;
   }
