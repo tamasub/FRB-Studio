@@ -149,3 +149,11 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 .ge-markdown-bar .ge-add-properties[hidden]{display:none!important;}
 .ge-markdown-list-settings{border:1px solid var(--line,#b7b7b7);border-radius:8px;background:var(--control,#fff);color:var(--text,#222);padding:18px;min-width:260px;}
 .ge-markdown-list-settings>label{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:7px 0;}.ge-markdown-list-settings>label>input{width:60px;text-align:center;}.ge-markdown-list-settings-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:14px;}
+
+/* Component Layout Manager flow (document mode): components line up at
+   their initial size with no breaks; the human inserts breaks / resizes.
+   The Markdown body always takes the full row. */
+#fields.frb-layout-flow{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:12px;overflow-x:hidden}
+#fields.frb-layout-flow>.field{width:auto}
+#fields.frb-layout-flow>.field.forge-document-body{flex:1 1 100%;width:100%}
+#fields.frb-layout-flow>.field:not(.frb-layout-item){flex:1 1 100%}

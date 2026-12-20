@@ -10,6 +10,7 @@ export const fieldStrategyScripts=[
   "/components/asset_approval/asset_approval.js"
 ];
 const fieldComponentStyles=[
+  "/components/component_layout_manager/component_layout_manager.css",
   "/components/editor_contract/string_field.css",
   "/components/keyboarder_ex_web/path_field.css",
   "/components/boolean_box/boolean_box.css",
@@ -31,6 +32,7 @@ const studioDefinitionScripts=[
   "/wwwroot/js/services/definition/definition_value_validator.js"
 ];
 export const fieldScripts=[
+  "/components/component_layout_manager/component_layout_manager.js",
   "/components/message_toast/message_toast.js",
   ...studioDefinitionScripts,
   "/components/context_menu/context_menu.js",
@@ -111,6 +113,7 @@ export const markdownScripts = [
   "/components/keyboarder_ex_web/airgrid.js",
   "/components/markdown_editor/variable_resolver.js",
   "/components/markdown_editor/document_layout.js",
+  "/components/component_layout_manager/component_layout_manager.js",
   "/components/data_explorer/wagamama_asset.js",
   "/components/logos_editor/completion.js",
   "/components/logos_editor/command_tools.js",

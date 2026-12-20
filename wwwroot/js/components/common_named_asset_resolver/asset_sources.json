@@ -4,28 +4,71 @@
   "assets": {
     "studio.validation_type.registry": {
       "locations": [
-        { "root": "studio", "path": "data/json/config/validation_type_registry_v0_1.json" }
+        {
+          "root": "studio",
+          "path": "data/json/config/validation_type_registry_v0_1.json"
+        }
       ],
-      "legacy_routes": ["/data/json/config/validation_type_registry_v0_1.json"]
+      "legacy_routes": [
+        "/data/json/config/validation_type_registry_v0_1.json"
+      ]
     },
     "studio.format.registry": {
       "locations": [
-        { "root": "launch", "path": "FRB_Assets/format_definitions/format_def.json" },
-        { "root": "system", "path": "format_def.json" }
+        {
+          "root": "launch",
+          "path": "FRB_Assets/format_definitions/format_def.json"
+        },
+        {
+          "root": "system",
+          "path": "format_def.json"
+        }
       ],
-      "legacy_routes": ["/frb-assets/format_definitions/format_def.json"]
+      "legacy_routes": [
+        "/frb-assets/format_definitions/format_def.json"
+      ]
     },
     "studio.rules.forger_constitution": {
       "locations": [
-        { "root": "launch", "path": "FRB_Assets/rules_docs/forger_constitution.json" }
+        {
+          "root": "launch",
+          "path": "FRB_Assets/rules_docs/forger_constitution.json"
+        }
       ],
-      "legacy_routes": ["/frb-assets/rules_docs/forger_constitution.json"]
+      "legacy_routes": [
+        "/frb-assets/rules_docs/forger_constitution.json"
+      ]
     },
     "studio.view_def.defaults": {
       "locations": [
-        { "root": "system", "path": "view_def_defaults.json" }
+        {
+          "root": "system",
+          "path": "view_def_defaults.json"
+        }
       ],
       "legacy_routes": []
+    },
+    "common.view.size.standard": {
+      "locations": [
+        {
+          "root": "launch",
+          "path": "FRB_Assets/view_definitions/size_definitions.json"
+        }
+      ],
+      "legacy_routes": [
+        "/frb-assets/view_definitions/size_definitions.json"
+      ]
+    },
+    "common.person.view": {
+      "locations": [
+        {
+          "root": "launch",
+          "path": "FRB_Assets/view_definitions/person_view_definitions.json"
+        }
+      ],
+      "legacy_routes": [
+        "/frb-assets/view_definitions/person_view_definitions.json"
+      ]
     }
   }
 }

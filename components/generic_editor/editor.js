@@ -102,7 +102,7 @@ class GenericEditor {
       root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
       if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';this.showSaveFormat(doc);el('option-buttons').hidden=true;el('save').textContent='保存';}
       const fields=fieldsFromViewDef(doc.viewDef);
-      await this.loadValidationRegistry();await this.loadFormatDefinitions();await this.loadAssetDefinitions(doc.edited);
+      await this.loadValidationRegistry();await this.loadFormatDefinitions();await this.loadAssetDefinitions(doc.edited);await this.loadViewDefinitions();
       // A Markdown document has no separate title control. Keep legacy DataJSON title bytes through gather, not as a second title authority.
       this.legacyTitleField=this.documentMode&&fields.some(f=>f.field==='body'&&isMarkdownField(f))?fields.find(f=>f.field==='title'&&f.type==='text'&&!isLockable(f)):null;
       const visibleFields=fields.filter(f=>f!==this.legacyTitleField);
@@ -117,7 +117,7 @@ class GenericEditor {
       for(const adapter of this.inputs.values()){adapter.captureHeight?.();adapter.destroy?.();}
       this.componentBindings=doc.pathBindings;this.componentDraft=new Map();this.componentListeners=new Map();this.fieldDefinitionUpdates={};this.viewDefEditable=doc.viewDefEditable===true;
       this.documentLayout=doc.documentLayout;this.itemDefinitions=doc.itemDefinitions??null;this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
-      this.inputs.clear();this.helpFields=[];this.actionButtons=[];this.fieldsHost.replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
+      this.inputs.clear();this.helpFields=[];this.actionButtons=[];this.fieldsHost.replaceChildren();this.fieldsHost.classList.toggle('frb-layout-flow',!!this.documentMode);el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
       for(const field of visibleFields)this.buildField(field,atPath(doc.edited,field.field),metrics);
       if(metrics)metrics.fields_build_ms=performance.now()-started;
       started=metrics?performance.now():0;
@@ -209,6 +209,20 @@ class GenericEditor {
           if(!Object.keys(patch).length)return;
           this.fieldDefinitionUpdates[field.field]={...this.fieldDefinitionUpdates[field.field],...patch};Object.assign(field,next);for(const k of strategy.configKeys)if(!Object.hasOwn(next,k))delete field[k];update(field);changed();
         },onError:message=>this.status(message,true)})});
+      if(!this.child&&this.documentMode&&globalThis.FRBComponentLayoutManager){
+        this.fieldsHost.classList.add('frb-layout-flow');
+        const layout=globalThis.FRBComponentLayoutManager.bind(wrap,{spec:field,commonViewDefs:this.viewDefinitions??null,sizeDefinitions:this.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:fieldReadonly(field)||!editable,
+          onLayout:patch=>{
+            if(!editable||!wrap.isConnected)return;
+            const next={...field};for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
+            const diff={};for(const k of strategy.configKeys)if(JSON.stringify(next[k])!==JSON.stringify(field[k]))diff[k]=next[k]??null;
+            if(!Object.keys(diff).length)return;
+            this.fieldDefinitionUpdates[field.field]={...this.fieldDefinitionUpdates[field.field],...diff};
+            Object.assign(field,next);for(const k of strategy.configKeys)if(!Object.hasOwn(next,k))delete field[k];
+            layout.refresh(field);changed();
+          }});
+        adapter.layout=layout;
+      }
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     if(field.type==='objectArray'){
@@ -367,6 +381,15 @@ class GenericEditor {
   // same way (approval documents: format definitions, constitution...).
   // The resolution platform knows the physical place under FRB_Assets;
   // components receive the asset through mount and never read files.
+  // Common ViewDef / ViewSizeDef are named assets; the host resolves and
+  // supplies them, components and the layout manager never read files.
+  async loadViewDefinitions(){
+    if(this.viewDefinitions!==undefined)return this.viewDefinitions;
+    const load=async id=>{try{const r=await fetch('/frb-named-assets/'+id,{headers:{'X-FRB-Option-Token':token}});return r.ok?await r.json():null;}catch{return null;}};
+    const [sizes,person]=await Promise.all([load('common.view.size.standard'),load('common.person.view')]);
+    this.sizeDefinitions=sizes;this.viewDefinitions=[person].filter(Boolean);
+    return this.viewDefinitions;
+  }
   async loadAssetDefinitions(edited){
     this.assetDefinitions=null;
     const name=edited?.asset_file;
@@ -421,7 +444,7 @@ class GenericEditor {
   createComponentHost(changed){
     const K=globalThis.FRBFieldRegistry;
     return {provider:this.pathProvider(),onError:message=>this.status(message,true),
-      validationRegistry:this.validationRegistry??null,formatDefinitions:this.formatDefinitions??null,assetDefinitions:this.assetDefinitions??null,
+      validationRegistry:this.validationRegistry??null,formatDefinitions:this.formatDefinitions??null,assetDefinitions:this.assetDefinitions??null,viewDefinitions:this.viewDefinitions??null,sizeDefinitions:this.sizeDefinitions??null,
       checkValueFor:(spec,path)=>this.validationPort(spec,K.get(spec?.type),path),
       itemDefinitionFor:(spec,path)=>this.itemDefinitionFor(spec,K.get(spec?.type),path),itemDefinitions:this.itemDefinitionIds(),
       read:(path,kind)=>{K.assertTarget(this.componentBindings,path,kind);return this.componentDraft.has(path)?this.componentDraft.get(path):Object.hasOwn(this.componentBindings.values,path)?this.componentBindings.values[path]:undefined;},

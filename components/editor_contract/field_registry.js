@@ -33,8 +33,16 @@ function validateItemValue(spec,value,documentItemDefinitions,defaultValidationT
  if(!definition.validation_type)return value;
  return g.FRBLogosSingleItemCheck.assertValue({itemDefinition:definition,registry:g.FRBValidationTypeRegistry??null,value});
 }
+/* Width size and break-after are layout operations (drag, Enter/Delete on
+ * the Component Layout Manager handle), not property-grid rows: showing
+ * them here only confused which place owns the operation. Saved size /
+ * break_after values stay in the spec untouched -- commonConfigKeys below
+ * still carries them as persistence keys, and settings() never strips a
+ * key it did not present. */
 const commonProperties=spec=>[{key:'caption',label:'ラベル',value:spec.caption??''}];
-const commonConfigKeys=['caption'];
+/* text_after is layout relation text typed behind the component
+ * cursor; like size/break_after it persists but has no property row. */
+const commonConfigKeys=['caption','size','break_after','text_after'];
 function register(def){
  requireThat(parts(def.type.replaceAll('-','_'))&&/^[a-z][a-z0-9-]*$/.test(def.fence),'コンポーネント識別子が不正です');
  requireThat(!byType.has(def.type)&&!byFence.has(def.fence),'コンポーネント識別子が重複しています');
@@ -64,6 +72,9 @@ function validateConfig(spec){
  requireThat(spec.validation_type===undefined||(typeof spec.validation_type==='string'&&spec.validation_type.length>0),'validation_type は項目定義資産のIDです');
  requireThat(spec.item_definition===undefined||spec.item_definition===''||(typeof spec.item_definition==='string'&&parts(spec.item_definition)),'item_definition は項目定義のIDです');
  requireThat(spec.control===undefined||(typeof spec.control==='string'&&spec.control.length>0),'control は見せ方の名前です');
+ requireThat(spec.size===undefined||spec.size===''||['XS','S','M','L','FULL'].includes(spec.size),'size は XS/S/M/L/FULL のいずれかです');
+ requireThat(spec.break_after===undefined||typeof spec.break_after==='boolean','break_after は真偽値です');
+ requireThat(spec.text_after===undefined||typeof spec.text_after==='string','text_after は文字列です');
  requireThat(spec.constraint_overrides===undefined||object(spec.constraint_overrides),'constraint_overrides はオブジェクトです');
  requireType(spec.type).validateConfig(spec);return spec;
 }
@@ -127,6 +138,7 @@ function settings(spec,{scope,form=false,path,readOnly=false,apply,onError,itemD
  const publish=v=>{try{
   const changed=key=>!Object.is(v[key],original[key]);
   const draft=applyBinding[mode]({...spec,...Object.fromEntries(commonConfigKeys.filter(changed).map(k=>[k,v[k]]))},v);
+  if(!draft.size)delete draft.size; if(!draft.break_after)delete draft.break_after; if(!draft.text_after)delete draft.text_after;
   const next=strategy.applyProperties(draft,v,changed);
   checkBinding[mode](next);validateConfig(next);
   JSON.stringify(next)!==JSON.stringify(spec)&&apply(next);

@@ -138,6 +138,7 @@ g.FRBNumberBox={mount,parseText,incompleteText,normalizeText};
 g.FRBFieldRegistry.register({
  type:'number',fence:'number-box',label:'NumberBox',defaultField:'number_value',
  defaults:{caption:'数値'},
+ layout:{defaultSize:'S',resizable:{width:true,height:false}},
  defaultValidationType:'studio.number.standard',
  // Existing type:'number' values are always finite numbers (empty cannot
  // be persisted), so the default definition requires a value. An item

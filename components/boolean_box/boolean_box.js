@@ -92,6 +92,7 @@ g.FRBBooleanBox={mount,controls};
 g.FRBFieldRegistry.register({
  type:'boolean',fence:'boolean-box',label:'BooleanBox',defaultField:'boolean_value',
  defaults:{caption:'真偽値',control:'toggle'},
+ layout:{defaultSize:'S',resizable:{width:true,height:false}},
  defaultValidationType:'studio.boolean.standard',
  // required alone leaves nullable unresolved in the Studio routine;
  // a Boolean value is never null unless radio is still unselected.

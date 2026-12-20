@@ -387,3 +387,14 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-markdown-editor .frb-table-interactive:has(.frb-grid-source-panel)>.frb-table-controls{display:none;}
 /* Fence: same cluster, inside the frame line. */
 .frb-markdown-editor .frb-fence-controls{top:3px;right:3px;}
+
+/* Independent Markdown runs in the field flow. The actual CodeMirror
+   input/caret is used while editing; the rest is a rendered preview. */
+.frb-field-widget-group{width:100%;white-space:normal}
+.CodeMirror-widget:has(>.frb-field-widget-group){display:block;width:100%}
+.frb-document-markdown-run{flex:1 1 8ch;min-width:2ch;max-width:100%;align-self:flex-start;min-height:24px;white-space:normal;cursor:text}
+.frb-document-markdown-run.frb-document-markdown-draft{flex-basis:2ch}
+.frb-document-markdown-run>.frb-markdown-editor.frb-markdown-compact{width:100%;min-width:0}
+.frb-document-markdown-run .frb-markdown-compact .CodeMirror-scroll{overflow:hidden!important}
+
+.frb-document-markdown-legacy{white-space:pre-wrap;overflow-wrap:anywhere}

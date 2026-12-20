@@ -166,11 +166,50 @@
       parent.append(document.createTextNode(text.slice(last,m.index)));const b=document.createElement('strong');b.textContent=m[1];parent.append(b);last=m.index+m[0].length;
     }parent.append(document.createTextNode(text.slice(last)));
   }
+  // An independent document Markdown run, never a field property. A
+  // variable-length fence safely contains Markdown code blocks unchanged.
+  const FLOW_FENCE='frb-markdown-flow';
+  function flowSource(value,breakAfter=false){
+    const text=normalized(value);
+    let n=3;for(const m of text.matchAll(/`+/g))n=Math.max(n,m[0].length+1);
+    const fence='`'.repeat(n);
+    return fence+FLOW_FENCE+(breakAfter?' break-after':'')+'\n'+text+'\n'+fence;
+  }
+  function flowRuns(lines,fences){
+    return [...fences].filter(([i,f])=>i===f.block.start&&f.block.closed&&!f.block.owner&&!f.block.sourceIndent)
+      .flatMap(([i,f])=>{
+        const m=/^`{3,}frb-markdown-flow(?: (break-after))?[ \t]*$/.exec(lines[i]);
+        return m?[{block:f.block,raw:lines.slice(i,f.block.end+1).join('\n'),flow:true,
+          text:lines.slice(i+1,f.block.end).join('\n'),breakAfter:!!m[1]}]:[];
+      });
+  }
+  function flowMigrationPatches(raw,K=global.FRBFieldRegistry){
+    if(!K||!raw.includes('text_after'))return [];
+    const lines=normalized(raw).split('\n'),fences=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(raw)}).fences;
+    const offsets=[];let at=0;for(const line of lines){offsets.push(at);at+=line.length+1;}
+    return K.scan(lines.join('\n'),{fences}).filter(c=>c.spec&&typeof c.spec.text_after==='string').map(({block,spec})=>{
+      const {text_after,break_after,...rest}=spec;
+      const replacement=text_after!==''?K.source(rest)+'\n\n'+flowSource(text_after,break_after===true):
+        K.source({...rest,...(break_after===undefined?{}:{break_after})});
+      return {start:offsets[block.start],end:offsets[block.end]+lines[block.end].length,replacement};
+    }).sort((a,b)=>b.start-a.start);
+  }
+  function migrateFlowText(raw,K=global.FRBFieldRegistry){
+    const patches=flowMigrationPatches(raw,K);if(!patches.length)return raw;
+    let result=normalized(raw);
+    for(const {start,end,replacement} of patches)result=result.slice(0,start)+replacement+result.slice(end);
+    const eol=raw.match(/\r\n|\r|\n/g)||[];
+    return eol.length&&eol.every(x=>x===eol[0])&&eol[0]!=='\n'?result.replace(/\n/g,eol[0]):result;
+  }
   // Pure source conversion shared by the browser export and the document host.
   function exportStandardMarkdown(raw){
       let lines=normalized(raw).split('\n');const opts={properties:global.FRBDocumentProperties?.parse(raw)};
-      let structure=documentStructure(lines,opts);const layoutBlocks=new Map([...structure.layouts].filter(([,b])=>!b.fenced));
-      if(![...structure.tables.values()].some(t=>t.rich)&&!layoutBlocks.size)return raw;
+      let structure=documentStructure(lines,opts);
+      const flow=flowRuns(lines,structure.fences);
+      for(const item of flow.reverse())lines.splice(item.block.start,item.block.end-item.block.start+1,...normalized(exportStandardMarkdown(item.text)).split('\n'));
+      if(flow.length)structure=documentStructure(lines,opts);
+      const layoutBlocks=new Map([...structure.layouts].filter(([,b])=>!b.fenced));
+      if(!flow.length&&![...structure.tables.values()].some(t=>t.rich)&&!layoutBlocks.size)return raw;
       if(layoutBlocks.size){lines=global.FRBLayoutCore.standard(lines,layoutBlocks).split('\n');structure=documentStructure(lines,opts);}
       const tables=structure.tables,result=[];
       for(let i=0;i<lines.length;i++){const t=tables.get(i);if(t?.rich&&t.start===i){result.push(indentBlock(standardTable(t.model),t.sourceIndent||0));i=t.end;}else result.push(lines[i]);}
@@ -182,6 +221,7 @@
     function inspect(text,offset=0,depth=0){
       if(depth>7)return;
       const lines=normalized(text).split('\n'),{fences,tables,notes}=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(text)});
+      for(const run of flowRuns(lines,fences)){add(offset+run.block.start+1,'コンポーネント間のMarkdown配置は通常の文章になります。');inspect(run.text,offset+run.block.start+1,depth+1);}
       for(const [i,t] of tables){if(i!==t.start||!t.rich)continue;
         const m=t.model,style=(r,c)=>({align:m.align[c],...m.styles?.table,...m.styles?.rows?.[r],...m.styles?.cells?.[r]?.[c]});
         if(m.sizes&&[...m.sizes.rows,...m.sizes.cols].some(x=>x!==null))add(offset+i+1,'テーブルの列幅・行高の指定が失われます。');
@@ -207,7 +247,14 @@
       this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
       this._codeFences=new Map();this._detailsState=new Map();this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
-      if(options.documentLayout!==undefined&&!this.depth){this._layoutStore=new global.FRBDocumentLayout.Store(options.documentLayout,this._raw);this._layoutText=normalized(this._raw);this._layoutHistory=new Map();}
+      if(options.documentLayout!==undefined&&!this.depth){
+        const original=typeof options.value==='string'?options.value:this._raw;
+        this._layoutStore=new global.FRBDocumentLayout.Store(options.documentLayout,original);
+        if(original!==this._raw){let old=normalized(original);for(const {start,end,replacement} of flowMigrationPatches(original)){
+          this._layoutStore.change(start,end,replacement,null,old);old=old.slice(0,start)+replacement+old.slice(end);
+        }}
+        this._layoutText=normalized(this._raw);this._layoutHistory=new Map();
+      }
     }
     mount(container) {
       if (this.cm) throw new Error('Already mounted');
@@ -902,6 +949,7 @@
     }
     setValue(value) {
       if(typeof value!=='string') throw new TypeError('Markdown value must be string');
+      if(this.options.fieldComponentHost&&!this.depth&&!this.options.compact)value=migrateFlowText(value);
       this._raw=value;this._clickRestore=null;this._textGesture=null;this._detailsState.clear(); if(!this.cm)return;this._inlineEdit?.dispose();
       // Replacing the document invalidates widget DOM selections. Release them before CM snapshots old nodes.
       for(const grid of this._grids)grid.cancelEdit();
@@ -923,47 +971,279 @@
     commentCount(){return this._commentCount;}
     setCommentsVisible(visible){const next=!!visible;if(next===this._commentsVisible)return;this._commentsVisible=next;this._dirtyPaint=true;this._paint();}
     _syncCommentCount(count){if(count===this._commentCount)return;this._commentCount=count;this._emit('comments',count);}
-    setMode(mode){this._clickRestore=null;this._textGesture=null;this.commitPendingEdits();if(!['source','live-preview'].includes(mode))throw new Error('Unknown mode');this._mode=mode;this._dirtyPaint=true;this._paint();}
+    setMode(mode){this._clickRestore=null;this._textGesture=null;this.commitPendingEdits();if(!['source','live-preview'].includes(mode))throw new Error('Unknown mode');this._mode=mode;
+      if(mode==='live-preview'&&this.options.fieldComponentHost&&!this.depth&&!this._readonly){
+        const cm=this.cm,patches=flowMigrationPatches(cm.getValue());
+        if(patches.length)cm.operation(()=>{for(const {start,end,replacement} of patches)cm.replaceRange(replacement,cm.posFromIndex(start),cm.posFromIndex(end),'frb-markdown-flow-migration');});
+      }
+      this._dirtyPaint=true;this._paint();}
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
-    destroy(){if(this.cm){document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
+    destroy(){if(this.cm){this._inlineEdit?.dispose();document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
     _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
-    _clearFieldComponents(){for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();entry.mark?.clear();}this._fieldComponentMarks=[];}
+    _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.clear();}}this._fieldComponentMarks=[];}
     _syncFieldComponents(lines,fences){
       const cm=this.cm,host=this.options.fieldComponentHost,K=global.FRBFieldRegistry,used=new Set();
       if(!host||!K||this.depth||this.options.compact||this._mode==='source'){this._clearFieldComponents();return used;}
-      const candidates=new Map(K.scan(lines.join('\n'),{fences}).map(c=>[c.block.start,c])),retained=[];
       const readOnly=this._readonly||!this._enabled;
-      const keep=(entry,block)=>{retained.push(entry);for(let j=block.start;j<=block.end;j++)used.add(j);this._findWidgets.push({block,wrap:entry.wrap});};
+      /* Consecutive field fences separated only by blank lines form one
+       * layout flow, exactly like the Form side: components line up at
+       * their initial size with no break, and break_after (Enter /
+       * Delete behind the component) decides the line. Before this,
+       * every fence was its own CodeMirror block widget, so 年齢 and
+       * 金額 stayed stacked whatever break_after said -- Delete behind
+       * 年齢（Markdown） could never join 金額 onto the line, because
+       * the blank Markdown line between the fences was the real break
+       * and no layout patch touched it. The blank lines stay in the
+       * source; they are inside the group's replaced range. */
+      const scanned=[...K.scan(lines.join('\n'),{fences}),...flowRuns(lines,fences)].sort((a,b)=>a.block.start-b.block.start);
+      const groups=[];
+      for(const c of scanned){
+        const prev=groups.at(-1),last=prev?.items.at(-1);
+        const gap=last?lines.slice(last.block.end+1,c.block.start):[];
+        if(prev&&global.FRBComponentLayoutManager&&(c.spec||c.flow)&&(last.spec||last.flow)&&gap.every(l=>!l.trim())){c.gapBefore=gap.length;prev.items.push(c);prev.end=c.block.end;}
+        else{c.gapBefore=0;groups.push({start:c.block.start,end:c.block.end,items:[c]});}
+      }
+      for(const g of groups){g.raw=lines.slice(g.start,g.end+1).join('\n');
+        g.signature=JSON.stringify(g.items.map(c=>[c.gapBefore,c.raw]));}
+      const retained=[],retainedSet=new Set();
+      const specKeyOf=spec=>spec?`${spec.dataPath??'$'}|${spec.field??''}|${spec.type??''}`:null;
+      const keep=(entry,block)=>{retained.push(entry);retainedSet.add(entry);this._findWidgets.push({block,wrap:entry.wrap});};
+      const oldBySignature=new Map();
       for(const entry of this._fieldComponentMarks||[]){
-        const r=entry.mark?.find(),c=r&&candidates.get(r.from.line);
-        if(c&&c.raw===entry.raw&&r.from.ch===0&&r.to.line===c.block.end&&r.to.ch===lines[r.to.line].length){entry.adapter?.setReadOnly(readOnly||entry.invalid);entry.edit.disabled=readOnly;keep(entry,c.block);candidates.delete(r.from.line);}
-        else{entry.unsubscribe?.();entry.adapter?.destroy();entry.mark?.clear();}
+        if(!oldBySignature.has(entry.groupSignature))oldBySignature.set(entry.groupSignature,new Map());
+        const byMark=oldBySignature.get(entry.groupSignature);
+        if(!byMark.has(entry.mark))byMark.set(entry.mark,[]);
+        byMark.get(entry.mark).push(entry);
       }
-      for(const {block,raw,spec,error} of candidates.values()){
-        const wrap=document.createElement('div');wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
-        const entry={raw,wrap,mark:null,adapter:null,invalid:!!error};
-        entry.mark=cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:false});
-        const range=()=>entry.mark?.find(),canEdit=()=>{const r=range();return !!r&&this.cm===cm&&this._enabled&&!this._readonly&&cm.getRange(r.from,r.to)===raw;};
-        const replace=next=>{const r=range();if(canEdit()&&next!==raw)cm.replaceRange(next,r.from,r.to,'frb-field-component-definition');};
-        const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
-        let controls,notice=error,path,value='';
-        if(spec){const strategy=K.requireType(spec.type);
-          try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
-          entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,onError:host.onError,
-            onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
-            onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),sourceButtons:[edit]});
-          // Bounded source and Form settings share the exact same button cluster.
-          controls=entry.adapter.controls;
-          if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
-        }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
-        if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
-        this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const s=K.parse(next);host.check(K.binding(s),K.requireType(s.type).valueKind);return true;}catch{return false;}},controls});
-        wrap.addEventListener('frb-diagram-resize',()=>{if(range())entry.mark.changed();});
-        keep(entry,block);
+      /* A layout patch rewrites the fence source, which rebuilds the
+       * group; remember where focus was so Enter/Delete behind a
+       * component keeps the cursor there instead of dropping it. */
+      let focusRestore=null;
+      const active=document.activeElement;
+      if(active){const olds=this._fieldComponentMarks||[];
+        for(let i=0;i<olds.length;i++){
+          // Value controls can survive a layout-driven source repaint.
+          if(olds[i].specKey&&olds[i].wrap.contains(active)){focusRestore={specKey:olds[i].specKey,
+            occurrence:olds.slice(0,i).filter(e=>e.specKey===olds[i].specKey).length,
+            kind:'input',
+            start:active.selectionStart,end:active.selectionEnd};break;}
+        }
       }
-      this._fieldComponentMarks=retained;return used;
+      for(const group of groups){
+        for(let j=group.start;j<=group.end;j++)used.add(j);
+        const olds=[...(oldBySignature.get(group.signature)?.values()||[])].find(es=>es[0]?.mark?.find()?.from.line===group.start);
+        const oldMark=olds?.[0]?.mark,oldRange=oldMark?.find();
+        if(olds&&olds.every(e=>e.readOnly===readOnly)&&olds.length===group.items.length&&oldRange&&oldRange.from.line===group.start&&oldRange.to.line===group.end
+          &&oldRange.from.ch===0&&oldRange.to.ch===lines[group.end].length&&cm.getRange(oldRange.from,oldRange.to)===group.raw){
+          olds.forEach((entry,i)=>{entry.adapter?.setReadOnly(readOnly||entry.invalid);if(entry.edit)entry.edit.disabled=readOnly;entry.readOnly=readOnly;keep(entry,group.items[i].block);});
+          continue;
+        }
+        const container=document.createElement('div');
+        container.className=(global.FRBComponentLayoutManager?'frb-layout-flow ':'')+'frb-field-widget-group';
+        container.setAttribute('cm-ignore-events','true');
+        const mark=cm.markText(pos(group.start,0),pos(group.end,lines[group.end].length),{replacedWith:container,clearOnEnter:false});
+        for(const item of group.items){
+          const {block,raw,spec,error}=item;
+          const wrap=document.createElement('div');wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
+          container.append(wrap);
+          const entry={raw,wrap,mark,adapter:null,invalid:!!error,groupSignature:group.signature,specKey:specKeyOf(spec),spec,readOnly,flow:item.flow===true};
+          const startOffset=block.start-group.start,endOffset=block.end-group.start,lastLineLength=raw.split('\n').at(-1).length;
+          const range=()=>{const r=mark.find();return r?{from:pos(r.from.line+startOffset,0),to:pos(r.from.line+endOffset,lastLineLength)}:null;};
+          const canEdit=()=>{const r=range();return !!r&&this.cm===cm&&this._enabled&&!this._readonly&&cm.getRange(r.from,r.to)===raw;};
+          const replace=next=>{const r=range();if(canEdit()&&next!==raw)cm.replaceRange(next,r.from,r.to,'frb-field-component-definition');};
+          entry.range=range;entry.canEdit=canEdit;entry.replace=replace;
+          if(item.flow){
+            entry.text=item.text;entry.breakAfter=item.breakAfter;
+            wrap.className='frb-document-markdown-run';wrap.setAttribute('cm-ignore-events','true');
+            const preview=()=>{wrap.replaceChildren(MarkdownEditor.renderCell(entry.text,{listSymbols:this.options.listSymbols},1));};
+            entry.preview=preview;preview();
+            global.FRBComponentLayoutManager?.syncBreakSpacer(wrap,item.breakAfter||item.text.includes('\n'));
+            wrap.addEventListener('click',e=>{if(!entry.canEdit()||e.target.closest?.('.frb-markdown-editor')!==this.root)return;
+              e.preventDefault();e.stopPropagation();this._openFlowMarkdown(entry,{x:e.clientX,y:e.clientY});});
+            keep(entry,block);continue;
+          }
+          const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
+          let controls,notice=error,path,value='';
+          if(spec){const strategy=K.requireType(spec.type);
+            try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
+            entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,onError:host.onError,
+              onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
+              onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),sourceButtons:[edit]});
+            // Bounded source and Form settings share the exact same button cluster.
+            controls=entry.adapter.controls;
+            if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
+          }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
+          if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
+          this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const s=K.parse(next);host.check(K.binding(s),K.requireType(s.type).valueKind);return true;}catch{return false;}},controls});
+          wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});
+          if(spec&&global.FRBComponentLayoutManager){
+            const strategy=K.requireType(spec.type);
+            entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:readOnly||entry.invalid,
+              onDocumentBoundary:()=>this._openFlowMarkdown(entry),
+              onResizeLive:()=>{if(mark.find())mark.changed();},
+              onLayout:patch=>this._applyFlowLayout(entry,patch)});
+            // Opening a legacy file migrates its Markdown text. If an
+            // explicit source Undo restores the old attribute, still show
+            // it losslessly and migrate on click, rather than hiding it.
+            if(typeof spec.text_after==='string'&&spec.text_after!==''){
+              const legacy=document.createElement('div');legacy.className='frb-document-markdown-run frb-document-markdown-legacy';
+              legacy.textContent=spec.text_after;legacy.setAttribute('cm-ignore-events','true');
+              wrap.parentNode.insertBefore(legacy,wrap.nextSibling);
+              legacy.addEventListener('click',e=>{if(!entry.canEdit())return;e.preventDefault();e.stopPropagation();
+                const {text_after,break_after,...rest}=spec;
+                entry.replace(K.source(rest)+'\n\n'+flowSource(text_after,break_after===true));});
+            }
+          }
+          keep(entry,block);
+        }
+      }
+      const cleared=new Set();
+      for(const entry of this._fieldComponentMarks||[]){
+        if(retainedSet.has(entry))continue;
+        entry.unsubscribe?.();entry.adapter?.destroy();
+        if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.clear();}
+      }
+      this._fieldComponentMarks=retained;
+      if(focusRestore&&focusRestore.specKey){
+        const target=retained.filter(e=>e.specKey===focusRestore.specKey)[focusRestore.occurrence||0];
+        if(target){
+          const restore=()=>{
+            const now=document.activeElement;
+            if(now&&now!==document.body&&now!==cm.getInputField()&&this.root?.contains(now))return;
+            const el=target.wrap.querySelector('input:not([type="checkbox"]):not([type="radio"])');
+            if(!el)return;
+            el.focus({preventScroll:true});
+            if(focusRestore.kind==='input'&&typeof el.setSelectionRange==='function'){
+              const len=String(el.value??'').length;
+              try{el.setSelectionRange(Math.min(focusRestore.start??len,len),Math.min(focusRestore.end??len,len));}catch{}
+            }
+          };
+          if(global.requestAnimationFrame)global.requestAnimationFrame(restore);else queueMicrotask(restore);
+        }
+      }
+      return used;
+    }
+    _applyFlowLayout(entry,patch){
+      const before=this._fieldComponentMarks||[],occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
+      this.commitPendingEdits();
+      const target=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey)[occ];
+      if(!target?.canEdit?.())return;
+      const spec=target.spec;
+      if(Object.entries(patch).every(([k,v])=>v===null?!(k in spec):spec[k]===v))return;
+      const next={...spec};for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
+      target.replace(global.FRBFieldRegistry.source(next));
+    }
+    // Document insertion position. The resize edge requests this operation
+    // but is not an input control. Real MarkdownEditor owns the draft, IME,
+    // selection, native Enter and Undo; only commit changes canonical source.
+    _openFlowMarkdown(entry,point){
+      if(!entry?.canEdit?.()||entry.invalid||!this._enabled||this._readonly)return;
+      if(typeof entry.spec?.text_after==='string'&&entry.spec.text_after!==''){
+        const key=entry.specKey,all=this._fieldComponentMarks||[],occ=all.slice(0,all.indexOf(entry)).filter(e=>e.specKey===key).length;
+        const {text_after,break_after,...rest}=entry.spec;
+        entry.replace(global.FRBFieldRegistry.source(rest)+'\n\n'+flowSource(text_after,break_after===true));
+        const current=(this._fieldComponentMarks||[]).filter(e=>e.specKey===key)[occ];
+        if(current&&current!==entry)this._openFlowMarkdown(current,point);
+        return;
+      }
+      const oldEntries=this._fieldComponentMarks||[],ordinal=oldEntries.indexOf(entry);
+      const occurrence=oldEntries.slice(0,ordinal).filter(e=>e.specKey===entry.specKey&&e.flow===entry.flow).length;
+      if(this._inlineEdit){
+        if(this._inlineEdit.flowEntry===entry){this._inlineEdit.editor.focus();return;}
+        this.commitPendingEdits();
+        if(!entry.canEdit()){
+          entry=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey&&e.flow===entry.flow)[occurrence];
+          if(!entry?.canEdit?.())return;
+        }
+      }
+      const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),next=entries[index+1];
+      if(!entry.flow&&next?.flow&&next.mark===entry.mark){this._openFlowMarkdown(next);return;}
+      const isDraft=!entry.flow,cm=this.cm,wrap=entry.wrap,original=entry.flow?entry.text:'';
+      const host=isDraft?document.createElement('div'):wrap;
+      if(isDraft){
+        host.className='frb-document-markdown-run frb-document-markdown-draft';
+        host.setAttribute('cm-ignore-events','true');
+        // The insertion position follows any hard break, not the resize edge.
+        const after=wrap.nextElementSibling?.classList?.contains('frb-layout-break')?wrap.nextElementSibling:wrap;
+        wrap.parentNode.insertBefore(host,after.nextSibling);
+      }
+      host.replaceChildren();
+      host.classList.add('frb-document-markdown-active');
+      const editor=new MarkdownEditor({value:original,compact:true,depth:this.depth+1,theme:this._theme,
+        listSymbols:this.options.listSymbols,label:'文書の文章'});
+      editor.mount(host);
+      let runBreak=entry.breakAfter===true;
+      const resize=()=>{if(entry.mark.find())entry.mark.changed();};
+      const syncRunBreak=()=>{global.FRBComponentLayoutManager?.syncBreakSpacer(host,runBreak||editor.getValue().includes('\n'));resize();};
+      const unsub=editor.on('change',syncRunBreak);
+      let boundaryPatch=undefined;
+      const key=(event)=>{
+        if(event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+        const value=editor.getValue();
+        if(isDraft&&value===''&&(event.key==='Enter'||event.key==='Delete'||event.key==='Backspace')){
+          const broken=entry.spec?.break_after===true;
+          // Enter after a component creates one layout boundary. Once on
+          // the next line, additional Enter is native Markdown (blank lines).
+          if(event.key==='Enter'&&broken)return;
+          if(event.key!=='Enter'&&!broken)return;
+          event.preventDefault();event.stopImmediatePropagation();
+          boundaryPatch=event.key==='Enter'?true:null;
+          session.finish(true);
+          const current=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey)[occurrence];
+          if(current)this._openFlowMarkdown(current);
+          return;
+        }
+        if(!isDraft&&runBreak&&event.key==='Delete'&&!editor.cm.somethingSelected()){
+          const caret=editor.cm.getCursor();
+          if(caret.line===editor.cm.lastLine()&&caret.ch===editor.cm.getLine(caret.line).length){
+            event.preventDefault();event.stopImmediatePropagation();runBreak=false;syncRunBreak();return;
+          }
+        }
+        if(isDraft&&value===''&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
+          event.preventDefault();event.stopImmediatePropagation();
+          const target=event.key==='ArrowLeft'?entry:next;
+          session.finish(true);
+          if(target?.flow)this._openFlowMarkdown(target);
+          else if(target?.adapter?.focus)target.adapter.focus();
+          else{const r=entry.range();if(r){cm.setCursor(r.to);cm.focus();}}
+        }
+      };
+      host.addEventListener('keydown',key,true);
+      const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.classList.remove('frb-document-markdown-active');};
+      const session=this._startInline(host,editor,()=>{
+        const value=editor.getValue();
+        if(!entry.canEdit())throw Error('編集中の文書が変わりました。文章を確定できません。');
+        if(boundaryPatch!==undefined){
+          const spec={...entry.spec};if(boundaryPatch===true)spec.break_after=true;else delete spec.break_after;
+          return ()=>entry.replace(global.FRBFieldRegistry.source(spec));
+        }
+        if(isDraft){
+          if(value==='')return null;
+          const at=entry.range().to;
+          return ()=>cm.replaceRange('\n\n'+flowSource(value),at,at,'frb-markdown-flow');
+        }
+        if(value===original&&runBreak===entry.breakAfter)return null;
+        // Keep an explicitly stored boundary when deleting its last text.
+        // If there is a preceding field, transfer the break to that field.
+        if(value===''&&runBreak){
+          const prev=entries[index-1];
+          if(prev?.spec&&prev.mark===entry.mark&&prev.canEdit()){
+            const end=entry.range().to,start=prev.range().from;
+            const nextSpec={...prev.spec,break_after:true};
+            return ()=>cm.replaceRange(global.FRBFieldRegistry.source(nextSpec),start,end,'frb-markdown-flow');
+          }
+        }
+        return ()=>entry.replace(value===''?'':flowSource(value,runBreak));
+      },()=>{dispose();if(isDraft){global.FRBComponentLayoutManager?.syncBreakSpacer(host,false);host.remove();}
+        else{entry.preview();global.FRBComponentLayoutManager?.syncBreakSpacer(host,entry.breakAfter||entry.text.includes('\n'));}resize();},()=>{
+        editor.resize();editor.focus();
+        if(point)editor.cm.setCursor(editor.cm.coordsChar({left:point.x,top:point.y},'window'));
+        else editor.cm.setCursor(editor.cm.lastLine(),editor.cm.getLine(editor.cm.lastLine()).length);
+        resize();
+      });
+      session.flowEntry=entry;session.onDispose=()=>{dispose();if(isDraft){global.FRBComponentLayoutManager?.syncBreakSpacer(host,false);host.remove();}};
     }
     _syncLogosWidgets(lines,fences){
       const cm=this.cm,host=this.options.logosHost,mode=this._mode,used=new Set();
@@ -1376,5 +1656,6 @@
   }
   global.FRBMarkdownEditor=MarkdownEditor;
   global.FRBMarkdownExport={exportStandardMarkdown,analyzeStandardMarkdown};
+  global.FRBDocumentMarkdownFlow=Object.freeze({source:flowSource,scan:flowRuns,migrate:migrateFlowText,migrationPatches:flowMigrationPatches});
   global.FRBMarkdownDocumentStructure=documentStructure;
 })(typeof window!=="undefined"?window:globalThis);
