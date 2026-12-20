@@ -1,0 +1,17 @@
+/* AssetApproval: approval state + generated definition table.
+   Font matches string_field (12px/1.35 Yu Gothic UI, label 600);
+   inside Markdown it inherits the document font like string_field does. */
+.frb-asset-approval{position:relative;display:block;min-width:0;box-sizing:border-box;text-align:left;font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
+.frb-asset-approval>.frb-asset-approval-label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;line-height:1.4;padding-right:76px;}
+.frb-asset-approval>.frb-asset-approval-state{margin:0 0 6px;font-weight:600;}
+.frb-asset-approval>.frb-asset-approval-state[data-approved="true"]{color:var(--frb-accent,#2e9e6b);}
+.frb-asset-approval>.frb-asset-approval-state[data-approved="false"]{color:var(--danger,#a33);}
+.frb-asset-approval-table{border-collapse:collapse;width:100%;}
+.frb-asset-approval-table th,.frb-asset-approval-table td{border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));padding:4px 8px;text-align:left;vertical-align:top;}
+.frb-asset-approval-table th{font-weight:600;background:var(--control,var(--frb-bg,#fff));}
+.frb-markdown-editor .frb-asset-approval{font-family:inherit;font-size:inherit;line-height:inherit;width:100%;white-space:normal;}
+.frb-markdown-editor .frb-asset-approval>.frb-asset-approval-label{font-size:inherit;line-height:inherit;}
+.frb-markdown-editor .frb-asset-approval>.frb-component-controls{top:0;right:0;}
+.frb-asset-approval[hidden]{display:none;}
+.frb-asset-approval>.frb-asset-approval-toggle{margin:0 0 6px;}
+.frb-asset-approval>.frb-asset-approval-toggle .frb-boolean-label{display:none;}

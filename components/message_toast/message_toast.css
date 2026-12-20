@@ -1,0 +1,24 @@
+/* MessageToast: Studio main toast look (right-bottom stack, soft border,
+   kind-coloured edge), font measured against the Forger surroundings
+   (body/labels 12px/1.35 'Yu Gothic UI'系, label weight 600). */
+/* bottom:76px clears the Forger document footer (container 16 + main 13
+   + footer ~37, measured from editor.css), so the stack never sits on
+   the save button. */
+.frb-message-toast-stack{position:fixed;right:18px;bottom:76px;z-index:2147483000;display:grid;gap:10px;width:min(420px,calc(100vw - 36px));pointer-events:none;font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
+.frb-message-toast{pointer-events:none;position:relative;display:grid;gap:4px;padding:10px 34px 10px 14px;border:1px solid rgba(148,163,184,.34);border-radius:14px;background:rgba(255,255,255,.96);color:#0f172a;box-shadow:0 18px 44px rgba(15,23,42,.18);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;transform:translateY(8px);opacity:0;transition:opacity .18s ease,transform .18s ease;}
+.frb-message-toast.visible{transform:translateY(0);opacity:1;}
+.frb-message-toast-title{font-weight:600;}
+.frb-message-toast-body{color:#334155;user-select:text;}
+.frb-message-toast.info{border-color:rgba(59,130,246,.28);}
+.frb-message-toast.success{border-color:rgba(34,197,94,.34);}
+.frb-message-toast.warn{border-color:rgba(245,158,11,.38);}
+.frb-message-toast.error{border-color:rgba(239,68,68,.42);}
+.frb-message-toast-close{position:absolute;top:6px;right:8px;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:#64748b;font:inherit;font-size:14px;line-height:1;cursor:pointer;}
+.frb-message-toast[data-sticky]{pointer-events:auto;cursor:pointer;}
+.frb-message-toast:not([data-sticky]) .frb-message-toast-close{display:none;}
+.frb-message-toast-close:hover{background:rgba(100,116,139,.14);color:#0f172a;}
+.frb-message-toast-close:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:1px;}
+:root[data-theme="dark"] .frb-message-toast{background:rgba(39,55,51,.97);color:#e6f0eb;border-color:rgba(148,197,171,.34);}
+:root[data-theme="dark"] .frb-message-toast-body{color:#c3d4ca;}
+:root[data-theme="dark"] .frb-message-toast-close{color:#a2b9ae;}
+:root[data-theme="dark"] .frb-message-toast-close:hover{background:rgba(162,185,174,.18);color:#e6f0eb;}

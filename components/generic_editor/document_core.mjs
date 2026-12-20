@@ -9,12 +9,21 @@ import '../comment_component/comment_component.js';
 import '../markdown_editor/document_layout.js';
 import '../markdown_editor/markdown_editor.js';
 import {fieldStrategyScripts} from './markdown_assets.mjs';
+import {applyUpdateHistory} from './update_history.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, open, link, rm, rename, lstat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { OptionSettingsError, jsonFile, pathParts, getPath, setPath, leaves, viewDefFields, checkValue, atomicSaveJson } from '../../tools/option_settings/options_core.mjs';
 for(const asset of fieldStrategyScripts)await import(new URL('../'+asset.slice('/components/'.length),import.meta.url));
+// Studio common single-item check routine + Registry asset, supplied by this
+// host so the Logos routine (single_item_check.js) can delegate to it.
+try{
+ await import('../../wwwroot/js/services/definition/definition_verification_common.js');
+ await import('../../wwwroot/js/services/definition/field_contract_resolver.js');
+ await import('../../wwwroot/js/services/definition/definition_value_validator.js');
+ globalThis.FRBValidationTypeRegistry=JSON.parse(await readFile(new URL('../../data/json/config/validation_type_registry_v0_1.json',import.meta.url),'utf8'));
+}catch{globalThis.FRBValidationTypeRegistry=null;}
 const fail=(message,code='BAD_DOCUMENT')=>{throw new OptionSettingsError(message,code);};
 const K=globalThis.FRBFieldRegistry;
 // The persistence host, not the component, owns native/portable path conversion.
@@ -45,6 +54,10 @@ async function load({documentFile,studioRoot,selectOptions={},actionRegistryPath
   const ref=data.view_def;let definition;
   const viewDefs=Object.hasOwn(data,'view_defs')?data.view_defs:undefined;
   if(viewDefs!==undefined&&!obj(viewDefs))fail('view_defs はObjectで指定してください');
+  // Document-local item definitions (項目定義資産). Placement follows what
+  // the asset guarantees (憲法24条): definitions that only mean something
+  // inside this document live in this document JSON, beside view_def/body.
+  if(data.item_definitions!==undefined&&!obj(data.item_definitions))fail('item_definitions はObjectで指定してください');
   if(Object.hasOwn(data,'view_def_id')){
     definition={data:resolveReferencedViewDef(data,viewDefs),revision:'inline-id'};
   }else if(obj(ref)){
@@ -71,7 +84,7 @@ async function load({documentFile,studioRoot,selectOptions={},actionRegistryPath
   if(actionRegistryPath){try{const raw=await readFile(actionRegistryPath);registry=JSON.parse(raw.toString('utf8').replace(/^\uFEFF/,'')).actions||{};registryRevision=createHash('sha256').update(raw).digest('hex');}catch(e){if(e.code!=='ENOENT')throw e;}}
   // Never expose executable paths from installed definitions to the document.
   delete viewDef.registered_actions;
-  if(registryRevision!=='none')viewDef.registered_actions=Object.entries(registry).map(([id,a])=>({id,action_ref:id,caption:a.caption,caption_rules:a.caption_rules,propertyDefinitions:a.propertyDefinitions||[],enabled:a.enabled!==false,show_progress:a.show_progress!==false,show_completion:a.show_completion!==false,auto_save_property_updates:a.auto_save_property_updates===true}));
+  if(registryRevision!=='none')viewDef.registered_actions=Object.entries(registry).map(([id,a])=>({id,action_ref:id,caption:a.caption,caption_rules:a.caption_rules,propertyDefinitions:a.propertyDefinitions||[],enabled:a.enabled!==false,button:a.button!==false,show_progress:a.show_progress!==false,show_completion:a.show_completion!==false,auto_save_property_updates:a.auto_save_property_updates===true}));
   const revision=current.revision+':'+definition.revision+(registryRevision==='none'?'':':'+registryRevision);
   return {file,data,fields,current,revision,viewDef,viewDefs,edited,id:'document',caption:path.basename(file),mode:'document',imported,bom};
 }
@@ -92,8 +105,9 @@ function applyComponents(d,result,componentValues,fieldDefinitionUpdates,userPro
    const meta=bindingCatalog(d),keys=Object.keys(componentValues);
    for(const key of keys){
     if(!declarations.has(key)||keys.some(p=>p!==key&&K.overlaps(p,key)))throw Error('コンポーネントの接続定義と一致しません: '+key);
-    K.assertTarget(meta,key);
-    const {strategy,spec}=declarations.get(key),received=componentValues[key];strategy.validateValue(received);checkValue(spec,received,received);
+    const {strategy,spec}=declarations.get(key),received=componentValues[key];
+    K.assertTarget(meta,key,strategy.valueKind);
+    K.validateItemValue(spec,received,result.item_definitions,strategy.defaultValidationType,strategy.defaultConstraintOverrides);checkValue(spec,received,received);
     const old=getPath(result,pathParts(key));if(!old.found||old.value!==received)setPath(result,pathParts(key),policy(spec).store(received,userProfile));
    }
   }
@@ -119,7 +133,7 @@ const publicDoc=({id,caption,viewDef,viewDefs,edited,revision,mode,imported,data
     catch{layoutWarning='文書書式の定義が不正なため、独自書式の編集を無効にしました。原本は保持されます。';}
   }
   const d={data,viewDef,imported,fields};
-  return {id,caption,viewDef,viewDefs,edited,revision,mode,imported,viewDefEditable:inlineEditable(d),pathBindings:writableBody(d)?bindingCatalog(d):undefined,format:imported?'md':'json',canMarkdown:typeof edited.body==='string',documentLayout,layoutWarning};
+  return {id,caption,viewDef,viewDefs,edited,revision,mode,imported,viewDefEditable:inlineEditable(d),pathBindings:writableBody(d)?bindingCatalog(d):undefined,format:imported?'md':'json',canMarkdown:typeof edited.body==='string',documentLayout,layoutWarning,itemDefinitions:obj(data.item_definitions)?structuredClone(data.item_definitions):undefined};
 };
 export async function composeDocument(args){return publicDoc(await load(args));}
 async function mergeDocument(args,{edited,revision,documentLayout,componentValues,fieldDefinitionUpdates}){
@@ -127,7 +141,7 @@ async function mergeDocument(args,{edited,revision,documentLayout,componentValue
   if(revision!==d.revision)fail('文書またはViewDefが外部で更新されました。再読み込みしてください','STALE_REVISION');
   if(!obj(edited)||!isDeepStrictEqual(leaves(edited).sort(),d.fields.map(f=>f.field).sort()))fail('編集可能項目の不一致','VALIDATION_FAILED');
   const result=structuredClone(d.data);
-  for(const f of d.fields){const parts=pathParts(f.field),raw=getPath(edited,parts).value,baseRaw=getPath(d.data,parts).value;const value=policy(f).store(raw,args.userProfile),base=policy(f).store(baseRaw,args.userProfile);checkValue(f,value,base,{viewDefs:d.viewDefs});try{!isDeepStrictEqual(value,base)&&K.get(f.type)?.validateValue(value);}catch(e){fail(f.field+': '+e.message,'VALIDATION_FAILED');}if((fieldReadonly(f)&&!isLockable(f))&&!isDeepStrictEqual(value,base))fail(f.field+': 読取専用','VALIDATION_FAILED');setPath(result,parts,value);}
+  for(const f of d.fields){const parts=pathParts(f.field),raw=getPath(edited,parts).value,baseRaw=getPath(d.data,parts).value;const value=policy(f).store(raw,args.userProfile),base=policy(f).store(baseRaw,args.userProfile);checkValue(f,value,base,{viewDefs:d.viewDefs});try{!isDeepStrictEqual(value,base)&&K.get(f.type)&&K.validateItemValue(f,value,result.item_definitions,K.get(f.type).defaultValidationType,K.get(f.type).defaultConstraintOverrides);}catch(e){fail(f.field+': '+e.message,'VALIDATION_FAILED');}if((fieldReadonly(f)&&!isLockable(f))&&!isDeepStrictEqual(value,base))fail(f.field+': 読取専用','VALIDATION_FAILED');setPath(result,parts,value);}
   if(documentLayout!==undefined){
     const field=layoutBodyField(d.fields);
     if(d.imported||!field||typeof result.body!=='string')fail('この文書では独自書式を保存できません','VALIDATION_FAILED');
@@ -150,7 +164,7 @@ export async function prepareDocumentAction(args,body){
   const action=registered||legacy&&Object.fromEntries(Object.entries(legacy).filter(([key])=>key!=='action_ref'));
   if(!action?.enabled)fail('実行できないActionです');
   for(const field of d.fields){const parts=pathParts(field.field);setPath(result,parts,policy(field).action(getPath(result,parts).value,args.userProfile));}
-  if(writableBody(d)){const meta=bindingCatalog(d);for(const [key,{spec}] of K.declarations(result.body)){try{K.assertTarget(meta,key);}catch{continue;}const parts=pathParts(key),value=getPath(result,parts);if(value.found&&typeof value.value==='string')setPath(result,parts,policy(spec).action(value.value,args.userProfile));}}
+  if(writableBody(d)){const meta=bindingCatalog(d);for(const [key,{spec,strategy}] of K.declarations(result.body)){try{K.assertTarget(meta,key,strategy.valueKind);}catch{continue;}const parts=pathParts(key),value=getPath(result,parts);if(value.found&&typeof value.value==='string')setPath(result,parts,policy(spec).action(value.value,args.userProfile));}}
   return {action, snapshot:result};
 }
 // Save-format check and write are bound to the exact source revision, payload,
@@ -179,6 +193,19 @@ async function markdownPlan(args,d,result){
 }
 export async function saveDocument(args,body){
   const {d,result}=await mergeDocument(args,body);const {revision}=body;
+  // Common save-time history (update_history.mjs): only a document that
+  // declares update_history:true in its document properties gets history
+  // rows appended on save; every other save is exactly as before. The
+  // rows join the result before format/confirmation handling, so the
+  // confirmation token binds the exact bytes that will be written.
+  if(typeof result.body==='string'){
+    const header=globalThis.FRBDocumentProperties.parse(result.body);
+    const properties={};
+    for(const prop of header?.properties??[])if(prop.editable)properties[prop.key]=prop.value;
+    const history=applyUpdateHistory({before:d.data,after:result,properties,
+      user:process.env.USERNAME||''});
+    if(history.entries.length)result.body=history.body;
+  }
   if(d.viewDef.standard_actions?.save?.enabled===false || d.viewDef.standard_actions?.save?.visible===false)fail('保存は無効です');
   const currentFormat=d.imported?'md':'json',format=body.format??currentFormat;
   if(!['md','json'].includes(format))fail('保存形式が不正です','BAD_FORMAT');

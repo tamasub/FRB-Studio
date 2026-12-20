@@ -6,7 +6,7 @@ const fail=message=>{throw Error(message);};
 const requireThat=(condition,message)=>condition||fail(message);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const parts=s=>typeof s==='string'&&/^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*$/.test(s)&&!s.split('.').some(k=>['__proto__','constructor','prototype'].includes(k));
-const reserved=['view_def','view_def_id','view_defs','body','document_layout'];
+const reserved=['view_def','view_def_id','view_defs','body','document_layout','item_definitions'];
 const overlaps=(a,b)=>a===b||a.startsWith(b+'.')||b.startsWith(a+'.');
 const get=type=>byType.get(type);
 const requireType=type=>get(type)||fail('未登録のコンポーネント: '+type);
@@ -14,8 +14,25 @@ const fence=name=>byFence.get(name);
 const list=()=>Array.from(byType.values());
 const identity=v=>v;
 const noOp=()=>{};
-const validateString=v=>requireThat(typeof v==='string','文字列を指定してください');
-const validateSingleLineString=v=>requireThat(typeof v==='string'&&!/[\r\n]/.test(v),'単一行の文字列を指定してください');
+// Single-item checks belong to the Logos routine (single_item_check.js),
+// which delegates to the Studio common routine. No check content lives here.
+// The Registry asset is supplied by the host (globalThis.FRBValidationTypeRegistry
+// for these legacy call sites; mount-time checkValue ports receive it explicitly).
+const assertItemValue=(validationType,value,overrides)=>g.FRBLogosSingleItemCheck.assertValue({
+ itemDefinition:{field_path:'value',validation_type:validationType,constraint_overrides:overrides??{}},
+ registry:g.FRBValidationTypeRegistry??null,value});
+// Resolve the item definition referenced by the property definition values
+// (プロパティ定義値の item_definition) and judge through the same routine.
+// Document-local definitions live in the document JSON item_definitions;
+// common-side ids (common./studio. namespace) need host-supplied common
+// definitions, which do not exist yet: unknown ids fail loudly at save time
+// instead of silently passing unchecked.
+function validateItemValue(spec,value,documentItemDefinitions,defaultValidationType,defaultConstraintOverrides){
+ const {resolved,definition}=g.FRBLogosSingleItemCheck.itemDefinitionFor({spec,documentItemDefinitions,defaultValidationType,defaultConstraintOverrides});
+ if(!definition)fail('項目定義が解決できません: '+resolved.id+' ('+resolved.status+')');
+ if(!definition.validation_type)return value;
+ return g.FRBLogosSingleItemCheck.assertValue({itemDefinition:definition,registry:g.FRBValidationTypeRegistry??null,value});
+}
 const commonProperties=spec=>[{key:'caption',label:'ラベル',value:spec.caption??''}];
 const commonConfigKeys=['caption'];
 function register(def){
@@ -26,8 +43,12 @@ function register(def){
  const schema=def.propertyDefinitions||[];
  const properties=spec=>schema.map(p=>({key:p.key,label:p.label,type:p.type,value:spec[p.key]??p.defaultValue}));
  const applyProperties=(spec,values,changed)=>({...spec,...Object.fromEntries(schema.filter(p=>changed(p.key)).map(p=>[p.key,values[p.key]]))});
- const validateConfig=spec=>schema.filter(p=>Object.hasOwn(spec,p.key)).forEach(p=>p.validate(spec[p.key]));
- const strategy=Object.freeze({valuePolicy:'literal',emptyValue:'',validateValue:validateString,properties,applyProperties,validateConfig,...def,configKeys:Object.freeze([...commonConfigKeys,...schema.map(p=>p.key),...(def.configKeys||[])])});
+ const validateConfig=spec=>schema.filter(p=>Object.hasOwn(spec,p.key)).forEach(p=>p.validate?p.validate(spec[p.key]):p.validation_type&&assertItemValue(p.validation_type,spec[p.key]));
+ // Legacy validateValue call sites keep working through the same routine.
+// Strategies without a declared Validation Type fall back to the plain
+// string asset, matching the previous string-only default check.
+ const derivedValidateValue=v=>assertItemValue(def.defaultValidationType??'studio.string.multi_line',v,def.defaultConstraintOverrides);
+ const strategy=Object.freeze({valuePolicy:'literal',emptyValue:'',validateValue:derivedValidateValue,properties,applyProperties,validateConfig,...def,configKeys:Object.freeze([...commonConfigKeys,...schema.map(p=>p.key),...(def.configKeys||[])])});
  requireThat(typeof strategy.mount==='function','mount が必要です');
  byType.set(strategy.type,strategy);byFence.set(strategy.fence,strategy);return strategy;
 }
@@ -40,6 +61,10 @@ function binding(spec){
 function validateConfig(spec){
  requireThat(object(spec),'コンポーネント定義が不正です');
  requireThat(spec.caption===undefined||typeof spec.caption==='string','caption は文字列です');
+ requireThat(spec.validation_type===undefined||(typeof spec.validation_type==='string'&&spec.validation_type.length>0),'validation_type は項目定義資産のIDです');
+ requireThat(spec.item_definition===undefined||spec.item_definition===''||(typeof spec.item_definition==='string'&&parts(spec.item_definition)),'item_definition は項目定義のIDです');
+ requireThat(spec.control===undefined||(typeof spec.control==='string'&&spec.control.length>0),'control は見せ方の名前です');
+ requireThat(spec.constraint_overrides===undefined||object(spec.constraint_overrides),'constraint_overrides はオブジェクトです');
  requireType(spec.type).validateConfig(spec);return spec;
 }
 function parse(raw){
@@ -56,20 +81,26 @@ function scan(body,structure){
  return [...fences].filter(([i,f])=>i===f.block.start&&f.block.closed&&!f.block.owner&&!f.block.sourceIndent&&fence(/^`{3,}([a-z][a-z0-9-]*)[ \t]*$/.exec(lines[i])?.[1]))
  .map(([i,f])=>{const block=f.block,raw=lines.slice(i,block.end+1).join('\n');try{return {block,raw,spec:parse(raw)};}catch(e){return {block,raw,error:e.message};}});
 }
-// Existing path-binding catalog: the first proven contract covers string leaves.
-// Other value kinds require their own approved catalog contract before registration.
+// Path-binding catalog: string, Boolean and number leaves. Each registered
+// strategy declares its valueKind; a path may only be bound by a component
+// of the same kind, so a TextBox can never write into a Boolean leaf and
+// a NumberBox can never write into a string leaf.
 function catalog(data,owned){
- const values=Object.create(null),objects=[],blocked=[...reserved,...owned];
+ const values=Object.create(null),kinds=Object.create(null),objects=[],blocked=[...reserved,...owned];
  const walk=(v,p)=>{
   if(!parts(p)||blocked.some(b=>b===p||p.startsWith(b+'.')))return;
   if(object(v)){objects.push(p);for(const [k,x] of Object.entries(v)){if(parts(k)&&!k.includes('.'))walk(x,p+'.'+k);}}
-  else if(typeof v==='string')values[p]=v;else blocked.push(p);
+  else if(typeof v==='string'){values[p]=v;kinds[p]='string';}
+  else if(typeof v==='boolean'){values[p]=v;kinds[p]='boolean';}
+  else if(typeof v==='number'&&Number.isFinite(v)){values[p]=v;kinds[p]='number';}
+  else blocked.push(p);
  };
  for(const [k,v] of Object.entries(data))if(parts(k)&&!k.includes('.'))walk(v,k);
- return {values,objects,blocked};
+ return {values,kinds,objects,blocked};
 }
-function assertTarget(meta,path){
- requireThat(parts(path)&&meta&&!meta.blocked.some(p=>overlaps(path,p))&&!meta.objects.includes(path)&&!Object.keys(meta.values).some(p=>p!==path&&overlaps(path,p)),'文字列のデータソースとして接続できません: '+path);
+function assertTarget(meta,path,kind){
+ requireThat(parts(path)&&meta&&!meta.blocked.some(p=>overlaps(path,p))&&!meta.objects.includes(path)&&!Object.keys(meta.values).some(p=>p!==path&&overlaps(path,p)),'データソースとして接続できません: '+path);
+ requireThat(!kind||!Object.hasOwn(meta.values,path)||meta.kinds?.[path]===kind,'値の種類が違うデータソースには接続できません: '+path);
  return path;
 }
 // Reject conflicting storage contracts for one path before any write.
@@ -89,9 +120,9 @@ const bindingFields={
 const applyBinding={form:identity,markdown:(next,v)=>({...next,dataPath:v.dataPath,field:v.field})};
 const scopeFromLegacy=new Map([[true,'form'],[false,'markdown']]);
 const checkBinding={form:noOp,markdown:binding};
-function settings(spec,{scope,form=false,path,readOnly=false,apply,onError}={}){
+function settings(spec,{scope,form=false,path,readOnly=false,apply,onError,itemDefinitions}={}){
  const strategy=requireType(spec.type),mode=scope??scopeFromLegacy.get(form);
- const fields=[...bindingFields[mode](spec,path),...commonProperties(spec),...strategy.properties(spec)];
+ const fields=[...bindingFields[mode](spec,path),...commonProperties(spec),...strategy.properties(spec).map(f=>f.key==='item_definition'&&Array.isArray(itemDefinitions)?{...f,editor:'combo',allowCustom:true,choices:['',...itemDefinitions]}:f)];
  const original=Object.fromEntries(fields.map(f=>[f.key,f.value]));
  const publish=v=>{try{
   const changed=key=>!Object.is(v[key],original[key]);
@@ -103,5 +134,5 @@ function settings(spec,{scope,form=false,path,readOnly=false,apply,onError}={}){
  return g.FRBPropertyGrid.dialog(strategy.label+' — プロパティ'+(readOnly?'（参照のみ）':''),fields,readOnly?noOp:publish,{canAdd:false,readOnly});
 }
 const mount=(host,options)=>requireType(options.spec.type).mount(host,options);
-g.FRBFieldRegistry={register,get,requireType,fence,list,validateConfig,binding,parse,source,scan,catalog,assertTarget,overlaps,declarations,settings,mount,validateString,validateSingleLineString,requireThat};
+g.FRBFieldRegistry={register,get,requireType,fence,list,validateConfig,binding,parse,source,scan,catalog,assertTarget,overlaps,declarations,settings,mount,requireThat,validateItemValue};
 })(globalThis);

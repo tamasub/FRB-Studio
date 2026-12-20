@@ -5,7 +5,7 @@ cd /d "%~dp0"
 pause
 
 if "%~1"=="" (
-  echo Usage: export.cmd "https://chatgpt.com/share/6a8443f4-5d40-83ee-8325-fd7e218511cf" [output-dir]
+  echo Usage: export.cmd "https://chatgpt.com/share/6b273db9-7ea8-83ec-94ac-544a90ce9df0" [output-dir]
   exit /b 2
 )
 pause

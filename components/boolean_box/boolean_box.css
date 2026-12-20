@@ -1,0 +1,22 @@
+/* BooleanBox: toggle / checkbox / radio share one frame and font.
+   Font matches string_field exactly (12px/1.35 Yu Gothic UI, label 600);
+   inside Markdown it inherits the document font like string_field does. */
+.frb-boolean-field{position:relative;display:block;min-width:0;box-sizing:border-box;text-align:left;font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
+.frb-boolean-field>.frb-boolean-label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
+.frb-boolean-field>.frb-boolean-row{display:flex;align-items:center;gap:14px;min-height:29px;}
+.frb-markdown-editor .frb-boolean-field,.frb-field-widget{display:block;width:100%;white-space:normal;}
+.frb-markdown-editor .frb-boolean-field{font-family:inherit;font-size:inherit;line-height:inherit;}
+.frb-markdown-editor .frb-boolean-field>.frb-boolean-label{font-size:inherit;line-height:inherit;}
+.frb-markdown-editor .frb-boolean-field>.frb-component-controls{top:0;right:0;}
+.frb-boolean-field[hidden]{display:none;}
+/* Toggle switch: round knob, OFF grey / ON accent. */
+.frb-boolean-toggle{position:relative;flex:none;width:38px;height:22px;padding:0;border:0;border-radius:999px;background:#c9ced6;cursor:pointer;transition:background .15s ease;}
+.frb-boolean-toggle .frb-boolean-knob{position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s ease;}
+.frb-boolean-toggle[aria-checked="true"]{background:var(--frb-accent,#2e9e6b);}
+.frb-boolean-toggle[aria-checked="true"] .frb-boolean-knob{left:19px;}
+.frb-boolean-toggle:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:2px;}
+.frb-boolean-toggle:disabled{cursor:default;opacity:.55;}
+.frb-boolean-state{font:inherit;}
+.frb-boolean-choice{display:inline-flex;align-items:center;gap:6px;font:inherit;cursor:pointer;}
+.frb-boolean-choice>input{margin:0;accent-color:var(--frb-accent,#2e9e6b);}
+.frb-boolean-choice>input:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:2px;}

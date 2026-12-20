@@ -99,6 +99,11 @@ export async function wagamamaDefinitions(args,scope,body){
  const [search,aggregate,graph,records]=await Promise.all([list('search'),list('aggregate'),list('graph'),listSetRecords(base)]);
  const scoped=records.filter(r=>r.scope===scope);
  const set=scoped.map(r=>r.definition).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
- let formats,defaults;try{[formats,defaults]=await Promise.all([read(path.join(systemRoot,'format_def.json')),read(path.join(systemRoot,'view_def_defaults.json'))]);}catch(e){if(e.code!=='ENOENT')throw e;}
+ // Format definitions: the FRB_Assets residence is the authority; the
+ // legacy config/format_def.json is compatibility fallback only.
+ let formats,defaults;
+ try{formats=await read(path.join(path.dirname(systemRoot),'FRB_Assets','format_definitions','format_def.json'));}
+ catch(e){if(e.code!=='ENOENT')throw e;try{formats=await read(path.join(systemRoot,'format_def.json'));}catch(e2){if(e2.code!=='ENOENT')throw e2;}}
+ try{defaults=await read(path.join(systemRoot,'view_def_defaults.json'));}catch(e){if(e.code!=='ENOENT')throw e;}
  return {search,aggregate,graph,set,set_sources:scoped.filter(r=>r.source_ref!==undefined).map(r=>({name:r.definition.name,source_ref:r.source_ref})),formats,defaults};
 }

@@ -1,0 +1,7 @@
+/* NumberBox reuses the string_field frame and font exactly
+   (12px/1.35 Yu Gothic UI, label 600; Markdown inherits the document
+   font). Only the unit suffix is its own presentation. No digit
+   grouping: the text is the value's plain decimal notation. */
+.frb-number-field>.frb-string-field-row{align-items:center;}
+.frb-number-unit{flex:none;font:inherit;opacity:.75;}
+.frb-number-unit[hidden]{display:none;}

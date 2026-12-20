@@ -1,30 +1,47 @@
 // One field asset manifest: browser and server share these registered strategy modules.
 export const fieldStrategyScripts=[
+  "/components/editor_contract/single_item_check.js",
   "/components/editor_contract/field_registry.js",
   "/components/editor_contract/string_field.js",
   "/components/keyboarder_ex_web/path_field.js",
-  "/components/text_box/text_box.js"
+  "/components/text_box/text_box.js",
+  "/components/boolean_box/boolean_box.js",
+  "/components/number_box/number_box.js",
+  "/components/asset_approval/asset_approval.js"
 ];
 const fieldComponentStyles=[
   "/components/editor_contract/string_field.css",
-  "/components/keyboarder_ex_web/path_field.css"
+  "/components/keyboarder_ex_web/path_field.css",
+  "/components/boolean_box/boolean_box.css",
+  "/components/number_box/number_box.css",
+  "/components/asset_approval/asset_approval.css"
 ];
 export const fieldStyles=[
+  "/components/message_toast/message_toast.css",
   "/components/context_menu/context_menu.css",
   "/components/markdown_core/markdown_core.css",
   "/components/property_grid/property_grid.css",
   "/components/keyboarder_ex_web/keyboarder_ex_web.css",
   ...fieldComponentStyles
 ];
+const studioDefinitionScripts=[
+  "/wwwroot/js/services/definition/definition_verification_common.js",
+  "/wwwroot/js/services/definition/field_contract_resolver.js",
+  "/wwwroot/js/services/definition/definition_value_validator.js"
+];
 export const fieldScripts=[
+  "/components/message_toast/message_toast.js",
+  ...studioDefinitionScripts,
   "/components/context_menu/context_menu.js",
   "/components/markdown_core/markdown_core.js",
   "/components/property_grid/property_grid.js",
   "/components/keyboarder_ex_web/keyboarder_ex_web.js",
+  "/components/value_formatter/value_formatter.js",
   ...fieldStrategyScripts
 ];
 // Shared explicit browser asset list. Load only when a Markdown field is used.
 export const markdownStyles = [
+  "/components/message_toast/message_toast.css",
   "/components/markdown_editor/vendor/codemirror/codemirror.css",
   "/components/markdown_editor/markdown_editor.css",
   "/components/table_editor/table_editor.css",
@@ -51,6 +68,8 @@ export const markdownStyles = [
   "/components/logos_editor/logos_editor.css"
 ];
 export const markdownScripts = [
+  "/components/message_toast/message_toast.js",
+  ...studioDefinitionScripts,
   "/components/markdown_editor/vendor/codemirror/codemirror.js",
   "/components/context_menu/context_menu.js",
   "/components/format_toolbar/format_toolbar.js",

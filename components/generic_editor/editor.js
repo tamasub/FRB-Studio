@@ -33,7 +33,12 @@ const forgerProperties=Object.freeze([
  {key:"image_root",type:"text",editor:"combo",choices:[]},
  {key:"image_storage_mode",type:"text",editor:"combo",choices:["folder","hash"],defaultValue:"hash"},
  {key:"image_storage_id",type:"text",editor:"combo",allowCustom:true,choices:["%title%",""]},
- {key:"published",type:"boolean",editor:"checkbox"}
+ {key:"published",type:"boolean",editor:"checkbox"},
+ // 「更新履歴つけてね」申請: true の文書だけ、保存時に共通方式で
+ // 更新履歴表へ行が追加される (update_history.mjs)。update_note は
+ // 履歴の Note 列への任意の備考で、変更理由の義務ではない。
+ {key:"update_history",type:"boolean",editor:"checkbox"},
+ {key:"update_note",type:"text",editor:"text"}
 ]);
 // Browser navigation menus are not document commands. Keep native input menus.
 root.addEventListener('contextmenu',event=>{if(root.documentElement.dataset.editorMode==='document'&&!event.target.closest('input,textarea,select'))event.preventDefault();});
@@ -57,14 +62,33 @@ const childEditors=[];
 let childSequence=0;
 class GenericEditor {
   constructor({fieldsHost=el('fields'),statusHost=el('status'),child=false}={}){this.fieldsHost=fieldsHost;this.statusHost=statusHost;this.child=child;this.fieldPrefix=child?'child_'+(++childSequence)+'_field_':'field_';this.id=null;this.original=null;this.revision=null;this.dirty=false;this.inputs=new Map();this.helpFields=[];this.loading=false;this.saving=false;this.changeVersion=0;this.running=false;this.actionRequest=null;this.actionStage='idle';this.actionSequence=0;this.canSave=true;this.locked=true;this.actionButtons=[];this.actionPropertySnapshot=null;this.actionEditVersion=null;}
-  status(text,bad=false) { this.statusHost.textContent=text; this.statusHost.title=text; this.statusHost.classList.toggle('error',bad); this.statusHost.setAttribute('role',bad?'alert':'status'); }
+  // Notices go through the one common component (憲法25条): warn/error as a
+  // MessageToast that closes itself, the status badge as a transient line
+  // that returns to its default text. sticky is for major notices only.
+  statusDefaultText(){return this.dirty?'未保存の変更があります':this.child?'':'準備OK';}
+  status(text,bad=false,options={}) {
+    const kind=options.kind||(bad?'error':window.FRBMessageToast?.classify(text)||'info');
+    this.statusHost.textContent=text; this.statusHost.title=text;
+    this.statusHost.classList.remove('error');
+    this.statusHost.setAttribute('role',kind==='error'||kind==='warn'?'alert':'status');
+    if(text.trim()&&(kind==='warn'||kind==='error'||options.toast===true))
+      window.FRBMessageToast?.show(text,{...options,kind});
+    clearTimeout(this.statusTimer);
+    if(!options.sticky)this.statusTimer=setTimeout(()=>{
+      if(this.statusHost.textContent===text){
+        const fallback=this.statusDefaultText();
+        this.statusHost.textContent=fallback; this.statusHost.title=fallback;
+        this.statusHost.setAttribute('role','status');
+      }
+    },window.FRBMessageToast?.durationFor('info',options.duration)??4200);
+  }
   imagePending(){return [...this.inputs.values()].some(a=>a.component?._imagePending);}
   async open(id,metrics=null) {
     if(childEditors.length||this.loading||this.saving||this.running||this.imagePending())return;
     if(this.dirty && !confirm(this.documentMode?'未保存の編集内容を破棄して文書を再読み込みしますか？':'未保存の編集内容を破棄して設定を切り替えますか？'))return;
     this.loading=true;
     try{
-      this.status('読み込み中…');
+      this.status('読み込み中…',false,{sticky:true});
       let started=metrics?performance.now():0;
       const doc=await api(`/api/compose?id=${encodeURIComponent(id)}`);
       if(metrics)metrics.compose_ms=performance.now()-started;
@@ -78,6 +102,7 @@ class GenericEditor {
       root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
       if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';this.showSaveFormat(doc);el('option-buttons').hidden=true;el('save').textContent='保存';}
       const fields=fieldsFromViewDef(doc.viewDef);
+      await this.loadValidationRegistry();await this.loadFormatDefinitions();await this.loadAssetDefinitions(doc.edited);
       // A Markdown document has no separate title control. Keep legacy DataJSON title bytes through gather, not as a second title authority.
       this.legacyTitleField=this.documentMode&&fields.some(f=>f.field==='body'&&isMarkdownField(f))?fields.find(f=>f.field==='title'&&f.type==='text'&&!isLockable(f)):null;
       const visibleFields=fields.filter(f=>f!==this.legacyTitleField);
@@ -91,7 +116,7 @@ class GenericEditor {
       started=metrics?performance.now():0;
       for(const adapter of this.inputs.values()){adapter.captureHeight?.();adapter.destroy?.();}
       this.componentBindings=doc.pathBindings;this.componentDraft=new Map();this.componentListeners=new Map();this.fieldDefinitionUpdates={};this.viewDefEditable=doc.viewDefEditable===true;
-      this.documentLayout=doc.documentLayout;this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
+      this.documentLayout=doc.documentLayout;this.itemDefinitions=doc.itemDefinitions??null;this.id=id;this.original=doc.edited;this.revision=doc.revision;this.dirty=false;
       this.inputs.clear();this.helpFields=[];this.actionButtons=[];this.fieldsHost.replaceChildren();el('form-title').textContent=doc.caption+(this.documentMode?'':'の設定');
       for(const field of visibleFields)this.buildField(field,atPath(doc.edited,field.field),metrics);
       if(metrics)metrics.fields_build_ms=performance.now()-started;
@@ -128,7 +153,7 @@ class GenericEditor {
     const props=this.documentProperties();
     const selected=Array.isArray(props.actions)?props.actions:[];
     const legacy=documentActions(this.actionDefinitions||{});
-    const active=[...legacy,...this.registeredActions.filter(a=>selected.includes(a.id)&&!legacy.some(x=>x.id===a.id))];
+    const active=[...legacy,...this.registeredActions.filter(a=>selected.includes(a.id)&&a.button!==false&&!legacy.some(x=>x.id===a.id))];
     const footer=el('save').closest('footer');
     if(this.actionButtons.map(x=>x.action.id).join('\0')!==active.map(x=>x.id).join('\0')){
       for(const {button} of this.actionButtons)button.remove();this.actionButtons=[];
@@ -174,11 +199,11 @@ class GenericEditor {
       this.inputs.set(field.field,{...adapter,field,wrap});return;
     }
     const strategy=globalThis.FRBFieldRegistry?.get(field.type);
-    if(strategy){
+    if(strategy&&(!strategy.handlesField||strategy.handlesField(field))){
       this.fieldsHost.append(wrap);
       const K=globalThis.FRBFieldRegistry,editable=!this.child&&this.documentMode&&this.viewDefEditable&&!fieldReadonly(field);
-      const adapter=strategy.mount(wrap,{spec:field,value,id:this.fieldPrefix+field.field.replace(/\W/g,'_'),readOnly:fieldReadonly(field),provider:this.pathProvider(),onChange:changed,onError:message=>this.status(message,true),
-        onSettings:(spec,update)=>K.settings(spec,{scope:'form',path:field.field,readOnly:!editable,apply:next=>{
+      const adapter=strategy.mount(wrap,{spec:field,value,id:this.fieldPrefix+field.field.replace(/\W/g,'_'),readOnly:fieldReadonly(field),provider:this.pathProvider(),checkValue:this.validationPort(field,strategy),itemDefinition:this.itemDefinitionFor(field,strategy),formatDefinitions:this.formatDefinitions??null,assetDefinitions:this.assetDefinitions??null,runAction:!this.child&&this.documentMode?(id,onDone)=>this.runAction(id,onDone):undefined,onChange:changed,onError:message=>this.status(message,true),
+        onSettings:(spec,update)=>K.settings(spec,{scope:'form',path:field.field,readOnly:!editable,itemDefinitions:this.itemDefinitionIds(),apply:next=>{
           if(!editable||!wrap.isConnected)return;
           const patch={};for(const k of strategy.configKeys)if(JSON.stringify(next[k])!==JSON.stringify(field[k]))patch[k]=next[k]??null;
           if(!Object.keys(patch).length)return;
@@ -267,18 +292,21 @@ class GenericEditor {
     if(fields.length){const b=root.createElement('button');b.type='button';b.className='forge-lock';const update=(apply=true)=>{b.textContent=this.locked?'🔒 ロック解除':'🔓 ロック';if(apply)for(const a of fields)a.setReadOnly?.(this.locked);};b.onclick=()=>{try{if(!this.locked)for(const a of fields)a.commit?.();this.locked=!this.locked;update();}catch(e){this.status(e.message,true);}};footer.insertBefore(b,el('reset'));update(false);}
     for(const a of documentActions(def)){const b=root.createElement('button');b.type='button';b.className='forge-action';b.textContent=a.caption;b.disabled=!a.enabled;b.dataset.enabled=String(a.enabled);if(!a.enabled)b.title='準備中';b.onclick=()=>this.runAction(a.id);footer.append(b);this.actionButtons.push({action:a,button:b});}
   }
-  async runAction(id){
-    if(this.running){this.status('処理実行中です');return;}
-    if(childEditors.length||this.loading||this.saving||this.imagePending()){this.status('読み込み・保存・画像処理の完了後に実行してください',true);return;}
+  async runAction(id,onDone){
+    if(this.running){this.status('処理実行中です');onDone?.({success:false,message:'処理実行中です'});return;}
+    if(childEditors.length||this.loading||this.saving||this.imagePending()){this.status('読み込み・保存・画像処理の完了後に実行してください',true);onDone?.({success:false,message:'読み込み・保存・画像処理の完了後に実行してください'});return;}
+    this.actionDoneCallback=typeof onDone==='function'?onDone:null;
     this.status('実行準備中…');
     this.running=true;this.actionStage='button.clicked';this.actionSequence++;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=true);
     try{const edited=this.gather();this.actionPropertySnapshot=this.documentProperties();this.actionEditVersion=this.changeVersion;this.actionStage='api.request';const request=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action_id:id,edited,revision:this.revision,documentLayout:this.gatherLayout(),...this.componentPayload(edited)})});
-      this.actionRequest=request;this.actionStage='api.accepted';this.status('実行確認待ち…');
+      this.actionRequest=request;this.actionStage='api.accepted';
       // Browser experiment cannot execute native programs. Host claims one request.
       if(!qs.has('native')){this.actionRequest=null;this.finishAction({success:false,message:'Launchから開いて実行してください'});}
     }catch(e){this.finishAction({success:false,message:e.message});this.actionStage='api.failed';}
   }
   async finishAction(result){
+    const doneCallback=this.actionDoneCallback;this.actionDoneCallback=null;
+    try{doneCallback?.(result);}catch{}
     const before=this.actionPropertySnapshot,editVersion=this.actionEditVersion,action=this.actionRequest?.action;
     this.actionPropertySnapshot=null;this.actionEditVersion=null;this.actionRequest=null;this.actionStage=result.success?'finished':'failed';this.running=false;root.querySelectorAll('.forge-action').forEach(b=>b.disabled=b.dataset.enabled!=='true');
     let message=result.message||'処理終了',bad=!result.success;
@@ -307,14 +335,100 @@ class GenericEditor {
     this.refreshActionCaptions();this.status(message,bad);
   }
   pathProvider(){return window.FRBKeyboarderExWeb.filesystemProvider(request=>api('/api/files/path-picker',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)}));}
+  // The host supplies the Validation Type Registry asset; components never
+  // read external files themselves (憲法20条). Acquisition route is the
+  // Studio static asset path; failure leaves the registry null and checks
+  // report UNRESOLVED instead of silently passing (unverified on Windows).
+  async loadValidationRegistry(){
+    if(this.validationRegistry!==undefined)return this.validationRegistry;
+    try{
+      const response=await fetch('/data/json/config/validation_type_registry_v0_1.json',{headers:{'X-FRB-Option-Token':token}});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      this.validationRegistry=await response.json();
+    }catch{this.validationRegistry=null;}
+    globalThis.FRBValidationTypeRegistry=this.validationRegistry;
+    return this.validationRegistry;
+  }
+  // The host supplies the format definition assets (表示形式定義資産,
+  // FRB_Launch/FRB_Assets/format_definitions) the same way; components
+  // receive the resolved table through mount and never read files
+  // themselves (憲法20条). Failure leaves it null and values display raw.
+  async loadFormatDefinitions(){
+    if(this.formatDefinitions!==undefined)return this.formatDefinitions;
+    try{
+      const response=await fetch('/frb-assets/format_definitions/format_def.json',{headers:{'X-FRB-Option-Token':token}});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      this.formatDefinitions=await response.json();
+    }catch{this.formatDefinitions=null;}
+    globalThis.FRBFormatDefinitions=this.formatDefinitions;
+    return this.formatDefinitions;
+  }
+  // The host supplies the asset named by the document's asset_file the
+  // same way (approval documents: format definitions, constitution...).
+  // The resolution platform knows the physical place under FRB_Assets;
+  // components receive the asset through mount and never read files.
+  async loadAssetDefinitions(edited){
+    this.assetDefinitions=null;
+    const name=edited?.asset_file;
+    if(typeof name!=='string'||!name||name.includes('..')||/^[a-z]+:/i.test(name))return null;
+    try{
+      const response=await fetch('/frb-assets/'+name,{headers:{'X-FRB-Option-Token':token}});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      this.assetDefinitions=await response.json();
+    }catch{this.assetDefinitions=null;}
+    return this.assetDefinitions;
+  }
+  // Verification port for mount: resolve once from the item definition
+  // (項目定義資産), then synchronous checkValue(value) at KEYPRESS time.
+  validationPort(spec,strategy,fieldPath){
+    if(!globalThis.FRBLogosSingleItemCheck)return undefined;
+    // Item definition referenced by the property definition values
+    // (プロパティ定義値の item_definition). Document-local definitions are
+    // supplied by this host from the document JSON; the component never
+    // looks anything up itself (憲法20条).
+    // Legacy number fields declare range as edit.min/max/step instead of an
+    // item definition; translate that declaration for the check port so
+    // KEYPRESS judgement matches the save-time options_core judgement.
+    // An item definition, when present, stays the authority.
+    const checkSpec=!spec?.item_definition&&spec?.edit&&(spec.edit.min!=null||spec.edit.max!=null||Number.isInteger(spec.edit.step))
+      ?{...spec,validation_type:spec.validation_type??(Number.isInteger(spec.edit.step)?'studio.integer.signed':undefined),
+        constraint_overrides:{...(spec.edit.min!=null?{minimum:{value:spec.edit.min,inclusive:true}}:{}),
+          ...(spec.edit.max!=null?{maximum:{value:spec.edit.max,inclusive:true}}:{}),
+          ...(spec.constraint_overrides??{})}}
+      :spec;
+    const {resolved,definition}=globalThis.FRBLogosSingleItemCheck.itemDefinitionFor({
+      spec:checkSpec,documentItemDefinitions:this.itemDefinitions,
+      defaultValidationType:strategy?.defaultValidationType,
+      defaultConstraintOverrides:strategy?.defaultConstraintOverrides,fieldPath});
+    if(!definition||!definition.validation_type){
+      const reason=resolved.status==='NOT_FOUND'?'ITEM_DEFINITION_NOT_FOUND':'ITEM_DEFINITION_UNRESOLVED';
+      const unresolved=()=>({outcome:'UNRESOLVED',reason_code:reason,violations:[{code:reason,constraint:''}]});
+      unresolved.final=unresolved;return unresolved;
+    }
+    return globalThis.FRBLogosSingleItemCheck.create({
+      itemDefinition:definition,registry:this.validationRegistry??null}).checkValue;
+  }
+  itemDefinitionIds(){return this.itemDefinitions&&typeof this.itemDefinitions==='object'?Object.keys(this.itemDefinitions):[];}
+  // The resolved item definition itself (display names, initial value),
+  // handed over by this host; the component never looks it up (憲法20条).
+  itemDefinitionFor(spec,strategy,fieldPath){
+    if(!globalThis.FRBLogosSingleItemCheck)return undefined;
+    return globalThis.FRBLogosSingleItemCheck.itemDefinitionFor({
+      spec,documentItemDefinitions:this.itemDefinitions,
+      defaultValidationType:strategy?.defaultValidationType,
+      defaultConstraintOverrides:strategy?.defaultConstraintOverrides,fieldPath}).definition??undefined;
+  }
   createComponentHost(changed){
     const K=globalThis.FRBFieldRegistry;
     return {provider:this.pathProvider(),onError:message=>this.status(message,true),
-      read:path=>{K.assertTarget(this.componentBindings,path);return this.componentDraft.has(path)?this.componentDraft.get(path):Object.hasOwn(this.componentBindings.values,path)?this.componentBindings.values[path]:'';},
-      write:(path,value)=>{K.assertTarget(this.componentBindings,path);this.componentDraft.set(path,value);for(const fn of this.componentListeners.get(path)||[])fn(value);changed();},
+      validationRegistry:this.validationRegistry??null,formatDefinitions:this.formatDefinitions??null,assetDefinitions:this.assetDefinitions??null,
+      checkValueFor:(spec,path)=>this.validationPort(spec,K.get(spec?.type),path),
+      itemDefinitionFor:(spec,path)=>this.itemDefinitionFor(spec,K.get(spec?.type),path),itemDefinitions:this.itemDefinitionIds(),
+      read:(path,kind)=>{K.assertTarget(this.componentBindings,path,kind);return this.componentDraft.has(path)?this.componentDraft.get(path):Object.hasOwn(this.componentBindings.values,path)?this.componentBindings.values[path]:undefined;},
+      write:(path,value,kind)=>{K.assertTarget(this.componentBindings,path,kind);this.componentDraft.set(path,value);for(const fn of this.componentListeners.get(path)||[])fn(value);changed();},
       subscribe:(path,fn)=>{if(!this.componentListeners.has(path))this.componentListeners.set(path,new Set());const set=this.componentListeners.get(path);set.add(fn);return ()=>set.delete(fn);},
-      check:path=>K.assertTarget(this.componentBindings,path),
-      nextField:(body,base)=>{const paths=K.scan(body).filter(x=>x.spec).map(x=>K.binding(x.spec));let i=1;while(true){const key=i===1?base:base+'_'+i;try{K.assertTarget(this.componentBindings,key);if(!paths.some(p=>K.overlaps(p,key))&&!Object.hasOwn(this.componentBindings.values,key))return key;}catch{}i++;}}
+      check:(path,kind)=>K.assertTarget(this.componentBindings,path,kind),
+      nextField:(body,base,kind)=>{const paths=K.scan(body).filter(x=>x.spec).map(x=>K.binding(x.spec));let i=1;while(true){const key=i===1?base:base+'_'+i;try{K.assertTarget(this.componentBindings,key,kind);if(!paths.some(p=>K.overlaps(p,key))&&!Object.hasOwn(this.componentBindings.values,key))return key;}catch{}i++;}}
     };
   }
   componentPayload(edited){
@@ -324,7 +438,7 @@ class GenericEditor {
       const K=globalThis.FRBFieldRegistry,values={};
       const definitions=K.declarations(edited.body),active=[...definitions.keys()];
       for(const path of active){
-        try{K.assertTarget(this.componentBindings,path);}catch{continue;}
+        try{K.assertTarget(this.componentBindings,path,definitions.get(path).strategy.valueKind);}catch{continue;}
         if(active.some(p=>p!==path&&K.overlaps(p,path)))throw Error('コンポーネントのデータソースが親子で重複しています: '+path);
         if(this.componentDraft.has(path))values[path]=this.componentDraft.get(path);
         else if(!Object.hasOwn(this.componentBindings.values,path))values[path]=definitions.get(path).strategy.emptyValue;
@@ -342,8 +456,8 @@ class GenericEditor {
       if(!checkValidity())throw new Error(`${field.caption||field.field}: 入力値を確認してください`);
       let value=getValue();
       if(field.edit?.required===true&&typeof value==='string'&&!value.trim())throw Error(`${field.caption||field.field}: 必須入力です`);
-      if(field.type==='boolean')value=value==='true';
-      else if(field.type==='number') {if(!value.trim())throw new Error(`${field.caption||field.field}: 数値が必要です`);value=Number(value);}
+      if(field.type==='boolean')value=typeof value==='boolean'?value:value==='true';
+      else if(field.type==='number') {if(typeof value==='string'){if(!value.trim())throw new Error(`${field.caption||field.field}: 数値が必要です`);value=Number(value);}else if(typeof value!=='number'||!Number.isFinite(value))throw new Error(`${field.caption||field.field}: 数値が必要です`);}
       else if(field.type==='stringArray')value=value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
       setPath(edited,fieldName,value);
     }

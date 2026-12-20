@@ -59,6 +59,12 @@ export function leaves(obj, prefix='') {
   if (!isObject(obj)) return [prefix];
   return Object.entries(obj).flatMap(([k,v]) => leaves(v, prefix ? prefix+'.'+k : k));
 }
+// Registered editor_contract strategies (TextBox/BooleanBox/NumberBox use
+// the built-in type names text/boolean/number; AssetApproval registers its
+// own type asset-approval). The document host loads the strategy modules
+// before composing, so a registered type is a supported Field Type here.
+// Unregistered types still fail loudly instead of rendering half-broken.
+const registeredStrategy = field => globalThis.FRBFieldRegistry?.get?.(field.type);
 export function viewDefFields(viewDef, depth=0, viewDefs) {
   if(depth>6)throw new OptionSettingsError("子Forger定義の最大深さは6です", "BAD_VIEWDEF");
   let fields;
@@ -81,7 +87,7 @@ export function viewDefFields(viewDef, depth=0, viewDefs) {
         for(const child of children){const v=getPath(spec.newItem,pathParts(child.field));if(!v.found)throw new OptionSettingsError('new_item に項目がありません: '+child.field,'BAD_VIEWDEF');checkValue(child,v.value,v.value,{allowEmptyRequired:true,viewDefs,depth:depth+1});}
       }
     }
-    if (!['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type) && !isInformationField(field) && !isMarkdownField(field)) {
+    if (!['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type) && !registeredStrategy(field) && !isInformationField(field) && !isMarkdownField(field)) {
       throw new OptionSettingsError(`未対応のField Type: ${field.field}/${field.type}`, 'UNSUPPORTED_VIEWDEF_FIELD');
     }
   }
@@ -124,6 +130,14 @@ export function checkValue(field, value, systemValue, {allowEmptyRequired=false,
     if (Number.isInteger(field.edit?.step) && Number.isInteger(systemValue) && !Number.isInteger(value)) fail('整数を指定してください');
   }
   if (field.type === 'stringArray' && (!Array.isArray(value) || !value.every(v=>typeof v==='string'))) fail('文字列配列を指定してください');
+  // Registered strategy types validate by their declared value kind; the
+  // single-item check itself stays in the Logos routine (憲法21条).
+  const strategy = registeredStrategy(field);
+  if (strategy && !['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type)) {
+    if (strategy.valueKind === 'string' && typeof value !== 'string') fail('文字列を指定してください');
+    if (strategy.valueKind === 'boolean' && typeof value !== 'boolean') fail('真偽値を指定してください');
+    if (strategy.valueKind === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) fail('数値を指定してください');
+  }
   // Existing system types remain the authoritative type contract, even if a
   // ViewDef accidentally labels the field differently.
   if (typeof systemValue !== typeof value || Array.isArray(systemValue) !== Array.isArray(value)) {

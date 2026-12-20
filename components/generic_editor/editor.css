@@ -14,7 +14,7 @@
   --active-text:#ffffff;--accent:#94c5ab;--help:#30453b;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-size:12px}
+body{margin:0;background:var(--bg);color:var(--text);font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif}
 .container{width:100%;margin:0 auto;padding:12px 14px 16px}
 header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .brand{display:flex;align-items:center;gap:8px;min-width:0}
@@ -41,16 +41,13 @@ main{background:var(--panel);border:1px solid var(--line);border-radius:7px;padd
 .field>input:focus,.field>select:focus,.field>textarea:focus,.field-control-row>select:focus{outline:1px solid var(--accent);outline-offset:0}
 footer{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 footer p{flex:1;color:var(--muted);font-size:10px;margin:0;line-height:1.4}
-/* An error is a readable message, not a truncated status badge. */
-header:has(>#status.error),.ge-child-heading:has(>.ge-child-status.error){flex-wrap:wrap;}
-#status.error,.ge-child-status.error{flex:1 0 100%;min-width:0;max-width:100%;max-height:24vh;overflow:auto;text-overflow:clip;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45;padding:6px 9px;border:1px solid #bc6b62;border-radius:5px;background:#fff0ed;color:#922d22;user-select:text;}
-:root[data-theme="dark"] :is(#status.error,.ge-child-status.error){background:#462b29;color:#ffb7ac;border-color:#bc6b62;}
+/* Notices are MessageToast's job (憲法25条); the status badge stays a badge. */
 .field-control-row{display:flex;gap:6px;align-items:stretch}
 .field-control-row select{flex:1;min-width:0}
 .field-control-row .field-help-toggle{flex:none;width:29px;padding:2px 0;font-weight:700;border-radius:5px;color:var(--accent)}
 .field-help[hidden]{display:none}
 .field-help textarea[readonly]{background:var(--help);color:var(--text);border:1px solid var(--line);resize:none;cursor:default;min-height:72px;white-space:pre-wrap}
-@media(max-width:570px){.container{padding:8px}main{padding:10px}footer{flex-wrap:wrap}footer p{width:100%;flex:auto}.status:not(.error){max-width:130px}}
+@media(max-width:570px){.container{padding:8px}main{padding:10px}footer{flex-wrap:wrap}footer p{width:100%;flex:auto}.status{max-width:130px}}
 
 /* Scoped Markdown host: keep native option controls unchanged. */
 .ge-markdown-host{height:clamp(260px,48vh,600px);min-width:0;resize:vertical;overflow:hidden;border:1px solid var(--line);border-radius:7px;}

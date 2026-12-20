@@ -949,16 +949,17 @@
         const replace=next=>{const r=range();if(canEdit()&&next!==raw)cm.replaceRange(next,r.from,r.to,'frb-field-component-definition');};
         const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
         let controls,notice=error,path,value='';
-        if(spec){try{path=K.binding(spec);value=host.read(path);K.requireType(spec.type).validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
-          entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,onError:host.onError,
-            onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v);},
-            onSettings:current=>K.settings(current,{readOnly:!canEdit(),apply:next=>{host.check(K.binding(next));replace(K.source(next));},onError:host.onError}),sourceButtons:[edit]});
+        if(spec){const strategy=K.requireType(spec.type);
+          try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
+          entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,onError:host.onError,
+            onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
+            onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),sourceButtons:[edit]});
           // Bounded source and Form settings share the exact same button cluster.
           controls=entry.adapter.controls;
           if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
         }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
         if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
-        this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const s=K.parse(next);host.check(K.binding(s));return true;}catch{return false;}},controls});
+        this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const s=K.parse(next);host.check(K.binding(s),K.requireType(s.type).valueKind);return true;}catch{return false;}},controls});
         wrap.addEventListener('frb-diagram-resize',()=>{if(range())entry.mark.changed();});
         keep(entry,block);
       }
