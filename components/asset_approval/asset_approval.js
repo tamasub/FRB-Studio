@@ -223,6 +223,7 @@ g.FRBAssetApproval={mount,rows,tableHeaders,historyRows,historyEntryFor,canonica
 g.FRBFieldRegistry.register({
  type:'asset-approval',fence:'asset-approval',label:'資産承認',
  defaultField:'approved',defaults:{caption:'資産承認'},
+ layout:{lineMode:'multi_line',defaultSize:'M',resizable:{width:true,height:false}},
  defaultValidationType:'studio.boolean.standard',
  defaultConstraintOverrides:{nullable:false},
  emptyValue:false,valueKind:'boolean',propertyDefinitions:[],mount});

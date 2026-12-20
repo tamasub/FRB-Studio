@@ -390,10 +390,24 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 
 /* Independent Markdown runs in the field flow. The actual CodeMirror
    input/caret is used while editing; the rest is a rendered preview. */
-.frb-field-widget-group{width:100%;white-space:normal}
+.frb-field-widget-group{position:relative;width:100%;white-space:normal}
 .CodeMirror-widget:has(>.frb-field-widget-group){display:block;width:100%}
-.frb-document-markdown-run{flex:1 1 8ch;min-width:2ch;max-width:100%;align-self:flex-start;min-height:24px;white-space:normal;cursor:text}
-.frb-document-markdown-run.frb-document-markdown-draft{flex-basis:2ch}
+.frb-document-markdown-run{position:relative;box-sizing:border-box;flex:0 0 120px;min-width:2ch;max-width:100%;align-self:flex-start;min-height:24px;white-space:normal;cursor:text}
+/* Empty caret is out of the flex flow. The focused child editor provides
+   IME and a real caret, but other objects do not move until text exists. */
+.frb-document-markdown-run.frb-flow-caret-overlay{position:absolute;z-index:8;left:0;top:0;width:10px;min-width:0;max-width:none;min-height:24px;height:24px;margin:0!important;padding:0;outline:none!important;pointer-events:none;overflow:visible}
+.frb-document-markdown-run.frb-flow-caret-overlay>.frb-markdown-editor.frb-markdown-compact{width:10px;min-width:0}
+.frb-field-widget-group>.frb-layout-break:not(:has(~ :not(.frb-flow-caret-overlay))){height:24px}
+.frb-document-markdown-run.frb-flow-draft-has-text{flex:0 0 var(--frb-draft-width,120px)}
+.frb-document-markdown-run[data-line-mode="single_line"]>.frb-flow-markdown-content{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frb-document-markdown-run[data-line-mode="single_line"] .frb-md-preview,.frb-document-markdown-run[data-line-mode="single_line"] .frb-md-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;}
+.frb-document-markdown-run[data-line-mode="single_line"] .CodeMirror pre{white-space:pre!important;overflow-wrap:normal!important}
+.frb-document-markdown-run>.frb-flow-markdown-content{min-height:24px;line-height:1.55}
+.frb-document-markdown-run>.frb-component-controls{top:-24px;right:1px}
+.frb-document-markdown-run:hover{outline:1px solid var(--frb-object-hover-border,#c5c7cc);outline-offset:0}
+/* A replaced source group may have a tall line box. Its native outer
+   caret is never allowed to resemble a full-height resize handle. */
+.frb-markdown-editor:not(.frb-markdown-compact)>.CodeMirror .CodeMirror-cursors>.CodeMirror-cursor{max-height:1.7em}
 .frb-document-markdown-run>.frb-markdown-editor.frb-markdown-compact{width:100%;min-width:0}
 .frb-document-markdown-run .frb-markdown-compact .CodeMirror-scroll{overflow:hidden!important}
 

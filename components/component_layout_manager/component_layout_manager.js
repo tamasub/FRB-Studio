@@ -50,6 +50,39 @@ function resolve({spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='
  return Object.freeze({size,source,width,breakAfter:spec.break_after===true,
   textAfter:typeof spec.text_after==='string'?spec.text_after:''});
 }
+// Shared geometric vertical navigation. Logical position/state belongs
+// to the host (Form layout handles vs document gaps).
+function nearestRowPosition(items,{x,y},direction){
+ const candidates=items.map((item,index)=>({...item,index,dy:direction*(item.y-y),dx:Math.abs(item.x-x)}))
+  .filter(item=>item.dy>=3).sort((a,b)=>a.dy-b.dy||a.dx-b.dx);
+ const first=candidates[0];return first?candidates.filter(c=>c.dy<=first.dy+12).sort((a,b)=>a.dx-b.dx)[0]:null;
+}
+function formCursorEntries(wrap){
+ const parent=wrap?.parentNode;if(!parent?.classList?.contains('frb-layout-flow'))return [];
+ return [...parent.children].flatMap(el=>{
+  if(el.hidden||!el.classList.contains('frb-layout-item')||el.getClientRects&&el.getClientRects().length===0)return [];
+  const handle=el.querySelector?.('.frb-layout-form-handle');
+  return handle&&!handle.disabled?[{wrap:el,handle}]:[];
+ });
+}
+function focusFormCursor(entry,side='after'){
+ if(!entry)return false;
+ const {wrap,handle}=entry,r=wrap.getBoundingClientRect?.(),a=wrap.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ handle.dataset.formCursorSide=side;
+ if(r&&a)wrap.style.setProperty?.('--frb-form-caret-top',Math.max(0,a.top-r.top+(a.height-24)/2)+'px');
+ handle.focus({preventScroll:true});
+ wrap.scrollIntoView?.({block:'nearest',inline:'nearest'});
+ return true;
+}
+function formCursorTarget(entries,index,side,direction){
+ if(index<0)return null;
+ if(direction==='ArrowRight')return side==='before'?{index,side:'after'}:index+1<entries.length?{index:index+1,side:'after'}:null;
+ if(direction==='ArrowLeft')return side==='before'?null:index>0?{index:index-1,side:'after'}:{index,side:'before'};
+ const current=entries[index].wrap.getBoundingClientRect?.();if(!current)return null;
+ const points=entries.map(({wrap})=>{const r=wrap.getBoundingClientRect();return {x:r.right,y:r.top};});
+ const dest=nearestRowPosition(points,{x:side==='before'?current.left:current.right,y:current.top},direction==='ArrowUp'?-1:1);
+ return dest?{index:dest.index,side:'after'}:null;
+}
 /* The smallest width a drag may reach: the XS class itself. Dragging
  * below XS used to render at the CSS floor (60px), narrower than any
  * size class, clipping the label and stranding the handle. */
@@ -87,8 +120,8 @@ function stepSize(size,delta){
  *   - control (toggle/checkbox/radio/gear button): Delete/Backspace
  *     clears (no text to edit there; plain Enter/Space stay the
  *     control's own activation);
- *   - handle/frame: Enter breaks, Delete/Backspace clears, Left/Right
- *     step the size class.
+ *   - handle/frame: Enter breaks, Delete/Backspace clears; Shift+Left/Right
+ *     step the size class. Plain arrows never change width or navigate.
  * Double-clicking the handle also toggles the break, for mouse-only
  * use. IME composition Enter never breaks. Returning a patch here is
  * what stops the key from reaching an ancestor editor (CodeMirror)
@@ -108,8 +141,8 @@ function layoutKeyAction({key,targetKind='frame',breakAfter=false,caretAtEnd=fal
  if(key==='Delete'||key==='Backspace')return{break_after:null};
  if(targetKind==='control')return null;
  if(key==='Enter')return{break_after:true};
- if(key==='ArrowRight')return{sizeStep:1};
- if(key==='ArrowLeft')return{sizeStep:-1};
+ if(shiftKey&&key==='ArrowRight')return{sizeStep:1};
+ if(shiftKey&&key==='ArrowLeft')return{sizeStep:-1};
  /* The cursor behind the component is a text cursor: a printable
   * key (space included) typed there starts text after the component
   * instead of doing nothing on a button. Measured 2026-12-20:
@@ -205,13 +238,13 @@ function bind(wrap,options={}){
  if(readOnly||!resizable?.width)return{get resolved(){return current;},refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));return current;}};
  const handle=document.createElement(documentFlow?'span':'button');
  if(!documentFlow)handle.type='button';
- handle.className='frb-layout-resize-handle'+(documentFlow?' frb-layout-document-handle':'');
+ handle.className='frb-layout-resize-handle'+(documentFlow?' frb-layout-document-handle':' frb-layout-form-handle');
  /* The bar is a cursor, not a selectable object: keep it out of the
   * tab order. Focus inside the component shows it (CSS :focus-within);
   * a drag still focuses it programmatically for Enter/Delete/arrows. */
  if(!documentFlow)handle.tabIndex=-1;
- handle.title='幅調整（ドラッグ／←→）・文字入力で後ろに文章・Enterで改行・Shift+Enterまたは二重クリックで改行切替・Deleteで改行解除';
- if(documentFlow){handle.title='ドラッグ：幅調整 / クリック：後ろの文章を編集';handle.setAttribute('aria-hidden','true');}
+ handle.title='矢印：部品間移動・幅調整（ドラッグ／Shift+←→）・文字入力で後ろに文章・Enterで改行・Shift+Enterまたは二重クリックで改行切替・Deleteで改行解除';
+ if(documentFlow){handle.title='ドラッグ：幅調整 / クリック：文書カーソルを移動';handle.setAttribute('aria-hidden','true');}
  else handle.setAttribute('aria-label','コンポーネントの幅調整と改行');
  wrap.append(handle);
  const emit=patch=>{onLayout?.(patch);};
@@ -384,13 +417,29 @@ function bind(wrap,options={}){
   if(documentFlow){
    // No editing or layout keys are captured from a field's value. Navigation
    // at its right boundary enters the *document's* Markdown input.
-   if(e.key==='ArrowRight'&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey
-      &&keyTargetKind(handle,e.target,wrap)==='single-line'&&caretAtEnd(e.target)){
-    e.preventDefault();e.stopPropagation();onDocumentBoundary();
+   if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey
+      &&keyTargetKind(handle,e.target,wrap)==='single-line'&&(e.key==='ArrowRight'?caretAtEnd(e.target):e.target.selectionStart===0&&e.target.selectionEnd===0)){
+    e.preventDefault();e.stopPropagation();onDocumentBoundary(e.key==='ArrowLeft'?'before':'after');
    }
    return;
   }
-  const action=layoutKeyAction({key:e.key,targetKind:keyTargetKind(handle,e.target,wrap),
+  const targetKind=keyTargetKind(handle,e.target,wrap);
+  if(!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+   const entries=formCursorEntries(wrap),index=entries.findIndex(item=>item.wrap===wrap);
+   let dest=null,atBoundary=false;
+   if(targetKind==='single-line'){
+    if(e.key==='ArrowRight'&&caretAtEnd(e.target)){dest={index,side:'after'};atBoundary=true;}
+    if(e.key==='ArrowLeft'&&e.target.selectionStart===0&&e.target.selectionEnd===0){dest=index>0?{index:index-1,side:'after'}:{index,side:'before'};atBoundary=true;}
+   }else if(targetKind==='handle'||targetKind==='frame'){
+    dest=formCursorTarget(entries,index,handle.dataset.formCursorSide||'after',e.key);atBoundary=true;
+   }
+   if(index>=0&&atBoundary){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();
+    if(dest)focusFormCursor(entries[dest.index],dest.side);
+    return;
+   }
+  }
+  const action=layoutKeyAction({key:e.key,targetKind,
    breakAfter:current.breakAfter,caretAtEnd:caretAtEnd(e.target),
    isComposing:e.isComposing||e.keyCode===229,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey});
   if(!action)return;
@@ -405,7 +454,7 @@ function bind(wrap,options={}){
  /* Mouse-only break operation: the bar is a cursor, not selectable,
   * so a plain click only focuses it; double-click toggles the break. */
  if(!documentFlow)handle.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();
-  handle.focus({preventScroll:true});
+  focusFormCursor({wrap,handle});
   emit({break_after:current.breakAfter?null:true});});
  handle.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
@@ -414,7 +463,7 @@ function bind(wrap,options={}){
    * left keyboard focus on whatever was focused before (in a Markdown
    * document: CodeMirror's textarea). Focus the handle explicitly so
    * Enter/Delete/arrows after a click or drag act on the layout. */
-  if(!documentFlow)handle.focus({preventScroll:true});
+  if(!documentFlow)focusFormCursor({wrap,handle});
   const id=e.pointerId,startX=e.clientX,startWidth=wrap.getBoundingClientRect().width;
   let width=startWidth,moved=false;
   wrap.classList.add('frb-layout-resizing');
@@ -447,7 +496,61 @@ function bind(wrap,options={}){
   handle.setPointerCapture(id);
  });
  return{get resolved(){return current;},
-  refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));if(!documentFlow)syncText();return current;}};
+  refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));if(!documentFlow){syncText();if(document.activeElement===handle)focusFormCursor({wrap,handle},handle.dataset.formCursorSide||'after');}return current;}};
 }
-g.FRBComponentLayoutManager=Object.freeze({SIZE_CLASSES,STANDARD_EDITOR_SIZES,SINGLE_LINE_INPUT_TYPES,isSize,editorSizes,resolve,snapWidth,stepSize,dragFloor,layoutKeyAction,keyTargetKind,caretAtEnd,apply,bind,syncBreakSpacer});
+/* Document rows align Markdown's first line to the actual value area,
+ * not a caption or the full frame. The component exposes its value
+ * anchor, the layout manager only measures geometry. No type dispatch. */
+function alignDocumentRows(group){
+ if(!group?.isConnected||!group.getBoundingClientRect)return;
+ const children=[...group.children].filter(e=>!e.classList.contains('frb-layout-break')&&!e.classList.contains('frb-flow-caret-overlay'));
+ const rows=[];
+ for(const el of children){
+  const rect=el.getBoundingClientRect(),offset=Number(el.dataset.flowValueOffset||0),top=rect.top-offset;
+  let row=rows.find(r=>Math.abs(r.top-top)<3);
+  if(!row){row={top,items:[]};rows.push(row);}
+  row.items.push({el,rect});
+ }
+ for(const row of rows){
+  const anchors=row.items.map(({el})=>el.querySelector('[data-frb-flow-value-anchor]')).filter(Boolean);
+  const baseline=anchors.length?Math.max(...anchors.map(el=>{const r=el.getBoundingClientRect();return r.top+Math.max(0,(r.height-24)/2);})):row.top;
+  for(const {el} of row.items){
+   if(!el.classList.contains('frb-document-markdown-run'))continue;
+   const offset=Math.max(0,Math.round(baseline-row.top));
+   if(Number(el.dataset.flowValueOffset||0)!==offset){
+    el.dataset.flowValueOffset=String(offset);el.style.marginTop=offset+'px';
+   }
+  }
+ }
+}
+/* Empty document insertion caret: visual position only. It must never
+ * contribute a flex item, a gap, or a row height. Coordinates are relative
+ * to the group, so scrolling moves the caret with the document. */
+function positionDocumentCaret(host,wrap,side){
+ const group=wrap?.parentNode;if(!group?.getBoundingClientRect||!wrap.getBoundingClientRect)return;
+ const frame=group.getBoundingClientRect(),r=wrap.getBoundingClientRect();
+ let target=wrap,edge=side==='before'?'left':'right',x=0,y=0;
+ if(side==='after-break'){
+  // Skip the transient input host and the actual break spacer.
+  let next=wrap.nextElementSibling,spacer=null;
+  while(next&&(next===host||next.classList.contains('frb-layout-break')||next.classList.contains('frb-flow-caret-overlay'))){
+   if(next.classList.contains('frb-layout-break'))spacer=next;
+   next=next.nextElementSibling;
+  }
+  if(next){target=next;edge='left';}
+  else{
+   x=frame.left;y=spacer?.getBoundingClientRect?.().top??r.bottom;
+   host.style.left=(x-frame.left)+'px';host.style.top=(y-frame.top)+'px';host.dataset.flowValueOffset='0';return;
+  }
+ }
+ const bounds=target.getBoundingClientRect(),anchor=target.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ x=edge==='left'?bounds.left-5:bounds.right+3;
+ // A full-width component has no room to the right. Keep its boundary
+ // visible within the document without making the component narrower.
+ x=Math.min(x,frame.right-10);
+ y=anchor?anchor.top+Math.max(0,(anchor.height-24)/2):bounds.top;
+ host.style.left=Math.round(x-frame.left)+'px';host.style.top=Math.round(y-frame.top)+'px';
+ host.dataset.flowValueOffset=String(Math.round(y-bounds.top+Number(target.dataset.flowValueOffset||0)));
+}
+g.FRBComponentLayoutManager=Object.freeze({SIZE_CLASSES,STANDARD_EDITOR_SIZES,SINGLE_LINE_INPUT_TYPES,isSize,editorSizes,resolve,snapWidth,stepSize,dragFloor,layoutKeyAction,keyTargetKind,caretAtEnd,apply,bind,syncBreakSpacer,alignDocumentRows,positionDocumentCaret,nearestRowPosition,formCursorTarget});
 })(globalThis);

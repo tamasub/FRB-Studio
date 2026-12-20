@@ -169,20 +169,79 @@
   // An independent document Markdown run, never a field property. A
   // variable-length fence safely contains Markdown code blocks unchanged.
   const FLOW_FENCE='frb-markdown-flow';
-  function flowSource(value,breakAfter=false){
-    const text=normalized(value);
+  const SINGLE_LINE='single_line',MULTI_LINE='multi_line';
+  // Old fences have no mode/size metadata. Infer once without losing text.
+  const flowMode=text=>normalized(text).includes('\n')?MULTI_LINE:SINGLE_LINE;
+  function flowSource(value,breakAfter=false,settings={}){
+    const text=normalized(value),mode=settings.mode||flowMode(text);
+    if(![SINGLE_LINE,MULTI_LINE].includes(mode))throw Error('Markdown行モードが不正です');
+    if(mode===SINGLE_LINE&&text.includes('\n'))throw Error('単一行Markdownに改行は保存できません');
     let n=3;for(const m of text.matchAll(/`+/g))n=Math.max(n,m[0].length+1);
-    const fence='`'.repeat(n);
-    return fence+FLOW_FENCE+(breakAfter?' break-after':'')+'\n'+text+'\n'+fence;
+    const fence='`'.repeat(n),tokens=[FLOW_FENCE];
+    if(breakAfter)tokens.push('break-after');
+    if(settings.mode)tokens.push('mode='+mode);
+    if(settings.size)tokens.push('size='+settings.size);
+    return fence+tokens.join(' ')+'\n'+text+'\n'+fence;
   }
   function flowRuns(lines,fences){
     return [...fences].filter(([i,f])=>i===f.block.start&&f.block.closed&&!f.block.owner&&!f.block.sourceIndent)
       .flatMap(([i,f])=>{
-        const m=/^`{3,}frb-markdown-flow(?: (break-after))?[ \t]*$/.exec(lines[i]);
-        return m?[{block:f.block,raw:lines.slice(i,f.block.end+1).join('\n'),flow:true,
-          text:lines.slice(i+1,f.block.end).join('\n'),breakAfter:!!m[1]}]:[];
+        const m=/^`{3,}frb-markdown-flow((?:[ \t]+(?:break-after|mode=(?:single_line|multi_line)|size=(?:XS|S|M|L|FULL)))*)[ \t]*$/.exec(lines[i]);
+        if(!m)return [];
+        const tokens=m[1].trim().split(/\s+/),text=lines.slice(i+1,f.block.end).join('\n');
+        const declared=tokens.find(t=>t.startsWith('mode='))?.slice(5);
+        return [{block:f.block,raw:lines.slice(i,f.block.end+1).join('\n'),flow:true,text,
+          // A malformed old single-line declaration must not hide a multiline body.
+          mode:flowMode(text)===MULTI_LINE?MULTI_LINE:declared||SINGLE_LINE,
+          size:tokens.find(t=>t.startsWith('size='))?.slice(5),breakAfter:tokens.includes('break-after')||(!declared&&flowMode(text)===MULTI_LINE)}];
       });
   }
+  // Document Cursor Manager: positions belong to the document, not to
+  // component inputs. A hard break has a position on each side.
+  const DocumentCursorManager=Object.freeze({
+    inheritedMode(entry){return entry?.mode===MULTI_LINE?MULTI_LINE:SINGLE_LINE;},
+    hasBreak(entry){return entry?.flow?!!entry.breakAfter:entry?.spec?.break_after===true;},
+    step(entries,index,side,direction){
+      if(direction>0){
+        if(side==='before')return {index,side:entries[index].flow?'text-start':'after'};
+        if(side==='after'&&this.hasBreak(entries[index]))return {index,side:'after-break'};
+        return index+1<entries.length?{index:index+1,side:entries[index+1].flow?'text-start':'after'}:{outside:1};
+      }
+      if(side==='after-break')return {index,side:'after'};
+      if(side==='after'&&entries[index].flow)return {index,side:'text-end'};
+      if(side==='after'&&index===0)return {index,side:'before'};
+      if(side==='before')return {outside:-1};
+      return index>0?{index:index-1,side:this.hasBreak(entries[index-1])?'after-break':entries[index-1].flow?'text-end':'after'}:{outside:-1};
+    },
+    // Backspace consumes the object to the left; Delete consumes the one
+    // to the right. An intervening explicit break is itself one unit.
+    deletion(entries,index,side,key){
+      if(!['Backspace','Delete'].includes(key)||index<0||index>=entries.length)return null;
+      const back=key==='Backspace',previous=index-1,next=index+1;
+      if(side==='before'){
+        if(!back)return {kind:'object',index};
+        if(previous<0)return null;
+        return {kind:this.hasBreak(entries[previous])?'break':'object',index:previous};
+      }
+      if(side==='after-break'){
+        if(back)return {kind:'break',index};
+        return next<entries.length?{kind:'object',index:next}:null;
+      }
+      if(back)return {kind:'object',index};
+      if(this.hasBreak(entries[index]))return {kind:'break',index};
+      return next<entries.length?{kind:'object',index:next}:null;
+    },
+    vertical(entries,host,direction){
+      if(!host.getBoundingClientRect)return null;
+      const r=host.getBoundingClientRect(),x=r.left,y=r.top-Number(host.dataset.flowValueOffset||0);
+      const points=entries.flatMap((e,index)=>{
+        const b=e.wrap.getBoundingClientRect?.();if(!b)return [];
+        return [{entryIndex:index,side:e.flow?'text-start':'after',x:b.right,y:b.top-Number(e.wrap.dataset.flowValueOffset||0)}];
+      });
+      const target=global.FRBComponentLayoutManager?.nearestRowPosition(points,{x,y},direction);
+      return target?{index:target.entryIndex,side:target.side}:null;
+    }
+  });
   function flowMigrationPatches(raw,K=global.FRBFieldRegistry){
     if(!K||!raw.includes('text_after'))return [];
     const lines=normalized(raw).split('\n'),fences=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(raw)}).fences;
@@ -262,7 +321,7 @@
       if (!global.CodeMirror) throw new Error('CodeMirror is not loaded');
       this.root=document.createElement('div'); this.root.className='frb-markdown-editor';if(this.options.compact)this.root.classList.add('frb-markdown-compact'); container.append(this.root);
       if(Number.isFinite(this.options.tableIndent)&&this.options.tableIndent>=0&&this.options.tableIndent<=80)this.root.style.setProperty('--frb-table-indent',this.options.tableIndent+'px');
-      this.cm=global.CodeMirror(this.root,{value:normalized(this._raw),mode:null,lineWrapping:true,
+      this.cm=global.CodeMirror(this.root,{value:normalized(this._raw),mode:null,lineWrapping:!this.options.singleLine,
         viewportMargin:this.options.compact?Infinity:10,inputStyle:'textarea',indentUnit:2,tabSize:4,smartIndent:false,dragDrop:false,
         configureMouse:(cm,repeat,event)=>{const gesture=this._textGesture;if(!gesture)return {};
           // CM counts repeated clicks by document position, not screen position.
@@ -278,6 +337,32 @@
         if(!id||!global.FRBMarkdownSnippets)return;
         e.preventDefault();e.stopPropagation();
         if(!cm.getOption('readOnly'))global.FRBMarkdownSnippets.apply(this,id);
+      });
+      if(this.options.singleLine)this.cm.on('beforeChange',(cm,change)=>{
+        if(change.text.length>1){
+          // Do not silently discard or flatten multi-line clipboard data.
+          change.cancel();this.options.onMultilineInput?.();
+        }
+      });
+      this.cm.on('keydown',(cm,event)=>{
+        if(this._mode!=='live-preview'||this._readonly||!this._enabled||this._inlineEdit||this._composing||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||cm.somethingSelected())return;
+        const p=cm.getCursor(),all=this._fieldComponentMarks||[];
+        if(event.key==='Backspace'||event.key==='Delete'){
+          const same=q=>q&&q.line===p.line&&q.ch===p.ch;
+          const back=event.key==='Backspace';
+          const index=all.findIndex((e,i)=>back?all[i+1]?.mark!==e.mark&&same(e.range()?.to):all[i-1]?.mark!==e.mark&&same(e.range()?.from));
+          if(index>=0&&all[index].canEdit()){
+            event.preventDefault();event.stopPropagation();
+            const entry=all[index];
+            this._deleteDocumentUnit({kind:back&&DocumentCursorManager.hasBreak(entry)?'break':'object',index:0},index);
+            return;
+          }
+          if(this._deleteAtomicAtCursor(p,event.key)){event.preventDefault();event.stopPropagation();return;}
+        }
+        const prev=event.key==='Backspace'&&p.ch===0?all.find((e,i)=>all[i+1]?.mark!==e.mark&&e.range()?.to.line===p.line-1):null;
+        const next=event.key==='Delete'&&p.ch===cm.getLine(p.line).length?all.find((e,i)=>all[i-1]?.mark!==e.mark&&e.range()?.from.line===p.line+1):null;
+        const target=prev||next;if(!target?.canEdit())return;
+        event.preventDefault();event.stopPropagation();this._openFlowMarkdown(target,null,prev?(DocumentCursorManager.hasBreak(prev)?'after-break':'after'):'before');
       });
       // CM's selection layer is normally behind decorated line backgrounds.
       this.cm.display.selectionDiv.classList.add('frb-cm-selection-layer');
@@ -320,8 +405,8 @@
       this.root.addEventListener('mouseout',e=>{if(!this.root.contains(e.relatedTarget))this._hoverFence(null);});
       if(this._layoutStore)this._layoutGen=this.cm.changeGeneration();
       this.cm.on('changes',(cm,changes)=>{this._trackLayout(changes);this._dirtyPaint=true;this._paint();if(!this._silent)this._emit('change',this.getValue());});
-      this.cm.on('cursorActivity',()=>this._paint());
-      this.cm.on('focus',()=>{this._paint();this._emit('focus');});
+      this.cm.on('cursorActivity',()=>{this._paint();this._queueDocumentBoundary();});
+      this.cm.on('focus',()=>{this._paint();this._queueDocumentBoundary();this._emit('focus');});
       this.cm.on('blur',()=>{if(!this._gridFocusIntent&&!this._propertyPointer)this._paint();this._emit('blur');});
       // A native text selection in a rendered property must survive CM blur.
       // Keep the widget alive through mousedown -> focus -> click, just as a grid focus handoff.
@@ -730,7 +815,7 @@
       // Every composite widget is atomic until an explicit source command.
       // CodeMirror must not reveal tags merely because a margin was clicked.
       wrap.dataset.frbBlockStart=block.start;wrap.addEventListener('mousedown',e=>{if(e.target===wrap){e.preventDefault();e.stopPropagation();}});
-      const mark=this.cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:false,...(block.properties?{inclusiveLeft:true}:{})});this._marks.push(mark);this._findWidgets.push({block,wrap});wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});
+      const mark=this.cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:false,...(block.properties?{inclusiveLeft:true}:{})});this._marks.push(mark);this._findWidgets.push({block,wrap,mark,raw:lines.slice(block.start,block.end+1).join('\n')});wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});
     }
 
     _templateProperties(){return {...this.options.template?.getHostProperties?.(),...(this.options.template?.getProperties?.()||global.FRBVariableResolver?.properties(this.getValue())||{})};}
@@ -982,7 +1067,7 @@
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
     destroy(){if(this.cm){this._inlineEdit?.dispose();document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
     _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
-    _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.clear();}}this._fieldComponentMarks=[];}
+    _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}}this._fieldComponentMarks=[];}
     _syncFieldComponents(lines,fences){
       const cm=this.cm,host=this.options.fieldComponentHost,K=global.FRBFieldRegistry,used=new Set();
       if(!host||!K||this.depth||this.options.compact||this._mode==='source'){this._clearFieldComponents();return used;}
@@ -1044,6 +1129,18 @@
         container.className=(global.FRBComponentLayoutManager?'frb-layout-flow ':'')+'frb-field-widget-group';
         container.setAttribute('cm-ignore-events','true');
         const mark=cm.markText(pos(group.start,0),pos(group.end,lines[group.end].length),{replacedWith:container,clearOnEnter:false});
+        if(global.ResizeObserver){
+          let previousWidth=-1;
+          mark.frbRowObserver=new global.ResizeObserver(records=>{
+            const width=records[0]?.contentRect?.width;
+            if(width===previousWidth)return;previousWidth=width;
+            global.FRBComponentLayoutManager?.alignDocumentRows?.(container);
+            const cursor=this._inlineEdit;
+            if(cursor?.host?.parentNode===container&&cursor.host.classList.contains('frb-flow-caret-overlay'))
+              global.FRBComponentLayoutManager?.positionDocumentCaret?.(cursor.host,cursor.flowEntry.wrap,cursor.flowSide);
+            if(mark.find())mark.changed();
+          });mark.frbRowObserver.observe(container);
+        }
         for(const item of group.items){
           const {block,raw,spec,error}=item;
           const wrap=document.createElement('div');wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
@@ -1055,18 +1152,28 @@
           const replace=next=>{const r=range();if(canEdit()&&next!==raw)cm.replaceRange(next,r.from,r.to,'frb-field-component-definition');};
           entry.range=range;entry.canEdit=canEdit;entry.replace=replace;
           if(item.flow){
-            entry.text=item.text;entry.breakAfter=item.breakAfter;
-            wrap.className='frb-document-markdown-run';wrap.setAttribute('cm-ignore-events','true');
-            const preview=()=>{wrap.replaceChildren(MarkdownEditor.renderCell(entry.text,{listSymbols:this.options.listSymbols},1));};
+            entry.text=item.text;entry.breakAfter=item.breakAfter;entry.mode=item.mode;entry.size=item.size;
+            wrap.className='frb-document-markdown-run frb-source-object frb-component-hover-host';
+            wrap.dataset.lineMode=entry.mode;
+            const preview=()=>{
+              const content=document.createElement('div');content.className='frb-flow-markdown-content';
+              content.append(MarkdownEditor.renderCell(entry.text,{listSymbols:this.options.listSymbols},1));
+              wrap.replaceChildren(content);
+              if(readOnly)return;
+              const gear=document.createElement('button');gear.type='button';gear.textContent='⚙';gear.title='Markdown Editor — プロパティ';gear.setAttribute('aria-label',gear.title);
+              gear.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
+              gear.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();this._flowSettings(entry);});
+              wrap.append(global.FRBMarkdownCore.componentControls(gear));
+            };
             entry.preview=preview;preview();
-            global.FRBComponentLayoutManager?.syncBreakSpacer(wrap,item.breakAfter||item.text.includes('\n'));
-            wrap.addEventListener('click',e=>{if(!entry.canEdit()||e.target.closest?.('.frb-markdown-editor')!==this.root)return;
+            this._bindMarkdownRunLayout(entry);
+            wrap.addEventListener('click',e=>{if(!entry.canEdit()||e.target.closest?.('.frb-markdown-editor')!==this.root||e.target.closest?.('button')||e.target.closest?.('.frb-layout-resize-handle'))return;
               e.preventDefault();e.stopPropagation();this._openFlowMarkdown(entry,{x:e.clientX,y:e.clientY});});
             keep(entry,block);continue;
           }
           const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
           let controls,notice=error,path,value='';
-          if(spec){const strategy=K.requireType(spec.type);
+          if(spec){const strategy=K.requireType(spec.type);entry.mode=strategy.layout?.lineMode||SINGLE_LINE;wrap.dataset.lineMode=entry.mode;
             try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
             entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,onError:host.onError,
               onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
@@ -1081,7 +1188,7 @@
           if(spec&&global.FRBComponentLayoutManager){
             const strategy=K.requireType(spec.type);
             entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:readOnly||entry.invalid,
-              onDocumentBoundary:()=>this._openFlowMarkdown(entry),
+              onDocumentBoundary:direction=>this._fieldBoundary(entry,direction),
               onResizeLive:()=>{if(mark.find())mark.changed();},
               onLayout:patch=>this._applyFlowLayout(entry,patch)});
             // Opening a legacy file migrates its Markdown text. If an
@@ -1103,9 +1210,13 @@
       for(const entry of this._fieldComponentMarks||[]){
         if(retainedSet.has(entry))continue;
         entry.unsubscribe?.();entry.adapter?.destroy();
-        if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.clear();}
+        if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}
       }
       this._fieldComponentMarks=retained;
+      for(const group of new Set(retained.map(e=>e.wrap.parentNode))){
+        const align=()=>global.FRBComponentLayoutManager?.alignDocumentRows?.(group);
+        if(global.requestAnimationFrame)global.requestAnimationFrame(align);else align();
+      }
       if(focusRestore&&focusRestore.specKey){
         const target=retained.filter(e=>e.specKey===focusRestore.specKey)[focusRestore.occurrence||0];
         if(target){
@@ -1135,115 +1246,299 @@
       const next={...spec};for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
       target.replace(global.FRBFieldRegistry.source(next));
     }
-    // Document insertion position. The resize edge requests this operation
-    // but is not an input control. Real MarkdownEditor owns the draft, IME,
-    // selection, native Enter and Undo; only commit changes canonical source.
-    _openFlowMarkdown(entry,point){
-      if(!entry?.canEdit?.()||entry.invalid||!this._enabled||this._readonly)return;
-      if(typeof entry.spec?.text_after==='string'&&entry.spec.text_after!==''){
-        const key=entry.specKey,all=this._fieldComponentMarks||[],occ=all.slice(0,all.indexOf(entry)).filter(e=>e.specKey===key).length;
-        const {text_after,break_after,...rest}=entry.spec;
-        entry.replace(global.FRBFieldRegistry.source(rest)+'\n\n'+flowSource(text_after,break_after===true));
-        const current=(this._fieldComponentMarks||[]).filter(e=>e.specKey===key)[occ];
-        if(current&&current!==entry)this._openFlowMarkdown(current,point);
+    _fieldBoundary(entry,direction){
+      if(direction!=='before'){this._openFlowMarkdown(entry,null,'after');return;}
+      const all=this._fieldComponentMarks||[],prev=all[all.indexOf(entry)-1];
+      if(prev?.mark===entry.mark)this._openFlowMarkdown(prev,null,DocumentCursorManager.hasBreak(prev)?'after-break':'after');
+      else this._openFlowMarkdown(entry,null,'before');
+    }
+    _bindMarkdownRunLayout(entry){
+      const manager=global.FRBComponentLayoutManager;if(!manager)return;
+      entry.layout=manager.bind(entry.wrap,{spec:{size:entry.size,break_after:entry.breakAfter},
+        sizeDefinitions:this.options.fieldComponentHost?.sizeDefinitions,defaultSize:'S',readOnly:entry.readOnly,
+        resizable:{width:true,height:false},onDocumentBoundary:()=>this._openFlowMarkdown(entry,null,'after'),
+        onResizeLive:()=>{manager.alignDocumentRows?.(entry.wrap.parentNode);entry.mark.changed();},
+        onLayout:patch=>{if(entry.canEdit()&&patch.size)entry.replace(flowSource(entry.text,entry.breakAfter,{mode:entry.mode,size:patch.size}));}});
+    }
+    _flowSettings(entry){
+      if(!entry.canEdit())return;
+      // Common Property Grid, not a separate custom settings editor.
+      global.FRBPropertyGrid?.dialog('Markdown Editor — プロパティ',[
+        {key:'mode',label:'行モード',value:entry.mode,options:[[SINGLE_LINE,'単一行'],[MULTI_LINE,'複数行']]}
+      ],values=>{
+        if(!entry.canEdit())return;
+        const mode=values.mode;
+        if(mode===SINGLE_LINE&&entry.text.includes('\n')){this.options.fieldComponentHost?.onError?.('複数行の文章を単一行に変更するには、先に改行を除いてください。');return;}
+        if([SINGLE_LINE,MULTI_LINE].includes(mode)&&mode!==entry.mode)entry.replace(flowSource(entry.text,entry.breakAfter,{mode,size:entry.size||'S'}));
+      },{canAdd:false});
+    }
+    _queueDocumentBoundary(){
+      if(!this.options.fieldComponentHost||this.depth||this._mode!=='live-preview'||this._readonly||!this._enabled||this._inlineEdit||this._boundaryQueued)return;
+      this._boundaryQueued=true;
+      queueMicrotask(()=>{
+        this._boundaryQueued=false;
+        const cm=this.cm;if(!cm||!cm.hasFocus()||cm.somethingSelected()||this._inlineEdit||this._composing||this._textGesture||this._mode!=='live-preview')return;
+        const p=cm.getCursor(),all=this._fieldComponentMarks||[];
+        const equals=q=>q&&q.line===p.line&&q.ch===p.ch;
+        const first=all.find((e,i)=>all[i-1]?.mark!==e.mark&&equals(e.range()?.from));
+        const last=all.find((e,i)=>all[i+1]?.mark!==e.mark&&equals(e.range()?.to));
+        if(first?.canEdit())this._openFlowMarkdown(first,null,first.flow?'text-start':'before');
+        else if(last?.canEdit())this._openFlowMarkdown(last,null,DocumentCursorManager.hasBreak(last)?'after-break':'after');
+      });
+    }
+    _gotoDocumentPosition(index,side,outside=0){
+      const all=this._fieldComponentMarks||[];
+      // Mark identity can change during a source commit. The global ordinal
+      // is what survives that rewrite; never focus a neighbouring value.
+      const entry=all[index];
+      if(!outside&&entry?.canEdit()){this._openFlowMarkdown(entry,null,side);return;}
+      const cm=this.cm,r=entry?.range();if(!r||!cm)return;
+      const groupRange=entry.mark.find()||r;const line=outside<0?groupRange.from.line-1:groupRange.to.line+1;
+      if(line>=0&&line<cm.lineCount()){cm.setCursor(line,outside<0?cm.getLine(line).length:0);cm.focus();}
+      else this._openFlowMarkdown(entry,null,outside<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after');
+    }
+    _deleteAtomicAtCursor(p,key){
+      if(this.depth||this.options.compact||!['Backspace','Delete'].includes(key))return false;
+      const same=q=>q&&q.line===p.line&&q.ch===p.ch,back=key==='Backspace';
+      // Field-flow entries have their own logical positions. Other
+      // rendered atomic components already expose their source marks.
+      const widgetEntries=(this._findWidgets||[]).filter(e=>e.mark&&!e.block?.properties&&!e.wrap.classList.contains('frb-comment-hidden'));
+      const entries=[...widgetEntries,...(this._logosMarks||[]),...(this._imageMarks||[])];
+      for(const entry of entries){
+        const r=entry.mark?.find();if(!r||!same(back?r.to:r.from)||this.cm.getRange(r.from,r.to)!==entry.raw)continue;
+        return this._replaceDocumentObjectRange(r.from,r.to);
+      }
+      return false;
+    }
+    _sourceWithDocumentBreak(entry,broken){
+      if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode,size:entry.size||'S'});
+      const spec={...entry.spec};if(broken)spec.break_after=true;else delete spec.break_after;
+      return global.FRBFieldRegistry.source(spec);
+    }
+    // One source transaction for every document component deletion. This
+    // deliberately never writes or deletes a bound JSON data value.
+    _replaceDocumentObjectRange(from,to,replacement=''){
+      if(!this.cm||this._readonly||!this._enabled)return false;
+      this.cm.replaceRange(replacement,from,to,'frb-document-component-delete');
+      return true;
+    }
+    _deleteDocumentUnit(action,groupOffset){
+      const all=this._fieldComponentMarks||[],index=groupOffset+action.index,entry=all[index];
+      if(!entry?.canEdit?.())return;
+      const range=entry.range(),prev=all[index-1],next=all[index+1],
+        previous=prev?.mark===entry.mark?prev:null,following=next?.mark===entry.mark?next:null;
+      if(!range)return;
+      // Deleting a break on an explicit empty-row placeholder removes
+      // the placeholder too. All other break edits leave the object.
+      const remove=action.kind==='object'||(entry.flow&&entry.text==='');
+      if(!remove){
+        this._replaceDocumentObjectRange(range.from,range.to,this._sourceWithDocumentBreak(entry,false));
+        const current=(this._fieldComponentMarks||[])[index];
+        if(current)this._openFlowMarkdown(current,null,'after');
         return;
       }
+      let from=range.from,to=range.to,replacement='';
+      // If an object at the end of a nonempty row disappears, keep the
+      // boundary between the remaining rows. A row with no objects is
+      // removed along with its own boundary.
+      const transfer=action.kind==='object'&&DocumentCursorManager.hasBreak(entry)&&previous?.canEdit()&&(previous.flow||previous.spec)&&!DocumentCursorManager.hasBreak(previous);
+      if(transfer){from=previous.range().from;replacement=this._sourceWithDocumentBreak(previous,true);}
+      else if(following?.canEdit())to=following.range().from;
+      else if(previous?.canEdit())from=previous.range().to;
+      this._replaceDocumentObjectRange(from,to,replacement);
+      const retained=this._fieldComponentMarks||[];
+      if(previous&&retained[index-1]?.canEdit()){
+        const anchor=retained[index-1];this._openFlowMarkdown(anchor,null,DocumentCursorManager.hasBreak(anchor)?'after-break':'after');
+      }else if(following&&retained[index]?.canEdit())this._openFlowMarkdown(retained[index],null,'before');
+      else {
+        // Last object in a group: return to ordinary document text.
+        const cm=this.cm,line=Math.min(from.line,cm.lastLine?.()??from.line);
+        cm.setCursor?.(line,Math.min(from.ch,cm.getLine?.(line)?.length??0));cm.focus?.();
+      }
+    }
+    _undoDocumentFromInline(session,redo){
+      const cm=this.cm;session.finish(true);
+      if(!cm)return;
+      if(redo)cm.redo?.();else cm.undo?.();
+      // Native parent history restores source, selection and layout
+      // generation. The normal focus bridge restores the document caret.
+      cm.focus?.();
+    }
+    // A draft is a real Markdown Editor at a document position. It is
+    // only persisted on content or an explicit row operation.
+    _openFlowMarkdown(entry,point,side=entry?.flow?'text-end':'after'){
+      if(!entry?.canEdit?.()||entry.invalid||!this._enabled||this._readonly)return;
       const oldEntries=this._fieldComponentMarks||[],ordinal=oldEntries.indexOf(entry);
-      const occurrence=oldEntries.slice(0,ordinal).filter(e=>e.specKey===entry.specKey&&e.flow===entry.flow).length;
+      if(typeof entry.spec?.text_after==='string'&&entry.spec.text_after!==''){
+        const {text_after,break_after,...rest}=entry.spec;
+        entry.replace(global.FRBFieldRegistry.source(rest)+'\n\n'+flowSource(text_after,break_after===true));
+        const migrated=(this._fieldComponentMarks||[])[ordinal+1];
+        if(migrated?.flow)this._openFlowMarkdown(migrated,point,'text-end');
+        return;
+      }
       if(this._inlineEdit){
-        if(this._inlineEdit.flowEntry===entry){this._inlineEdit.editor.focus();return;}
+        if(this._inlineEdit.flowEntry===entry&&this._inlineEdit.flowSide===side){this._inlineEdit.editor.focus();return;}
         this.commitPendingEdits();
-        if(!entry.canEdit()){
-          entry=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey&&e.flow===entry.flow)[occurrence];
-          if(!entry?.canEdit?.())return;
-        }
+        if(!entry.canEdit()){entry=(this._fieldComponentMarks||[])[ordinal];if(!entry?.canEdit?.())return;}
       }
-      const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),next=entries[index+1];
-      if(!entry.flow&&next?.flow&&next.mark===entry.mark){this._openFlowMarkdown(next);return;}
-      const isDraft=!entry.flow,cm=this.cm,wrap=entry.wrap,original=entry.flow?entry.text:'';
-      const host=isDraft?document.createElement('div'):wrap;
+      const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),cm=this.cm,wrap=entry.wrap;
+      const isDraft=!side.startsWith('text'),before=side==='before',afterBreak=side==='after-break';
+      const mode=DocumentCursorManager.inheritedMode(before?null:entry),original=isDraft?'':entry.text;
+      const hadBreak=DocumentCursorManager.hasBreak(entry);
+      let runBreak=isDraft?!before&&!afterBreak&&hadBreak:hadBreak,size=entry.flow&&!isDraft?entry.size||'S':'S';
+      const host=isDraft?document.createElement('div'):wrap,manager=global.FRBComponentLayoutManager;
       if(isDraft){
-        host.className='frb-document-markdown-run frb-document-markdown-draft';
-        host.setAttribute('cm-ignore-events','true');
-        // The insertion position follows any hard break, not the resize edge.
-        const after=wrap.nextElementSibling?.classList?.contains('frb-layout-break')?wrap.nextElementSibling:wrap;
-        wrap.parentNode.insertBefore(host,after.nextSibling);
+        host.className='frb-document-markdown-run frb-document-markdown-draft frb-flow-caret-overlay';
+        host.dataset.lineMode=mode;const draftWidth=manager?.editorSizes(this.options.fieldComponentHost?.sizeDefinitions)?.S;if(typeof draftWidth==='number')host.style.setProperty?.('--frb-draft-width',draftWidth+'px');host.setAttribute('cm-ignore-events','true');
+        const spacer=wrap.nextElementSibling?.classList?.contains('frb-layout-break')?wrap.nextElementSibling:null;
+        wrap.parentNode.insertBefore(host,before?wrap:(afterBreak&&spacer?spacer:wrap).nextSibling);
       }
-      host.replaceChildren();
-      host.classList.add('frb-document-markdown-active');
+      // Editing a saved run retains its width; the draft grows to S only
+      // when it contains text, so arrow navigation does not reflow the row.
+      host.replaceChildren();host.classList.add('frb-document-markdown-active');
       const editor=new MarkdownEditor({value:original,compact:true,depth:this.depth+1,theme:this._theme,
-        listSymbols:this.options.listSymbols,label:'文書の文章'});
+        singleLine:mode===SINGLE_LINE,listSymbols:this.options.listSymbols,label:'文書の文章',
+        onMultilineInput:()=>this.options.fieldComponentHost?.onError?.('複数行の文章は複数行モードのMarkdown Editorに貼り付けてください。')});
+      if(isDraft)manager?.positionDocumentCaret?.(host,wrap,side);
       editor.mount(host);
-      let runBreak=entry.breakAfter===true;
-      const resize=()=>{if(entry.mark.find())entry.mark.changed();};
-      const syncRunBreak=()=>{global.FRBComponentLayoutManager?.syncBreakSpacer(host,runBreak||editor.getValue().includes('\n'));resize();};
+      const resize=()=>{manager?.alignDocumentRows?.(wrap.parentNode);if(isDraft&&host.classList.contains('frb-flow-caret-overlay'))manager?.positionDocumentCaret?.(host,wrap,side);if(entry.mark.find())entry.mark.changed();};
+      const syncRunBreak=()=>{
+        if(isDraft){
+          const hasText=editor.getValue()!=='';
+          const changed=host.classList.contains('frb-flow-caret-overlay')===hasText;
+          host.classList.toggle('frb-flow-caret-overlay',!hasText);
+          host.classList.toggle('frb-flow-draft-has-text',hasText);
+          if(changed){host.style.left='';host.style.top='';host.style.marginTop='';delete host.dataset.flowValueOffset;editor.resize();}
+        }
+        resize();
+      };
       const unsub=editor.on('change',syncRunBreak);
-      let boundaryPatch=undefined;
-      const key=(event)=>{
-        if(event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
-        const value=editor.getValue();
-        if(isDraft&&value===''&&(event.key==='Enter'||event.key==='Delete'||event.key==='Backspace')){
-          const broken=entry.spec?.break_after===true;
-          // Enter after a component creates one layout boundary. Once on
-          // the next line, additional Enter is native Markdown (blank lines).
-          if(event.key==='Enter'&&broken)return;
-          if(event.key!=='Enter'&&!broken)return;
-          event.preventDefault();event.stopImmediatePropagation();
-          boundaryPatch=event.key==='Enter'?true:null;
-          session.finish(true);
-          const current=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey)[occurrence];
-          if(current)this._openFlowMarkdown(current);
+      let operation=null;
+      const nav=(target)=>{
+        const value=editor.getValue(),delta=isDraft&&value!==''?1:!isDraft&&value===''?-1:0;
+        session.finish(true);
+        if(!target)return;
+        const newIndex=target.index??index;
+        const shifted=newIndex>index||(before&&newIndex===index)?newIndex+delta:newIndex;
+        this._gotoDocumentPosition(shifted,target.side,target.outside);
+      };
+      const consume=e=>{e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();};
+      const key=event=>{
+        if(event.isComposing||event.keyCode===229||editor._composing)return;
+        const value=editor.getValue(),child=editor.cm,k=event.key.toLowerCase();
+        if((event.ctrlKey||event.metaKey)&&!event.altKey&&(k==='z'||k==='y')){
+          const redo=k==='y'||event.shiftKey,local=child.historySize?.();
+          // A real text edit is undone inside the child first. With no
+          // child history, Ctrl+Z must reach the parent document history.
+          if((redo?local?.redo:local?.undo)||value!==original)return;
+          consume(event);this._undoDocumentFromInline(session,redo);return;
+        }
+        if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+        const p=child.getCursor?.()||{line:0,ch:value.length};
+        const selected=child.somethingSelected?.()||false,
+          atStart=!selected&&p.line===0&&p.ch===0,
+          atEnd=!selected&&p.line===child.lastLine()&&p.ch===child.getLine(p.line).length;
+        if(event.key==='Enter'&&(isDraft&&value===''||mode===SINGLE_LINE)){
+          consume(event);
+          if(value===''){
+            // Enter moves onto the next document row, and Backspace
+            // merges it back. Never create a newline-only Markdown run.
+            if(before||afterBreak){
+              operation={kind:'blank-row'};session.finish(true);
+              const blank=(this._fieldComponentMarks||[])[index+(before?0:1)];
+              if(blank?.flow)this._openFlowMarkdown(blank,null,'after-break');
+              return;
+            }
+            operation={kind:'break',value:true};
+            session.finish(true);
+            const current=(this._fieldComponentMarks||[])[index];
+            if(current)this._openFlowMarkdown(current,null,'after-break');
+          }else{
+            const from=child.getCursor?.('from')||p,to=child.getCursor?.('to')||p;
+            operation={kind:'split',head:value.slice(0,from.ch),tail:value.slice(to.ch)};
+            session.finish(true);
+            const at=index+(isDraft&&!before?1:0),all=this._fieldComponentMarks||[];
+            const next=all[at+1];
+            if(operation.tail&&next?.flow)this._openFlowMarkdown(next,null,'text-start');
+            else if(all[at])this._openFlowMarkdown(all[at],null,'after-break');
+          }return;
+        }
+        if(!isDraft&&event.key==='Delete'&&atEnd&&hadBreak){
+          consume(event);runBreak=false;operation={kind:'clear-run-break'};
+          session.finish(true);const current=(this._fieldComponentMarks||[])[index];
+          if(current)this._openFlowMarkdown(current,null,'after');
           return;
         }
-        if(!isDraft&&runBreak&&event.key==='Delete'&&!editor.cm.somethingSelected()){
-          const caret=editor.cm.getCursor();
-          if(caret.line===editor.cm.lastLine()&&caret.ch===editor.cm.getLine(caret.line).length){
-            event.preventDefault();event.stopImmediatePropagation();runBreak=false;syncRunBreak();return;
-          }
+        if(isDraft&&value===''&&(event.key==='Backspace'||event.key==='Delete')){
+          consume(event);
+          const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
+          const action=DocumentCursorManager.deletion(sameGroup,local,side,event.key);
+          if(action){session.finish(true);this._deleteDocumentUnit(action,base);}
+          return;
         }
-        if(isDraft&&value===''&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
-          event.preventDefault();event.stopImmediatePropagation();
-          const target=event.key==='ArrowLeft'?entry:next;
-          session.finish(true);
-          if(target?.flow)this._openFlowMarkdown(target);
-          else if(target?.adapter?.focus)target.adapter.focus();
-          else{const r=entry.range();if(r){cm.setCursor(r.to);cm.focus();}}
+        if((event.key==='ArrowLeft'&&atStart)||(event.key==='ArrowRight'&&atEnd)){
+          consume(event);const direction=event.key==='ArrowLeft'?-1:1;
+          const currentSide=isDraft?side:direction<0?'before-text':'text-end';
+          const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
+          let dest;
+          if(!isDraft&&direction>0)dest={index,side:'after'};
+          else if(isDraft&&value!==''&&direction<0)dest={index,side:before?'before':'after'};
+          else if(!isDraft&&direction<0)dest=local===0?{index,side:'before'}:{index:index-1,side:DocumentCursorManager.hasBreak(entries[index-1])?'after-break':'after'};
+          else {const d=DocumentCursorManager.step(sameGroup,local,currentSide,direction);dest=d.outside?{index,outside:d.outside}:{...d,index:base+d.index};}
+          if(isDraft&&value!==''&&direction>0){
+            session.finish(true);
+            const inserted=(this._fieldComponentMarks||[])[index+(before?0:1)];
+            if(inserted?.flow)this._openFlowMarkdown(inserted,null,'after');
+          }else nav(dest);return;
+        }
+        if((event.key==='ArrowUp'&&p.line===0||event.key==='ArrowDown'&&p.line===child.lastLine())&&!selected){
+          const sameGroup=entries.filter(e=>e.mark===entry.mark),base=index-sameGroup.indexOf(entry);
+          const target=DocumentCursorManager.vertical(sameGroup,host,event.key==='ArrowUp'?-1:1);
+          if(target){consume(event);nav({...target,index:base+target.index});}
+          else if(value===''){consume(event);nav({index,outside:event.key==='ArrowUp'?-1:1});}
         }
       };
       host.addEventListener('keydown',key,true);
       const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.classList.remove('frb-document-markdown-active');};
+      const source=(value,broken)=>flowSource(value,broken,{mode,size});
       const session=this._startInline(host,editor,()=>{
         const value=editor.getValue();
         if(!entry.canEdit())throw Error('編集中の文書が変わりました。文章を確定できません。');
-        if(boundaryPatch!==undefined){
-          const spec={...entry.spec};if(boundaryPatch===true)spec.break_after=true;else delete spec.break_after;
-          return ()=>entry.replace(global.FRBFieldRegistry.source(spec));
+        const originalWithBreak=broken=>this._sourceWithDocumentBreak(entry,broken);
+        if(operation?.kind==='break'){
+          if(operation.value===hadBreak)return null;
+          if(!operation.value&&entry.flow&&entry.text==='')return ()=>entry.replace('');
+          return ()=>entry.replace(originalWithBreak(operation.value));
         }
+        const parts=operation?.kind==='blank-row'?[source('',true)]:operation?.kind==='split'?[source(operation.head,true),...(operation.tail?[source(operation.tail,runBreak)]:[])]:value!==''?[source(value,runBreak)]:[];
+        const result=parts.join('\n\n');
         if(isDraft){
-          if(value==='')return null;
-          const at=entry.range().to;
-          return ()=>cm.replaceRange('\n\n'+flowSource(value),at,at,'frb-markdown-flow');
+          if(!result)return null;
+          if(before)return ()=>entry.replace(result+'\n\n'+entry.raw);
+          // If text is inserted before a break, the break moves to the
+          // inserted object. Text after a break leaves the old row intact.
+          return ()=>entry.replace((hadBreak&&!afterBreak?originalWithBreak(false):entry.raw)+'\n\n'+result);
         }
-        if(value===original&&runBreak===entry.breakAfter)return null;
-        // Keep an explicitly stored boundary when deleting its last text.
-        // If there is a preceding field, transfer the break to that field.
-        if(value===''&&runBreak){
+        if(!operation&&value===original)return null;
+        if(!result&&runBreak){
           const prev=entries[index-1];
-          if(prev?.spec&&prev.mark===entry.mark&&prev.canEdit()){
+          if(prev?.canEdit()&&prev.mark===entry.mark){
             const end=entry.range().to,start=prev.range().from;
-            const nextSpec={...prev.spec,break_after:true};
-            return ()=>cm.replaceRange(global.FRBFieldRegistry.source(nextSpec),start,end,'frb-markdown-flow');
+            const replacement=prev.flow?flowSource(prev.text,true,{mode:prev.mode,size:prev.size||'S'}):global.FRBFieldRegistry.source({...prev.spec,break_after:true});
+            return ()=>cm.replaceRange(replacement,start,end,'frb-markdown-flow');
           }
+          // Keep a deliberately empty row boundary if there is no field to transfer it to.
+          return ()=>entry.replace(source('',true));
         }
-        return ()=>entry.replace(value===''?'':flowSource(value,runBreak));
-      },()=>{dispose();if(isDraft){global.FRBComponentLayoutManager?.syncBreakSpacer(host,false);host.remove();}
-        else{entry.preview();global.FRBComponentLayoutManager?.syncBreakSpacer(host,entry.breakAfter||entry.text.includes('\n'));}resize();},()=>{
+        return ()=>entry.replace(result);
+      },()=>{dispose();if(isDraft)host.remove();else{entry.preview();this._bindMarkdownRunLayout(entry);}resize();},()=>{
         editor.resize();editor.focus();
         if(point)editor.cm.setCursor(editor.cm.coordsChar({left:point.x,top:point.y},'window'));
+        else if(side==='text-start')editor.cm.setCursor(0,0);
         else editor.cm.setCursor(editor.cm.lastLine(),editor.cm.getLine(editor.cm.lastLine()).length);
-        resize();
+        syncRunBreak();
       });
-      session.flowEntry=entry;session.onDispose=()=>{dispose();if(isDraft){global.FRBComponentLayoutManager?.syncBreakSpacer(host,false);host.remove();}};
+      session.flowEntry=entry;session.flowSide=side;session.onDispose=()=>{dispose();if(isDraft)host.remove();};
     }
     _syncLogosWidgets(lines,fences){
       const cm=this.cm,host=this.options.logosHost,mode=this._mode,used=new Set();
@@ -1657,5 +1952,6 @@
   global.FRBMarkdownEditor=MarkdownEditor;
   global.FRBMarkdownExport={exportStandardMarkdown,analyzeStandardMarkdown};
   global.FRBDocumentMarkdownFlow=Object.freeze({source:flowSource,scan:flowRuns,migrate:migrateFlowText,migrationPatches:flowMigrationPatches});
+  global.FRBDocumentCursorManager=DocumentCursorManager;
   global.FRBMarkdownDocumentStructure=documentStructure;
 })(typeof window!=="undefined"?window:globalThis);

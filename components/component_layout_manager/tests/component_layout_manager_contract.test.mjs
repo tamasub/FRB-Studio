@@ -116,12 +116,15 @@ test('single-line input Enter breaks, Delete at caret end joins the next line', 
   assert.equal(L.caretAtEnd({value:'111'}),false);
 });
 
-test('handle Enter/Delete/arrows are the layout operation', () => {
+test('handle Enter/Delete and Shift+arrows are layout operations; plain arrows are navigation', () => {
   assert.deepEqual(L.layoutKeyAction({key:'Enter',targetKind:'handle'}),{break_after:true});
   assert.deepEqual(L.layoutKeyAction({key:'Delete',targetKind:'handle'}),{break_after:null});
   assert.deepEqual(L.layoutKeyAction({key:'Backspace',targetKind:'handle'}),{break_after:null});
-  assert.deepEqual(L.layoutKeyAction({key:'ArrowRight',targetKind:'handle'}),{sizeStep:1});
-  assert.deepEqual(L.layoutKeyAction({key:'ArrowLeft',targetKind:'handle'}),{sizeStep:-1});
+  assert.equal(L.layoutKeyAction({key:'ArrowRight',targetKind:'handle'}),null);
+  assert.equal(L.layoutKeyAction({key:'ArrowLeft',targetKind:'handle'}),null);
+  assert.deepEqual(L.layoutKeyAction({key:'ArrowRight',targetKind:'handle',shiftKey:true}),{sizeStep:1});
+  assert.deepEqual(L.layoutKeyAction({key:'ArrowLeft',targetKind:'handle',shiftKey:true}),{sizeStep:-1});
+  assert.equal(L.layoutKeyAction({key:'ArrowRight',targetKind:'single-line',shiftKey:true}),null);
 });
 
 test('controls keep native activation, Delete clears, Shift+Enter toggles', () => {
@@ -206,6 +209,8 @@ test('bind: input Enter breaks, Delete at caret end clears, mid-text Delete does
       preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});
     listeners.keydown.fn(hev('Delete'));
     listeners.keydown.fn(hev('ArrowRight'));
+    assert.equal(patches.length,3);
+    listeners.keydown.fn({...hev('ArrowRight'),shiftKey:true});
     assert.deepEqual(patches[2],{break_after:null});
     assert.deepEqual(patches[3],{size:'L'}); // default M, one step right
   }finally{delete globalThis.document;}

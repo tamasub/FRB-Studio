@@ -65,3 +65,12 @@
 .frb-layout-item.frb-layout-resizing>.frb-layout-document-handle{opacity:1}
 .frb-layout-item>.frb-layout-document-handle::after{animation:none!important;background:var(--frb-muted,#9a9aa2);width:1px}
 .frb-layout-item.frb-layout-resizing>.frb-layout-document-handle::after{background:var(--frb-accent,#7954b3);width:2px}
+
+/* Form caret stays on the value baseline. The resize grab area remains
+   at the actual right edge even when the logical caret is before a field. */
+.frb-layout-item>.frb-layout-form-handle:not(:focus)::after{background:var(--frb-muted,#9a9aa2);animation:none!important;width:1px}
+.frb-layout-item>.frb-layout-form-handle:focus::after{top:var(--frb-form-caret-top,2px);height:24px;bottom:auto}
+.frb-layout-item:has(>.frb-layout-form-handle[data-form-cursor-side="before"]:focus)::before{content:"";position:absolute;left:-5px;top:var(--frb-form-caret-top,2px);height:24px;width:2px;background:var(--frb-accent,var(--accent,#7954b3));animation:frb-layout-cursor-blink 1.06s step-end infinite;pointer-events:none}
+.frb-layout-item>.frb-layout-form-handle[data-form-cursor-side="before"]:focus:not(:hover)::after{visibility:hidden}
+.frb-layout-resizing>.frb-layout-form-handle:focus::after{top:2px;bottom:2px;height:auto;visibility:visible;animation:none}
+@media (prefers-reduced-motion:reduce){.frb-layout-item:has(>.frb-layout-form-handle[data-form-cursor-side="before"]:focus)::before{animation:none}}

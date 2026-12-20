@@ -18,7 +18,7 @@ function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,so
  host.classList.add('frb-boolean-field','frb-component-hover-host');
  host.setAttribute('cm-ignore-events','true');host.setAttribute('data-frb-editor-enter','true');
  const label=make('span');label.className='frb-boolean-label';
- const row=make('div');row.className='frb-boolean-row';
+ const row=make('div');row.className='frb-boolean-row';row.setAttribute('data-frb-flow-value-anchor','true');
  host.append(label,row);
  let current=spec,dialog=null,dead=false,isReadOnly=Boolean(readOnly);
  const initial=()=>{
@@ -92,7 +92,7 @@ g.FRBBooleanBox={mount,controls};
 g.FRBFieldRegistry.register({
  type:'boolean',fence:'boolean-box',label:'BooleanBox',defaultField:'boolean_value',
  defaults:{caption:'真偽値',control:'toggle'},
- layout:{defaultSize:'S',resizable:{width:true,height:false}},
+ layout:{lineMode:'single_line',defaultSize:'S',resizable:{width:true,height:false}},
  defaultValidationType:'studio.boolean.standard',
  // required alone leaves nullable unresolved in the Studio routine;
  // a Boolean value is never null unless radio is still unselected.

@@ -51,6 +51,7 @@ function mount(host,options){
 const strategy=R.register({
  type:'file-select',fence:'keyboarder-ex',label:'Keyboarder Ex',defaultField:'folder_path',
  defaults:{caption:'フォルダー',selection_mode:'folder',initial:{type:'Drives'}},
+ layout:{lineMode:'single_line',defaultSize:'M',resizable:{width:true,height:false}},
  widgetClass:'frb-path-field-widget',settingsClass:'frb-path-settings',valuePolicy:'portable-path',configKeys,validateConfig,properties,applyProperties,mount
 });
 // Compatibility with the existing API and its contract tests. No duplicate parser/frame.

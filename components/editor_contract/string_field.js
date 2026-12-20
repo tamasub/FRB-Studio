@@ -7,7 +7,7 @@ function mount(host,{spec,value='',readOnly=false,id,onChange,onError,onSettings
  const d=host.ownerDocument,make=tag=>d.createElement(tag);
  host.classList.add('frb-string-field','frb-component-hover-host');
  host.setAttribute('cm-ignore-events','true');host.setAttribute('data-frb-editor-enter','true');
- const label=make('label'),row=make('div'),input=make('input');row.className='frb-string-field-row';input.type='text';input.value=String(value??'');
+ const label=make('label'),row=make('div'),input=make('input');row.className='frb-string-field-row';row.setAttribute('data-frb-flow-value-anchor','true');input.type='text';input.value=String(value??'');
  label.htmlFor=input.id=id??'';
  row.append(input);host.append(label,row);
  let current=spec,dialog=null,dead=false,draft=String(value??'');

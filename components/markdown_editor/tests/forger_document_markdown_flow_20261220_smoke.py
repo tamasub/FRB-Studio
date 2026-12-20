@@ -53,34 +53,112 @@ with sync_playwright() as p:
     load(original)
     boundary()
     assert page.evaluate('document.activeElement===editor._inlineEdit.editor.cm.getInputField()')
+    assert page.evaluate('editor._inlineEdit.editor.options.singleLine')
     page.keyboard.insert_text('最初の文章')
     page.keyboard.press('Enter')
+    assert page.evaluate('editor._inlineEdit.flowSide') == 'after-break'
     page.keyboard.insert_text('次の行')
-    assert page.evaluate('editor._inlineEdit.editor.getValue()') == '最初の文章\n次の行'
     commit()
-    assert '"text_after"' not in raw() and 'frb-markdown-flow\n最初の文章\n次の行' in raw()
-    assert field('A') in raw() and field('B') in raw()
+    assert '"text_after"' not in raw()
+    assert 'mode=single_line size=S\n最初の文章' in raw()
+    assert 'mode=single_line size=S\n次の行' in raw()
+    assert '最初の文章\n次の行' not in raw()
+    assert field('B') in raw()
     saved=raw()
     load(saved)
-    page.locator('.frb-document-markdown-run').first.click()
+    run=page.locator('.frb-document-markdown-run').first
+    run.click()
     page.wait_for_function('editor._inlineEdit?.editor?.cm?.hasFocus()')
-    assert page.evaluate('editor._inlineEdit.editor.getValue()') == '最初の文章\n次の行'
-    page.keyboard.press('Control+a')
-    page.keyboard.press('Backspace')
+    assert page.evaluate('editor._inlineEdit.editor.getValue()') == '最初の文章'
+    assert page.evaluate('editor._inlineEdit.editor.options.singleLine')
     commit()
-    assert 'frb-markdown-flow' not in raw() and field('A') in raw() and field('B') in raw()
-    print('PASS: native caret, Markdown insertion, Enter, reopen, remove empty run',flush=True)
+    # Compare first visual text line against first field's value area.
+    page.wait_for_function("""()=>{const a=document.querySelector('.frb-field-widget [data-frb-flow-value-anchor]');
+      const b=document.querySelector('.frb-flow-markdown-content');if(!a||!b)return false;
+      const r=a.getBoundingClientRect(),t=b.getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-(t.top+t.bottom)/2)<8;}""")
+    run.hover()
+    run.get_by_role('button',name='Markdown Editor — プロパティ').click()
+    page.locator('dialog select').last.select_option('multi_line')
+    page.locator('dialog button').filter(has_text=re.compile('OK|適用|保存')).last.click()
+    page.wait_for_function("editor.getValue().includes('mode=multi_line')")
+    # Multi-line object's resize edge denotes a document position too.
+    page.locator('.frb-document-markdown-run').first.locator('.frb-layout-document-handle').click(force=True)
+    page.wait_for_function('editor._inlineEdit?.editor?.cm?.hasFocus()')
+    assert not page.evaluate('editor._inlineEdit.editor.options.singleLine')
+    page.keyboard.insert_text('一行目')
+    page.keyboard.press('End')
+    page.keyboard.press('Enter')
+    page.keyboard.insert_text('二行目')
+    assert page.evaluate('editor._inlineEdit.editor.getValue()') == '一行目\n二行目'
+    commit()
+    assert 'mode=multi_line size=S\n一行目\n二行目' in raw()
+    print('PASS: single-line document rows, value alignment, property mode, multiline inheritance',flush=True)
 
     load(original)
     boundary()
     page.keyboard.press('Enter')
     assert '"break_after": true' in raw()
     page.wait_for_function('editor._inlineEdit?.editor?.cm?.hasFocus()')
-    page.keyboard.press('Delete')
+    page.keyboard.press('Backspace')
     assert '"break_after"' not in raw()
-    page.wait_for_function('editor._inlineEdit?.editor?.cm?.hasFocus()')
+    page.keyboard.press('ArrowRight')
+    assert page.evaluate('editor._inlineEdit.flowEntry.spec.field') == 'B'
+    page.keyboard.press('ArrowLeft')
+    assert page.evaluate('editor._inlineEdit.flowEntry.spec.field') == 'A'
     commit()
-    print('PASS: empty document position Enter/Delete without fake focus',flush=True)
+    assert raw()==original
+    print('PASS: document position Enter/Backspace and left/right without field focus',flush=True)
+
+    # Capture actual geometry before focusing a document gap. All
+    # existing components must keep their x/y/width/height on arrows.
+    load(original)
+    def geometry():
+        return page.evaluate("""()=>editor._fieldComponentMarks.map(e=>{
+          const r=e.wrap.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})""")
+    page.wait_for_timeout(100)
+    before=geometry()
+    boundary()
+    page.wait_for_timeout(80)
+    assert all(abs(a-b)<1 for row1,row2 in zip(before,geometry()) for a,b in zip(row1,row2)), (before,geometry())
+    page.keyboard.press('ArrowRight')
+    page.wait_for_timeout(80)
+    assert all(abs(a-b)<1 for row1,row2 in zip(before,geometry()) for a,b in zip(row1,row2)), (before,geometry())
+    page.keyboard.press('ArrowLeft')
+    page.keyboard.press('Delete')
+    assert field('B') not in raw() and field('A') in raw()
+    page.keyboard.press('Control+z')
+    assert raw()==original
+    page.keyboard.press('Control+y')
+    assert field('B') not in raw()
+    page.keyboard.press('Control+z')
+    assert raw()==original
+    commit()
+    print('PASS: caret geometry remains stable; Delete and parent undo/redo',flush=True)
+
+    # Shared layout manager Form fixture. Native inputs keep text editing,
+    # the layout cursor moves without changing widths.
+    page.evaluate("""()=>{const root=document.createElement('div');root.id='form-cursor-fixture';
+      root.className='frb-layout-flow';root.style.cssText='width:600px;padding:8px;position:fixed;left:20px;top:20px;background:white;z-index:10000';
+      document.body.append(root);window.formCursorWidths=[];
+      for(let i=0;i<3;i++){const w=document.createElement('div'),input=document.createElement('input');
+        input.value='111';w.append(input);root.append(w);
+        const spec={size:'M'};let layout=FRBComponentLayoutManager.bind(w,{spec,onLayout:p=>{formCursorWidths.push(p);Object.assign(spec,p);layout.refresh(spec);}});
+      }}""")
+    form=page.locator('#form-cursor-fixture')
+    handles=form.locator('.frb-layout-form-handle')
+    form.locator('input').first.focus()
+    page.keyboard.press('End')
+    page.keyboard.press('ArrowRight')
+    assert handles.nth(0).evaluate('e=>e===document.activeElement')
+    page.keyboard.press('ArrowRight')
+    assert handles.nth(1).evaluate('e=>e===document.activeElement')
+    assert page.evaluate('formCursorWidths.length')==0
+    page.keyboard.press('Shift+ArrowLeft')
+    assert page.evaluate('formCursorWidths.at(-1).size')=='S'
+    page.keyboard.press('ArrowLeft')
+    assert handles.nth(0).evaluate('e=>e===document.activeElement')
+    form.evaluate('e=>e.remove()')
+    print('PASS: Form layout cursor moves on arrows and resizes only on Shift+arrows',flush=True)
 
     legacy=field('A',text_after='aaaa\n\n',break_after=True)+'\n\n'+field('B')
     load(legacy)
