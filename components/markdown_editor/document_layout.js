@@ -67,22 +67,13 @@ class Store{
  }
  snapshot(){return structuredClone(this.data);}
 }
+// Legacy layout dialog contract (string-valued fields) delegates all UI to
+// the common Property Grid. Formatting validation and persistence stay here.
 function dialog(title,fields,apply){
- const d=document.createElement('dialog');d.className='frb-layout-settings';d.setAttribute('aria-label',title);
- const form=document.createElement('form');form.method='dialog';const heading=document.createElement('strong');heading.textContent=title;form.append(heading);
- const inputs=new Map();
- for(const f of fields){
-  const label=document.createElement('label');label.textContent=f.label;
-  const input=document.createElement(f.options?'select':'input');
-  if(f.options){for(const [v,name] of f.options){const opt=document.createElement('option');opt.value=v;opt.textContent=name;input.append(opt);}}
-  else {input.type=f.type||'text';input.placeholder=f.placeholder||'自動';if(f.type==='number'){input.min='1';input.max='10000';input.step='1';}}
-  input.value=f.value??'';input.setAttribute('aria-label',f.label);label.append(input);form.append(label);inputs.set(f.key,input);
- }
- const actions=document.createElement('div');actions.className='frb-layout-actions';const cancel=document.createElement('button'),ok=document.createElement('button');cancel.type='button';cancel.textContent='キャンセル';ok.type='submit';ok.textContent='適用';actions.append(cancel,ok);form.append(actions);d.append(form);document.body.append(d);
- cancel.onclick=()=>d.close();d.addEventListener('close',()=>d.remove(),{once:true});
- form.onsubmit=e=>{e.preventDefault();const values={};for(const f of fields){const input=inputs.get(f.key),v=input.value.trim();const valid=!v||!f.validate||f.validate(v);input.setCustomValidity(valid?'':'入力値を確認してください');if(!valid){input.reportValidity();return;}values[f.key]=v;}d.close();apply(values);};
- for(const input of inputs.values())input.addEventListener('input',()=>input.setCustomValidity(''));
- d.showModal();return d;
+ return g.FRBPropertyGrid.dialog(title,fields.map(f=>({
+  ...f,type:f.type||'text',value:f.value??'',valueType:'string',placeholder:f.placeholder??'自動',
+  ...(f.type==='number'?{inputType:'number',min:1,max:10000,step:1}:{})
+ })),apply,{className:'frb-layout-settings',canAdd:false});
 }
 const alignmentOptions=[['','標準'],['left','左寄せ'],['center','中央寄せ'],['right','右寄せ']];
 const verticalOptions=[['','標準'],['top','上揃え'],['middle','中央揃え'],['bottom','下揃え']];

@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         save('超わがままセット定義を保存','明石分析')
         scope=page.evaluate('grid.definitionScope')
         result=page.evaluate("async()=>await request('explorer/sets',{name:'明石分析'})")
-        assert result['definition']=={'name':'明石分析','initial_mode':'aggregate','search':'明石のみ','aggregate':'月別','graph':'推移'}
+        assert result['definition']=={'name':'明石分析','initial_mode':'aggregate','search':'明石のみ','aggregate':'月別','graph':'推移','view':{'list_controls_expanded':False,'aggregate_definition_expanded':False,'result_expanded':False,'graph_expanded':True,'graph_definition_expanded':False},'sort':None}
         assert result['source_ref']['name']=='GA'
         assert result['aggregate']['view']=={'definition_expanded':False,'result_expanded':False}
         page.evaluate('grid.close(false)')

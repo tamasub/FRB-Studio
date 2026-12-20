@@ -19,3 +19,26 @@
 .frb-history-row:hover>button.frb-history-delete,.frb-history-row>button.frb-history-delete:focus-visible{opacity:.85}
 .frb-history-row>button.frb-history-delete:hover{opacity:1;color:#b33b39;background:#b33b3915}
 .frb-history-row>button.frb-history-delete:disabled{opacity:.25;cursor:default}
+
+/* Physical/registered-file selector: loaded inside its own ShadowRoot.
+   No caller-specific rules, no selectors exported into host contents. */
+.frb-kex-select-popup{padding:0}
+/* Lower only our own surface while the independent Context Menu is open. */
+.frb-kex-select-popup[data-context-open="true"]{z-index:9999}
+.frb-kex-selector{box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:8px;min-height:0;max-height:inherit;overflow:hidden;font:12px/1.4 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;color:var(--text,#263e35);background:var(--help,#f2f8f3)}
+.frb-kex-selector *{box-sizing:border-box}
+.frb-kex-selector .kex-location{font-size:11px;color:var(--muted,#637a6f);padding:0 2px 3px;border-bottom:1px solid var(--line,#bfd4c6);overflow-wrap:anywhere;flex:none}
+.frb-kex-selector .kex-notice{color:var(--text,#263e35);font-size:11px;overflow-wrap:anywhere;flex:none}
+.frb-kex-selector .kex-tools{display:flex;gap:4px;flex:none}
+.frb-kex-selector .kex-tools:empty,.frb-kex-selector [hidden]{display:none!important}
+.frb-kex-selector .kex-search{flex:none;width:100%;min-width:0;padding:6px 9px;border:1px solid var(--line,#bfd4c6);border-radius:5px;background:var(--panel,#fff);color:inherit;font:inherit}
+.frb-kex-selector .kex-list{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:1px;max-height:280px}
+.frb-kex-selector button{appearance:none;display:flex;align-items:center;gap:6px;flex:none;width:100%;min-width:0;min-height:26px;padding:5px 7px;text-align:left;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frb-kex-selector button.kex-tool{width:auto;border:1px solid var(--line,#bfd4c6)}
+.frb-kex-selector button:hover,.frb-kex-selector button:focus{background:var(--hover,#e2f0e7)}
+.frb-kex-selector button:focus-visible,.frb-kex-selector .kex-search:focus{outline:1px solid var(--accent,#2a7952);outline-offset:-1px}
+.frb-kex-selector .kex-icon,.frb-kex-selector .kex-arrow{flex:none}
+.frb-kex-selector .kex-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.frb-kex-selector .kex-arrow{margin-left:auto;opacity:.8}
+.frb-kex-selector .kex-empty{padding:5px;color:var(--muted,#637a6f)}
+.frb-kex-selector .kex-pick-current{color:var(--accent,#2a7952)}

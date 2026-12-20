@@ -4,12 +4,12 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
-import { readFile, readdir, stat, realpath }  from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { markdownStyles,markdownScripts } from '../../components/generic_editor/markdown_assets.mjs';
 import { optionsCatalog,composeOptions,saveOptions } from './options_core.mjs';
 import { createJSONBrowser } from './json_browse.mjs';
-import { portableFilePath } from '../../components/generic_editor/file_path_contract.mjs';
+import { createPathBrowser } from '../../components/keyboarder_ex_web/path_browser.mjs';
 import { composeDocument,saveDocument,prepareDocumentAction } from '../../components/generic_editor/document_core.mjs';
 
 import {explorerProfile} from './explorer_viewdef.mjs';
@@ -46,6 +46,12 @@ const jsonBrowser=createJSONBrowser([
   {label:'User設定',path:opts.userroot},
   {label:'追加許可フォルダー',path:opts.jsonroot}
 ],opts.document&&path.dirname(opts.document),expRoots);
+const pathBrowser=createPathBrowser({roots:expRoots||[],downloads:opts.downloads,drives:async()=>{
+  if(process.platform!=='win32')return [{label:'/',path:'/'}];
+  const script=path.join(path.dirname(coreArgs.systemRoot),'src','system_drives.py');
+  const {stdout}=await promisify(execFile)(process.env.FRB_DATA_PYTHON||'python',[script,'--json'],{encoding:'utf8',timeout:15000,windowsHide:true});
+  return JSON.parse(stdout);
+}});
 const quickFile=opts.quickdive;
 const treasureFolder=opts.treasurefolder;
 if(treasureFolder&&(quickFile||documentArgs))throw Error('Treasure Explorer is a separate read-only mode');
@@ -219,15 +225,12 @@ const server=http.createServer(async (req,res)=>{
       }
       return json(res,400,{error:'未登録のテーブルまたは操作'});
     }
-    if (req.method==='GET' && u.pathname==='/api/files/downloads' && documentArgs && opts.downloads) {
-      const folder=await realpath(opts.downloads);
-      const suffix=u.searchParams.get('suffix')||'';
-      if(suffix&&!/^\.[a-zA-Z0-9]+$/.test(suffix))throw Error('拡張子が不正です');
-      const entries=await readdir(folder,{withFileTypes:true});
-      const files=await Promise.all(entries.filter(e=>e.isFile()&&(!suffix||e.name.toLowerCase().endsWith(suffix.toLowerCase()))).map(async e=>{
-        const file=path.join(folder,e.name);try{return {name:e.name,path:portableFilePath(file),mtime:(await stat(file)).mtimeMs};}catch{return null;}
-      }));
-      return json(res,200,files.filter(Boolean).sort((a,b)=>b.mtime-a.mtime||a.name.localeCompare(b.name)).slice(0,2000));
+    if(req.method==='POST' && u.pathname==='/api/files/path-picker' && documentArgs){
+      if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(res,415,{error:'CONTENT_TYPE'});
+      const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>16*1024)return json(res,413,{error:'TOO_LARGE'});chunks.push(chunk);}
+      const request=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if(!['start','browse','choose'].includes(request?.action))throw Error('未登録の探索操作です。');
+      return json(res,200,await pathBrowser[request.action](request));
     }
     if(req.method==='GET' && u.pathname==='/api/images/config' && documentArgs)return json(res,200,await imageConfig(coreArgs,documentArgs.documentFile));
     if(req.method==='GET' && u.pathname==='/api/images/reference' && documentArgs)return json(res,200,await loadImageReference(await imageConfig(coreArgs,documentArgs.documentFile),documentArgs.documentFile,u.searchParams.get('path')));

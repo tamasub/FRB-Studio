@@ -1,0 +1,12 @@
+/* One caption + input + common controls, independent of Generic Editor and Markdown. */
+.frb-string-field{position:relative;display:block;min-width:0;box-sizing:border-box;text-align:left;font:12px/1.4 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
+.frb-string-field>label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
+.frb-string-field>.frb-string-field-row{display:flex;align-items:stretch;gap:5px;}
+.frb-string-field>.frb-string-field-row>input{flex:1;min-width:0;width:0;box-sizing:border-box;border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));border-radius:5px;padding:5px 8px;background:var(--control,var(--frb-bg,#fff));color:var(--text,var(--frb-fg,inherit));font:inherit;min-height:29px;}
+.frb-string-field>.frb-string-field-row>input:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:-1px;}
+.frb-markdown-editor .frb-string-field,.frb-field-widget{display:block;width:100%;white-space:normal;}
+.frb-markdown-editor .frb-string-field>.frb-component-controls{top:0;right:0;}
+.frb-markdown-editor .frb-string-field.frb-bounded-source-open>.frb-component-controls{top:3px;right:18px;}
+.frb-markdown-editor .frb-string-field.frb-bounded-source-short>.frb-component-controls{top:-26px;}
+.frb-string-field[hidden]{display:none;}
+.frb-field-error{font-size:12px;color:var(--danger,#a33);}

@@ -25,3 +25,18 @@
 .frb-data-explorer .frb-wls-aggregate-def button.frb-agg-toggle{flex:1;width:auto;min-width:0;text-align:left;padding:0 4px;font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .frb-agg-total-toggle{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px;cursor:pointer}
+
+/* Aggregate as one frame, same grammar as the graph frame: the header owns
+   the result fold, the slider button toggles the definition area inside. */
+.frb-data-explorer .frb-agg-frame-active>.frb-agg-area{border:1px solid var(--line,#dce1eb);border-bottom:none;border-radius:5px 5px 0 0;margin:3px 0 0;padding:2px 4px}
+.frb-data-explorer .frb-agg-frame-active .frb-agg-frame-head{border:none;margin:0;padding:0}
+.frb-data-explorer .frb-agg-frame-active .frb-agg-layout{border:none;border-top:1px dashed var(--line,#dce1eb);border-radius:0;margin-top:2px}
+.frb-data-explorer .frb-agg-frame-active>:is(.frb-data-controls,.frb-data-list,.frb-wls-grid-frame,.frb-data-pager){border-left:1px solid var(--line,#dce1eb);border-right:1px solid var(--line,#dce1eb);margin-top:0;margin-bottom:0;padding-left:4px;padding-right:4px;box-sizing:border-box}
+.frb-data-explorer .frb-agg-frame-active>.frb-data-list,.frb-data-explorer .frb-agg-frame-active .frb-wls-grid-frame>.frb-data-list{border-top:none;border-bottom:none;border-radius:0;margin:0}
+.frb-data-explorer .frb-agg-frame-active>.frb-data-pager{border-bottom:1px solid var(--line,#dce1eb);border-radius:0 0 5px 5px;padding-bottom:2px}
+.frb-data-explorer .frb-agg-frame-active.frb-agg-result-folded>.frb-agg-area{border-bottom:1px solid var(--line,#dce1eb);border-radius:5px}
+.frb-data-explorer .frb-wls-aggregate-def button.frb-agg-result-toggle{flex:1;width:auto;min-width:0;text-align:left;padding:0 4px;font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frb-data-explorer button.frb-def-toggle{display:grid;place-items:center;width:25px;height:23px;min-height:0!important;padding:0!important}
+.frb-data-explorer button.frb-def-toggle-on{background:#809c8b33!important}
+.frb-data-explorer .frb-agg-frame-active:has(>.frb-data-pager[hidden])>:is(.frb-data-list,.frb-wls-grid-frame){border-bottom:1px solid var(--line,#dce1eb);border-radius:0 0 5px 5px}
+.frb-data-explorer .frb-agg-frame-active>.frb-data-controls>span{display:none}

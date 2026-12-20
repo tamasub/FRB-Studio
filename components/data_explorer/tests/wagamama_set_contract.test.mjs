@@ -194,13 +194,13 @@ test('applying a named set uses existing search, aggregation, graph in order; fa
 test('capture set determines the current mode automatically and only requires relevant named refs',()=>{
  const method=boot().FRBDataExplorer.DataExplorer.prototype.captureSet;
  const grid={valid:true,lastQuery:'city=Akashi',input:{value:'city=Akashi'},setDefinitions:{selectedName:'既存'},searchDefinitions:{matchingName:()=>search.name},aggregation:{session:null,definitions:{matchingName:()=>aggregate.name}},graphPanel:{definition:null,definitions:{matchingName:()=>graph.name}}};
- assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'list',search:search.name,aggregate:null,graph:null});
+ assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'list',search:search.name,aggregate:null,graph:null,view:{list_controls_expanded:false,search_visible:true},sort:null});
  grid.input.value=grid.lastQuery='';grid.searchDefinitions.matchingName=()=>{throw Error('unexpected name validation');};
- assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'list',search:null,aggregate:null,graph:null});
+ assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'list',search:null,aggregate:null,graph:null,view:{list_controls_expanded:false,search_visible:true},sort:null});
  grid.aggregation.session={};
- assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'aggregate',search:null,aggregate:aggregate.name,graph:null});
+ assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'aggregate',search:null,aggregate:aggregate.name,graph:null,view:{list_controls_expanded:false,search_visible:true,aggregate_definition_expanded:false,result_expanded:true,graph_expanded:false,graph_definition_expanded:false,aggregate_visible:true,graph_visible:true},sort:null});
  grid.graphPanel.definition=graph;
- assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'aggregate',search:null,aggregate:aggregate.name,graph:graph.name});
+ assert.deepEqual(JSON.parse(JSON.stringify(method.call(grid))),{name:'既存',initial_mode:'aggregate',search:null,aggregate:aggregate.name,graph:graph.name,view:{list_controls_expanded:false,search_visible:true,aggregate_definition_expanded:false,result_expanded:true,graph_expanded:false,graph_definition_expanded:false,aggregate_visible:true,graph_visible:true},sort:null});
 });
 test('list mode restores raw scope; aggregate-only restores no graph and does not need a named filter',()=>{
  const method=boot().FRBDataExplorer.DataExplorer.prototype.applyNamedSet,events=[],defs=()=>({selectedName:'元'}),parent={session:null};
@@ -210,21 +210,71 @@ test('list mode restores raw scope; aggregate-only restores no graph and does no
  events.length=0;method.call(grid,{definition:{name:'集計',initial_mode:'aggregate',search:null,aggregate:aggregate.name,graph:null},search:null,aggregate,graph:null});
  assert.deepEqual(events,['all','enter',aggregate.name,'clearGraph']);assert.equal(grid.graphPanel.definitions.selectedName,null);
 });
+test('set view and sort snapshots persist and are re-asserted over child state on apply',()=>fixture(async(args)=>{
+ await saveChildren(args,'A');
+ const view={list_controls_expanded:false,aggregate_definition_expanded:false,result_expanded:false,graph_expanded:true,graph_definition_expanded:false,search_visible:false,aggregate_visible:true,graph_visible:false};
+ const sort={field:'__frb_count',desc:true};
+ const withState={name:'表示付き',initial_mode:'aggregate',search:search.name,aggregate:aggregate.name,graph:graph.name,view,sort};
+ await store(args,'A',{kind:'set',definition:withState});
+ assert.deepEqual((await resolve(args,withState.name)).definition,withState);
+ await assert.rejects(store(args,'A',{kind:'set',definition:{...withState,view:{result_expanded:'no'}}}),/不正/);
+ await assert.rejects(store(args,'A',{kind:'set',definition:{...withState,view:{search_visible:'no'}}}),/不正/);
+ for(const bad of [{field:'x'}, {field:'x',desc:'yes'}, {desc:true}, {field:'',desc:false}, {field:'x',desc:false,extra:1}, 'x', 3])
+  await assert.rejects(store(args,'A',{kind:'set',definition:{...withState,sort:bad}}),/ソート指定が不正/);
+ // Explicit null sort persists (clears a previously saved sort on re-save).
+ await store(args,'A',{kind:'set',definition:{...withState,sort:null}});
+ assert.equal((await resolve(args,withState.name)).definition.sort,null);
+ const method=boot().FRBDataExplorer.DataExplorer.prototype.applyNamedSet,defs=()=>({selectedName:'元'});
+ // Children claim everything open; the set snapshot says closed result.
+ const openAggregate={...aggregate,view:{definition_expanded:true,result_expanded:true}};
+ const openGraph={...graph,view:{expanded:true,definition_expanded:true}};
+ const grid={fields:[{field:'month',type:'text'},{field:'__frb_count',type:'number'}],hits:[{r:{month:'2026-11',__frb_count:10},i:0},{r:{month:'2026-12',__frb_count:30},i:1},{r:{month:'2026-10',__frb_count:20},i:2}],page:2,sort:null,
+  sortHits(){const f=this.fields.find(f=>f.field===this.sort?.field);if(f)this.hits.sort((a,b)=>(a.r[f.field]-b.r[f.field])*(this.sort.desc?-1:1)||a.i-b.i);},
+  drawRows(){this.drawn=this.hits.map(h=>h.r.__frb_count);},
+  searchDefinitions:{...defs(),apply(){}},aggregation:{definitions:defs(),session:null,stack:[],capture(){return {session:null};},enter(){this.session={expanded:true};},applyDefinition(){this.session.expanded=true;},restore(){},paint(){}},graphPanel:{definitions:defs(),captureState(){return {};},applyDefinition(){this.expanded=true;this.editing=true;this.folded=false;},clearDefinition(){},restoreState(){},sync(){}},setDefinitions:defs(),paintSetName(){},setMessage(){},syncListControls(){},listControlsExpanded:true};
+ method.call(grid,{definition:withState,search,aggregate:openAggregate,graph:openGraph});
+ assert.equal(grid.aggregation.session.expanded,false);
+ assert.equal(grid.graphPanel.folded,true);
+ assert.equal(grid.graphPanel.expanded,true);
+ assert.equal(grid.graphPanel.editing,false);
+ assert.equal(grid.listControlsExpanded,false);
+ assert.deepEqual(JSON.parse(JSON.stringify(grid.sectionVisible)),{search:false,aggregate:true,graph:false});
+ assert.deepEqual(JSON.parse(JSON.stringify(grid.sort)),sort);
+ assert.deepEqual(grid.drawn,[30,20,10]);
+ assert.equal(grid.page,0);
+ // Saved column gone: sort drops silently to the initial order.
+ grid.hits=[{r:{month:'2026-11',__frb_count:10},i:0},{r:{month:'2026-12',__frb_count:30},i:1}];
+ method.call(grid,{definition:{...withState,sort:{field:'gone',desc:false}},search,aggregate:openAggregate,graph:openGraph});
+ assert.equal(grid.sort,null);
+ assert.deepEqual(grid.drawn,[10,30]);
+ // Explicit null clears; a legacy set without the sort key leaves order alone.
+ grid.sort={field:'month',desc:false};
+ method.call(grid,{definition:{...withState,sort:null},search,aggregate:openAggregate,graph:openGraph});
+ assert.equal(grid.sort,null);
+ grid.sort={field:'month',desc:true};
+ const legacy={name:'旧セット',initial_mode:'aggregate',search:search.name,aggregate:aggregate.name,graph:graph.name};
+ method.call(grid,{definition:legacy,search,aggregate:openAggregate,graph:openGraph});
+ assert.deepEqual(grid.sort,{field:'month',desc:true});
+ // Legacy sets without visibility keys reproduce with every section visible.
+ assert.deepEqual(JSON.parse(JSON.stringify(grid.sectionVisible)),{search:true,aggregate:true,graph:true});
+}));
 test('compact controls are reversible and never hide aggregation controls',()=>{
  const method=boot().FRBDataExplorer.DataExplorer.prototype.syncListControls;
- const grid={panel:node(),listControlToggle:node(),listControlsExpanded:false,aggregation:{session:null}};
+ const grid={panel:node(),listControlToggle:node(),listControlsExpanded:false,mode:'view',aggregation:{session:null}};
  const hidden=()=>grid.panel.classList.contains('frb-wls-list-controls-hidden');
  method.call(grid);assert.equal(hidden(),true);assert.equal(grid.listControlToggle.hidden,false);assert.equal(grid.listControlToggle.attrs['aria-expanded'],'false');
  grid.listControlsExpanded=true;method.call(grid);assert.equal(hidden(),false);assert.equal(grid.listControlToggle.attrs['aria-expanded'],'true');
  grid.listControlsExpanded=false;grid.aggregation.session={};method.call(grid);assert.equal(hidden(),false);assert.equal(grid.listControlToggle.hidden,true);
  grid.aggregation.session=null;method.call(grid);assert.equal(hidden(),true);assert.equal(grid.listControlToggle.hidden,false);
+ // Edit mode always shows the list controls (search + count/output row).
+ grid.mode='edit';method.call(grid);assert.equal(hidden(),false);assert.equal(grid.listControlToggle.hidden,true);
 });
 test('graph area hidden on raw list and shown for aggregation; explicitly supplied host graph remains supported',()=>{
  const {FRBWagamamaListSetGraph:G}=boot();
  const count=node();count.parentElement=node();const grid={aggregation:{session:null},count,list:node(),pager:node(),gridFrame:node(),fields:[{field:'x',type:'text'},{field:'y',type:'number'}],hits:[{r:{x:'a',y:1}}],features:{definitionPersistence:true}};
  const g=Object.assign(Object.create(G.prototype),{grid,session:null,externalGraph:false,section:node(),toggle:node(),options:node(),plot:node(),body:node(),open:node(),settings:node(),definitions:{plus:node(),select:node()},expanded:false,folded:true});
  g.sync();assert.equal(g.section.hidden,true);assert.equal(g.toggle.hidden,true);assert.equal(g.folded,false);assert.equal(grid.gridFrame.classList.contains('frb-wls-result-folded'),false);
- grid.aggregation.session={};g.sync();assert.equal(g.section.hidden,false);assert.equal(g.toggle.hidden,false);
+ grid.aggregation.session={};g.sync();assert.equal(g.section.hidden,false);assert.equal(g.toggle.hidden,true); // result fold is owned by the aggregate frame header
  grid.aggregation.session=null;g.sync();assert.equal(g.section.hidden,true);
  g.externalGraph=true;g.definition={type:'bar',x:'x',y:['y']};g.expanded=false;g.sync();assert.equal(g.section.hidden,false);assert.equal(g.toggle.hidden,false);
 });
@@ -236,4 +286,77 @@ test('pager has no visible row for zero or one page and returns at 101 matches',
   assert.equal(grid.pager.hidden,n<=100);assert.equal(grid.resultGrid.result.pageRows.length,Math.min(n,100));
   assert.equal(grid.pager.children[0].disabled,true);assert.equal(grid.pager.children[2].disabled,n<=100);
  }
+});
+
+test('capture set records eye-off sections; mode is not part of the set data',()=>{
+ const method=boot().FRBDataExplorer.DataExplorer.prototype.captureSet;
+ const grid={valid:true,lastQuery:'',input:{value:''},mode:'view',sectionVisible:{search:false,aggregate:false,graph:true},setDefinitions:{selectedName:'既存'},searchDefinitions:{matchingName:()=>search.name},aggregation:{session:{expanded:true},definitions:{matchingName:()=>aggregate.name}},graphPanel:{definition:graph,folded:false,expanded:true,editing:false,definitions:{matchingName:()=>graph.name}}};
+ const captured=JSON.parse(JSON.stringify(method.call(grid)));
+ assert.equal(captured.view.search_visible,false);
+ assert.equal(captured.view.aggregate_visible,false);
+ assert.equal(captured.view.graph_visible,true);
+ assert.equal(Object.hasOwn(captured,'mode'),false);
+ assert.equal(Object.hasOwn(captured.view,'mode'),false);
+});
+test('mountArray reproduces snapshot ViewDef visible fields',()=>{
+  assert.match(readFileSync(new URL('../data_explorer.js',import.meta.url),'utf8'),/snap\.visibleFields\.map\(v=>this\.fields\.find/);
+});
+test('edit capability follows mode, not host: save/select/output/columns/selection',()=>{
+ const {DataExplorer:D}=boot().FRBDataExplorer;
+ const defs=()=>({plus:node(),select:node()});
+ const grid={mode:'view',definitionRequest:async()=>{},features:{columns:true,output:true},outputPolicy:{columns:true},cols:node(),selectAllButton:node(),clearSelectionButton:node(),selectionMode:'multiple',panel:{dataset:{}},searchDefinitions:defs(),aggregation:{definitions:defs(),sync(){}},graphPanel:{definitions:defs()},setDefinitions:defs(),setBar:node(),outputControl:{update(){this.groupHidden=grid.mode==='view';}},effectiveSelectionMode:D.prototype.effectiveSelectionMode};
+ const sync=()=>D.prototype.syncEditCapabilities.call(grid);
+ sync();
+ for(const d of [grid.searchDefinitions,grid.aggregation.definitions,grid.graphPanel.definitions,grid.setDefinitions])assert.equal(d.plus.hidden&&d.select.hidden,true);
+ assert.equal(grid.cols.hidden,true);assert.equal(grid.selectAllButton.hidden,true);
+ assert.equal(grid.panel.dataset.selectionMode,'none');assert.equal(grid.setBar.hidden,false);
+ grid.mode='edit';sync();
+ for(const d of [grid.searchDefinitions,grid.aggregation.definitions,grid.graphPanel.definitions,grid.setDefinitions])assert.equal(d.plus.hidden||d.select.hidden||d.plus.disabled,false);
+ assert.equal(grid.cols.hidden,false);assert.equal(grid.selectAllButton.hidden,false);
+ assert.equal(grid.panel.dataset.selectionMode,'multiple');
+ // No port supplied by the host: controls stay hidden even in edit mode.
+ grid.definitionRequest=null;sync();
+ assert.equal(grid.setDefinitions.plus.hidden,true);
+});
+test('Forger mount supplies the same ports as the treasure box',()=>{
+ const asset=readFileSync(new URL('../wagamama_asset.js',import.meta.url),'utf8');
+ assert.match(asset,/definitionRequest:request,outputRequest:request/);
+ assert.match(asset,/selectionMode:'multiple'/);
+ assert.doesNotMatch(asset,/definitionPersistence:false/);
+ assert.match(asset,/profileAdapter:adapter/);
+ assert.match(asset,/registrationRef:resolved\.source_ref/);
+ const explorer=readFileSync(new URL('../data_explorer.js',import.meta.url),'utf8');
+ assert.match(explorer,/registrationRef\|\|source\?\.registration_ref/);
+ assert.match(explorer,/setOutputPolicy\(\{template:hasTemplate,value:false,columns:!hasTemplate\}\)/);
+});
+
+test('back navigation separates place (breadcrumb link) from history (round arrow)',()=>{
+  const explorer=readFileSync(new URL('../data_explorer.js',import.meta.url),'utf8');
+  const aggregation=readFileSync(new URL('../../data_aggregation/aggregation_explorer.js',import.meta.url),'utf8');
+  assert.doesNotMatch(explorer,/‹ 宝箱へ/);
+  assert.match(explorer,/paintCrumb\(\[\{label:'宝箱',onclick:/);
+  // Only the treasure-box segment is a link; the parent source is text.
+  assert.doesNotMatch(explorer,/label:rootSource\.name,onclick/);
+  assert.match(explorer,/frb-wls-history-back/);
+  assert.match(aggregation,/setHistoryBack/);
+  assert.doesNotMatch(aggregation,/button\('戻る'/);
+});
+test('round button is resident: back arrow with history, reload without',()=>{
+  const explorer=readFileSync(new URL('../data_explorer.js',import.meta.url),'utf8');
+  const asset=readFileSync(new URL('../wagamama_asset.js',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../data_explorer.css',import.meta.url),'utf8');
+  // Never hidden just for lacking history; the icon switches instead.
+  assert.doesNotMatch(explorer,/historyBack\.hidden=!handler/);
+  assert.match(explorer,/dataset\.action=back\?'back':'reload'/);
+  assert.match(explorer,/最新の定義とデータで更新/);
+  // Document host supplies reload through the port and drops its own
+  // refresh button; the treasure box reloads its current source itself.
+  assert.match(asset,/onReload:load/);
+  assert.doesNotMatch(asset,/frb-logos-set-refresh/);
+  assert.doesNotMatch(css,/frb-logos-set-refresh/);
+  assert.match(explorer,/reloadTreasure\(\)/);
+  assert.match(explorer,/selectSet\(\{name\}\)/);
+  // Breadcrumb link is calm: plain colour, underline only on hover.
+  assert.doesNotMatch(css,/frb-data-crumb-link\{[^}]*#7956bb/);
+  assert.match(css,/frb-data-crumb-link:hover\{text-decoration:underline\}/);
 });

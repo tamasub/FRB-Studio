@@ -1,0 +1,56 @@
+/* Shared Property Grid. frb-doc-* hooks remain for existing Markdown/DOM clients. */
+/* Stable three-column geometry; controls overlay, never push the document. */
+.frb-property-grid.frb-doc-properties{display:block;border:1px solid #ccd2df;border-radius:8px;padding:8px 12px;margin:4px 0 2px;white-space:normal;font:13px/1.5 system-ui,sans-serif}
+.frb-doc-properties-head{display:block;font-weight:600;margin-bottom:5px}
+.frb-doc-property{display:grid;grid-template-columns:minmax(65px,110px) minmax(0,1fr) 44px;gap:6px;align-items:center;border-top:1px solid #8883;padding:3px 0;min-height:24px}
+.frb-doc-property-key{opacity:.65;overflow-wrap:anywhere}.frb-doc-property-value{min-width:0;position:relative;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.5;min-height:19.5px}
+.frb-doc-property-value[tabindex]{cursor:text}.frb-doc-property-input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;font:inherit!important;line-height:inherit;color:inherit;background:var(--frb-bg,#fff);border:0;padding:0!important;margin:0;min-height:0!important;outline:1px solid #d99b35;outline-offset:-1px;border-radius:3px}
+.frb-doc-property-row-actions{display:flex;justify-content:flex-end;gap:2px;opacity:0}.frb-doc-property:hover .frb-doc-property-row-actions,.frb-doc-property:focus-within .frb-doc-property-row-actions{opacity:1}
+.frb-doc-property-row-actions button,.frb-doc-property-add button{border:0;background:transparent;color:inherit;padding:0 3px;cursor:pointer;font:inherit;min-height:0}.frb-doc-property-add{display:block}.frb-doc-property-add button{opacity:.7}
+
+.frb-property-grid.frb-doc-properties{border:0;padding:2px 0 0;color:var(--frb-fg)}
+.frb-doc-properties-head{display:block;width:100%;text-align:left;color:var(--frb-muted);background:transparent;border:0;padding:0;font:600 13px/1.5 system-ui;cursor:pointer}
+.frb-doc-properties-body{display:block}.frb-doc-properties-body[hidden]{display:none!important}
+.frb-doc-tags{display:flex;flex-wrap:wrap;gap:3px;white-space:normal;align-items:center}.frb-doc-tag{display:inline-flex;align-items:center;gap:3px;max-width:100%;overflow-wrap:anywhere;background:var(--frb-code);border-radius:10px;padding:0 6px;color:var(--frb-fg);font-size:12px}.frb-doc-tag button{background:transparent;border:0;padding:0 2px;color:inherit;font:inherit;cursor:pointer}.frb-doc-tag-add{color:var(--frb-muted);padding:0 4px}.frb-doc-property-edit .frb-doc-tags{overflow:hidden}.frb-doc-property-input{color-scheme:inherit}
+
+.frb-doc-property-edit .frb-doc-tags{overflow:visible;z-index:4}.frb-doc-tag-input{inset:auto;height:19.5px!important;max-width:100%;padding:0 4px!important;background:var(--frb-bg,#fff);z-index:5}
+
+/* Property tags: compact rounded pills, independent of the editor's code surface. */
+.frb-doc-tags{gap:5px;}
+.frb-doc-tag{--frb-tag-bg:#eee9fa;--frb-tag-hover:#e1d6f5;--frb-tag-fg:#7752b0;background:var(--frb-tag-bg);color:var(--frb-tag-fg);border-radius:999px;padding:0 7px;line-height:1.5;transition:background-color .12s;}
+.frb-markdown-editor[data-theme=dark] .frb-doc-tag{--frb-tag-bg:#403653;--frb-tag-hover:#554469;--frb-tag-fg:#cfb9f6;}
+.frb-doc-tag:hover,.frb-doc-tag:focus-within{background:var(--frb-tag-hover);}
+.frb-doc-tag button:hover{background:transparent;color:inherit;opacity:.7;}
+
+/* Type glyphs use the existing key column, without moving value controls. */
+.frb-doc-property-key{display:flex;align-items:center;gap:6px;min-width:0;}
+.frb-doc-property-key-label{min-width:0;overflow-wrap:anywhere;}
+.frb-doc-property-icon{width:15px;height:15px;flex:none;vertical-align:middle;}
+.frb-doc-property-value.frb-doc-date-value{display:flex;align-items:center;gap:5px;}
+.frb-doc-date-button{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none;padding:0!important;border:0;background:transparent;color:var(--frb-muted);cursor:pointer;}
+.frb-doc-date-button:hover{color:var(--frb-accent);background:transparent;}
+.frb-doc-date-input{width:min(150px,100%);padding:0 3px 0 23px!important;}
+.frb-doc-date-input::-webkit-calendar-picker-indicator{position:absolute;left:2px;top:50%;transform:translateY(-50%);margin:0;padding:0;width:16px;height:16px;cursor:pointer;}
+.frb-doc-boolean{display:block;width:15px!important;height:15px;margin:2px 0;accent-color:var(--frb-accent);cursor:pointer;}
+.frb-doc-boolean:disabled{cursor:default;}
+
+/* Property values are selectable without entering edit mode or shifting rows. */
+.frb-doc-property-value,.frb-doc-property-value .frb-doc-tag{user-select:text;-webkit-user-select:text;}
+.frb-doc-tag button,.frb-doc-tag-add{user-select:none;-webkit-user-select:none;}
+
+/* Modal and embedded share the row geometry, glyphs and value appearance.
+   The modal keeps all draft editors visible and commits only on Apply. */
+.frb-property-grid-dialog{color:var(--frb-fg,CanvasText);background:var(--frb-bg,Canvas);border:1px solid #8888;border-radius:8px;padding:12px;box-sizing:border-box;width:min(420px,90vw);max-width:90vw;font:13px/1.5 system-ui,sans-serif}
+.frb-property-grid-dialog form{display:grid;gap:8px;margin:0}
+.frb-property-grid-dialog .frb-property-grid-mount{min-width:0}
+.frb-property-grid-draft.frb-doc-properties{margin:0;padding:0;color:inherit}
+.frb-property-grid-draft .frb-doc-property{grid-template-columns:minmax(90px,42%) minmax(0,1fr) 18px;gap:6px;padding:3px 0}
+.frb-property-grid-draft .frb-doc-property-value{display:flex;align-items:center;overflow:visible;min-height:24px}
+.frb-property-grid-draft .frb-doc-property-input{position:static;inset:auto;display:block;min-height:24px!important;height:24px;width:100%;padding:2px 4px!important;border:1px solid #8885;border-radius:3px;outline:0;background:transparent}
+.frb-property-grid-draft .frb-doc-property-input:focus{outline:1px solid #d99b35;outline-offset:-1px}
+.frb-property-grid-draft input[type=checkbox].frb-doc-property-input{width:15px;height:15px;min-height:15px!important;accent-color:var(--frb-accent,#28734d)}
+.frb-property-grid-draft .frb-doc-date-input{padding-left:4px!important}
+.frb-property-grid-draft .frb-doc-date-input::-webkit-calendar-picker-indicator{position:static;transform:none}
+.frb-property-grid-draft .frb-doc-property-add{display:block}
+.frb-property-grid-actions{display:flex;justify-content:flex-end;gap:8px}
+.frb-property-grid-actions button{font:inherit;padding:4px 10px;cursor:pointer}

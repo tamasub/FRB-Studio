@@ -10,6 +10,7 @@ const kinds=['search','aggregate','graph','set'];
 // The repository location is owned here, never by a UI component.
 export const wagamamaRoot=({userRoot})=>path.join(path.dirname(userRoot),'UserData','WagamamaListSet');
 function nameOf(name){if(!str(name,120)||!name.trim())throw Error('定義名称が不正です');return name.trim();}
+function sortOf(value){if(value===undefined)return undefined;if(value===null)return null;if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['field','desc'].includes(k))||!str(value.field,512)||typeof value.desc!=='boolean')throw Error('ソート指定が不正です');return {field:value.field,desc:value.desc};}
 function viewOf(value,keys){if(value===undefined)return undefined;if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)||typeof value[k]!=='boolean'))throw Error('展開状態が不正です');return Object.fromEntries(keys.filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]]));}
 function normalize(kind,d){
  if(!d||!str(d.name,120)||!d.name.trim())throw Error('定義名称が不正です');
@@ -20,14 +21,16 @@ function normalize(kind,d){
   return {name,type:d.type,x:d.x,y:d.y,title:d.title,...(view===undefined?{}:{view})};
  }
  if(kind==='set'){
+  const view=viewOf(d.view,['list_controls_expanded','aggregate_definition_expanded','result_expanded','graph_expanded','graph_definition_expanded','search_visible','aggregate_visible','graph_visible']);
+  const sort=sortOf(d.sort);
   // Old assets had all three references and no mode. Preserve their shape.
-  if(d.initial_mode===undefined)return {name,search:nameOf(d.search),aggregate:nameOf(d.aggregate),graph:nameOf(d.graph)};
+  if(d.initial_mode===undefined)return {name,search:nameOf(d.search),aggregate:nameOf(d.aggregate),graph:nameOf(d.graph),...(view===undefined?{}:{view}),...(sort===undefined?{}:{sort})};
   const mode=d.initial_mode;if(!['list','aggregate'].includes(mode))throw Error('初期表示モードが不正です');
   const optionalName=v=>v==null?null:nameOf(v),search=optionalName(d.search),aggregate=optionalName(d.aggregate),graph=optionalName(d.graph);
   if(graph&&!aggregate)throw Error('グラフ定義には集計定義が必要です');
   if(mode==='list'&&(aggregate||graph))throw Error('一覧モードには集計・グラフ定義を指定できません');
   if(mode==='aggregate'&&!aggregate)throw Error('集計モードには集計定義が必要です');
-  return {name,initial_mode:mode,search,aggregate,graph};
+  return {name,initial_mode:mode,search,aggregate,graph,...(view===undefined?{}:{view}),...(sort===undefined?{}:{sort})};
  }
  if(kind==='search'){if(!str(d.query,8192)||!d.query.trim())throw Error('検索条件が不正です');return {name,query:d.query};}
  if(kind!=='aggregate'||!Array.isArray(d.dimensions)||d.dimensions.length>64||d.dimensions.some(x=>!str(x,512))||new Set(d.dimensions).size!==d.dimensions.length||!Array.isArray(d.metrics)||!d.metrics.length||d.metrics.length>65)throw Error('集計定義が不正です');

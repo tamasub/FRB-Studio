@@ -25,3 +25,7 @@
 .frb-component-controls>button:hover,.frb-component-controls>button:focus-visible{background:color-mix(in srgb,var(--frb-accent,#7954b3) 15%,var(--frb-bg,#fff));color:var(--frb-accent,#7954b3);}
 .frb-component-controls>.frb-source-expand[hidden]{display:none!important;}
 .frb-component-controls>.frb-source-expand svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;}
+/* Hover controls can also be hosted by a non-Markdown Form component. */
+.frb-component-hover-host{position:relative;}
+.frb-component-hover-host>.frb-component-controls{position:absolute;top:0;right:0;z-index:7;opacity:0;pointer-events:none;transition:opacity .1s;}
+.frb-component-hover-host:hover>.frb-component-controls,.frb-component-hover-host:focus-within>.frb-component-controls{opacity:1;pointer-events:auto;}

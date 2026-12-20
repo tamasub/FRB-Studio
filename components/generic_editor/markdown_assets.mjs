@@ -1,3 +1,28 @@
+// One field asset manifest: browser and server share these registered strategy modules.
+export const fieldStrategyScripts=[
+  "/components/editor_contract/field_registry.js",
+  "/components/editor_contract/string_field.js",
+  "/components/keyboarder_ex_web/path_field.js",
+  "/components/text_box/text_box.js"
+];
+const fieldComponentStyles=[
+  "/components/editor_contract/string_field.css",
+  "/components/keyboarder_ex_web/path_field.css"
+];
+export const fieldStyles=[
+  "/components/context_menu/context_menu.css",
+  "/components/markdown_core/markdown_core.css",
+  "/components/property_grid/property_grid.css",
+  "/components/keyboarder_ex_web/keyboarder_ex_web.css",
+  ...fieldComponentStyles
+];
+export const fieldScripts=[
+  "/components/context_menu/context_menu.js",
+  "/components/markdown_core/markdown_core.js",
+  "/components/property_grid/property_grid.js",
+  "/components/keyboarder_ex_web/keyboarder_ex_web.js",
+  ...fieldStrategyScripts
+];
 // Shared explicit browser asset list. Load only when a Markdown field is used.
 export const markdownStyles = [
   "/components/markdown_editor/vendor/codemirror/codemirror.css",
@@ -14,7 +39,7 @@ export const markdownStyles = [
   "/components/diagram_component/diagram_component.css",
   "/components/comment_component/comment_component.css",
   "/components/layout_core/layout_core.css",
-  "/components/document_properties/document_properties.css",
+  "/components/property_grid/property_grid.css",
   "/components/slash_menu/slash_menu.css",
   "/components/grid/grid.css",
   "/wwwroot/js/components/choice_combo/choice_combo.css",
@@ -22,6 +47,7 @@ export const markdownStyles = [
   "/components/wagamama_graph/wagamama_graph.css",
   "/components/data_aggregation/aggregation_explorer.css",
   "/components/keyboarder_ex_web/keyboarder_ex_web.css",
+  ...fieldComponentStyles,
   "/components/logos_editor/logos_editor.css"
 ];
 export const markdownScripts = [
@@ -39,8 +65,10 @@ export const markdownScripts = [
   "/components/diagram_component/diagram_component.js",
   "/components/comment_component/comment_component.js",
   "/components/layout_core/layout_core.js",
+  "/components/property_grid/property_grid.js",
   "/components/document_properties/document_properties.js",
   "/components/keyboarder_ex_web/keyboarder_ex_web.js",
+  ...fieldStrategyScripts,
   "/components/slash_menu/slash_menu.js",
   "/components/function_registry/function_registry.js",
   "/components/function_registry/supported_functions.js",
@@ -73,3 +101,4 @@ export const markdownScripts = [
   "/wwwroot/js/lib/purify.min.js",
   "/components/data_explorer/html_preview.js"
 ];
+

@@ -193,7 +193,7 @@
 .frb-data-explorer .frb-wagamama-list-set .frb-data-search{display:flex;flex-direction:column;gap:3px;margin:3px 0 5px;min-width:0;flex:none}
 .frb-wls-search-box{--wls-scrollbar:0px;position:relative;display:flex;min-width:0;border:1px solid var(--line,#c9d1df);border-radius:5px;background:var(--panel,#fff);box-sizing:border-box}
 .frb-wls-search-box:focus-within{border-color:#78a78c}
-.frb-data-explorer .frb-wls-search-input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:26px;height:26px;max-height:150px;resize:vertical;overflow:auto;padding:3px 124px 3px 7px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;line-height:18px;outline:none;scrollbar-gutter:auto}
+.frb-data-explorer .frb-wls-search-input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:26px;height:26px;max-height:150px;resize:vertical;overflow:auto;padding:3px 149px 3px 7px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;line-height:18px;outline:none;scrollbar-gutter:auto}
 .frb-wls-search-tools{position:absolute;right:calc(11px + var(--wls-scrollbar));top:1px;display:flex;align-items:center;gap:0;pointer-events:none;height:23px;z-index:1}
 .frb-data-explorer .frb-wls-search-tools > :is(button,select),.frb-data-explorer .frb-wls-aggregate-def :is(button,select){pointer-events:auto;box-sizing:border-box;min-height:0;height:23px;min-width:0;width:25px;border:0!important;border-radius:3px;background:transparent!important;color:inherit!important;box-shadow:none;font:600 14px/1 system-ui,sans-serif;padding:0;text-align:center;cursor:pointer}
 .frb-data-explorer .frb-wls-search-tools > :is(button,select):hover,.frb-data-explorer .frb-wls-aggregate-def :is(button,select):hover{background:#809c8b26!important}
@@ -264,9 +264,47 @@
 
 .frb-logos-set-content{position:relative}
 .frb-logos-set-status:empty{display:none}
-.frb-logos-set-content>.frb-logos-set-refresh{position:absolute;top:2px;right:2px;z-index:7;width:24px;height:23px;display:grid;place-items:center;padding:0;border:1px solid var(--line,#c9d1df);border-radius:5px;background:var(--panel,#fff);color:inherit;font:inherit;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s ease}
-.frb-logos-set-content:hover>.frb-logos-set-refresh,.frb-logos-set-refresh:focus-visible,.frb-logos-set-content:has(>.frb-logos-set-status[role=alert])>.frb-logos-set-refresh{opacity:1;pointer-events:auto}
-@media (hover:none){.frb-logos-set-content>.frb-logos-set-refresh{opacity:1;pointer-events:auto}}
-@media (prefers-reduced-motion:reduce){.frb-logos-set-content>.frb-logos-set-refresh{transition:none}}
-.frb-logos-set-refresh:disabled{cursor:default}
-.frb-logos-set-refresh:hover:not(:disabled){border-color:#78a78c}
+.frb-logos-set-status[role=alert]{cursor:pointer}
+/* Operation modes (edit/view) and section visibility (eye). The eye state is
+   set-definition data; the mode is session state. Edit mode ghosts eye-off
+   sections so they stay editable; view mode removes them. The set bar with
+   the mode buttons is never hidden by either. */
+.frb-data-explorer .frb-wls-set-bar .frb-wls-mode-button{display:grid;place-items:center;flex:none;width:25px;height:23px;padding:0;border:0!important;background:transparent!important;color:inherit;opacity:.55}
+.frb-data-explorer .frb-wls-set-bar .frb-wls-mode-button.frb-wls-mode-on{opacity:1;background:#809c8b33!important;border-radius:3px}
+.frb-data-explorer button.frb-wls-eye-button{display:grid;place-items:center;flex:none;width:25px;height:23px;padding:0;border:0!important;background:transparent!important;color:inherit;box-shadow:none}
+.frb-data-explorer button.frb-wls-eye-button.frb-wls-eye-off{opacity:.5}
+.frb-data-explorer .frb-wls-mode-view.frb-wls-hide-search>.frb-data-search{display:none!important}
+.frb-data-explorer .frb-wls-mode-view.frb-wls-hide-aggregate>:is(.frb-agg-area,.frb-agg-bar,.frb-data-controls,.frb-data-list,.frb-wls-grid-frame,.frb-data-pager,.frb-wls-result-toggle){display:none!important}
+.frb-data-explorer .frb-wls-mode-view.frb-wls-hide-graph>.frb-wls-graph{display:none!important}
+.frb-data-explorer .frb-wls-mode-edit.frb-wls-ghost-search>.frb-data-search{opacity:.45;outline:1px dashed var(--line,#c9d1df);outline-offset:2px;border-radius:5px}
+.frb-data-explorer .frb-wls-mode-edit.frb-wls-ghost-aggregate>:is(.frb-agg-area,.frb-data-controls,.frb-data-list,.frb-wls-grid-frame,.frb-data-pager){opacity:.45}
+.frb-data-explorer .frb-wls-mode-edit.frb-wls-ghost-aggregate>.frb-agg-area{outline:1px dashed var(--line,#c9d1df);outline-offset:1px}
+.frb-data-explorer .frb-wls-mode-edit.frb-wls-ghost-graph>.frb-wls-graph{opacity:.45;border-style:dashed}
+
+/* Round button: pale grey circle, no border, resident left of the set
+   title frame. Back arrow with drill history, reload without. */
+.frb-wls-set-bar-row{display:flex;align-items:center;gap:8px}
+.frb-wls-set-bar-row>.frb-wls-set-bar{flex:1;min-width:0}
+.frb-data-explorer .frb-wls-history-back{display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:#e8ebf0;color:inherit;cursor:pointer}
+.frb-data-explorer .frb-wls-history-back:hover{background:#d8dde6}
+.frb-data-explorer .frb-wls-history-back[hidden]{display:none!important}
+.frb-data-explorer .frb-wls-history-back:disabled{opacity:.5;cursor:default}
+/* No set selected: the bar keeps its controls (mode, save/select) but
+   drops the empty frame so it does not read as a blank title row. */
+.frb-data-explorer .frb-wls-set-bar-empty{border-color:transparent;background:transparent;box-shadow:none}
+.dark .frb-data-explorer .frb-wls-history-back{background:#3a3d47}
+.dark .frb-data-explorer .frb-wls-history-back:hover{background:#494d5a}
+/* Breadcrumb: only the first segment (treasure box) is a link, and it
+   looks like plain text until hovered. */
+.frb-data-explorer .frb-data-crumb-link{padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.frb-data-explorer .frb-data-crumb-link:hover{text-decoration:underline}
+
+/* Round back/reload button: keep it a circle against generic button rules. */
+.frb-wls .frb-wls-history-back,.frb-data-explorer .frb-wls-history-back{border-radius:50%!important}
+/* The set bar shares .frb-wls-aggregate-def, whose margin-bottom:4px is
+   meant as spacing below a standalone bar. Inside the flex row that margin
+   counts into the bar's outer height, so align-items:center centres the
+   outer box and the visible frame sits 2px above the round button.
+   Move the spacing to the row itself. */
+.frb-wls-set-bar-row{margin-bottom:4px}
+.frb-wls-set-bar-row>.frb-wls-set-bar{margin-bottom:0}

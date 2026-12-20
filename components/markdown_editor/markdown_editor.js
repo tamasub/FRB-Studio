@@ -335,7 +335,7 @@
       this.root.addEventListener('click',e=>{const link=external(e);if(link){e.preventDefault();e.stopPropagation();global.FRBMarkdownCore.openLink(link.dataset.frbLink);}},true);
       // The shared menu owns the right-click gesture. Do not let CM's native
       // right mousedown focus its hidden textarea or move the visible viewport.
-      const ownsContext=e=>!e.target.closest('.frb-logos-block,[data-document-layout=true],.frb-inline-value-input,.frb-fieldset-legend-input,.frb-image-source-input')&&e.target.closest('.frb-markdown-editor')===this.root&&!this.root.contains(e.target.closest('.frb-grid'))&&!(e.target.closest('.frb-doc-properties,.frb-layout-widget')&&!this.options.compact)&&!!global.FRBMarkdownSnippets&&!!global.FRBContextMenu;
+      const ownsContext=e=>!e.target.closest('.frb-logos-block,.frb-field-widget,[data-document-layout=true],.frb-inline-value-input,.frb-fieldset-legend-input,.frb-image-source-input')&&e.target.closest('.frb-markdown-editor')===this.root&&!this.root.contains(e.target.closest('.frb-grid'))&&!(e.target.closest('.frb-doc-properties,.frb-layout-widget')&&!this.options.compact)&&!!global.FRBMarkdownSnippets&&!!global.FRBContextMenu;
       this.root.addEventListener('mousedown',e=>{if(e.button===2&&ownsContext(e)&&!e.target.closest('input,textarea,button,select')){e.preventDefault();e.stopPropagation();}},true);
       this._contextHandler=e=>{if(!ownsContext(e))return;const catalog=global.FRBMarkdownSnippets;e.preventDefault();e.stopImmediatePropagation();if(this._contextPopup)this._contextPopup.close();const cm=this.cm;const original=this.getValue();
         // Capture an insertion target without moving the live caret. Moving it
@@ -927,8 +927,43 @@
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
-    destroy(){if(this.cm){document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
+    destroy(){if(this.cm){document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
     _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
+    _clearFieldComponents(){for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();entry.mark?.clear();}this._fieldComponentMarks=[];}
+    _syncFieldComponents(lines,fences){
+      const cm=this.cm,host=this.options.fieldComponentHost,K=global.FRBFieldRegistry,used=new Set();
+      if(!host||!K||this.depth||this.options.compact||this._mode==='source'){this._clearFieldComponents();return used;}
+      const candidates=new Map(K.scan(lines.join('\n'),{fences}).map(c=>[c.block.start,c])),retained=[];
+      const readOnly=this._readonly||!this._enabled;
+      const keep=(entry,block)=>{retained.push(entry);for(let j=block.start;j<=block.end;j++)used.add(j);this._findWidgets.push({block,wrap:entry.wrap});};
+      for(const entry of this._fieldComponentMarks||[]){
+        const r=entry.mark?.find(),c=r&&candidates.get(r.from.line);
+        if(c&&c.raw===entry.raw&&r.from.ch===0&&r.to.line===c.block.end&&r.to.ch===lines[r.to.line].length){entry.adapter?.setReadOnly(readOnly||entry.invalid);entry.edit.disabled=readOnly;keep(entry,c.block);candidates.delete(r.from.line);}
+        else{entry.unsubscribe?.();entry.adapter?.destroy();entry.mark?.clear();}
+      }
+      for(const {block,raw,spec,error} of candidates.values()){
+        const wrap=document.createElement('div');wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
+        const entry={raw,wrap,mark:null,adapter:null,invalid:!!error};
+        entry.mark=cm.markText(pos(block.start,0),pos(block.end,lines[block.end].length),{replacedWith:wrap,clearOnEnter:false});
+        const range=()=>entry.mark?.find(),canEdit=()=>{const r=range();return !!r&&this.cm===cm&&this._enabled&&!this._readonly&&cm.getRange(r.from,r.to)===raw;};
+        const replace=next=>{const r=range();if(canEdit()&&next!==raw)cm.replaceRange(next,r.from,r.to,'frb-field-component-definition');};
+        const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
+        let controls,notice=error,path,value='';
+        if(spec){try{path=K.binding(spec);value=host.read(path);K.requireType(spec.type).validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
+          entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,onError:host.onError,
+            onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v);},
+            onSettings:current=>K.settings(current,{readOnly:!canEdit(),apply:next=>{host.check(K.binding(next));replace(K.source(next));},onError:host.onError}),sourceButtons:[edit]});
+          // Bounded source and Form settings share the exact same button cluster.
+          controls=entry.adapter.controls;
+          if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
+        }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
+        if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
+        this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const s=K.parse(next);host.check(K.binding(s));return true;}catch{return false;}},controls});
+        wrap.addEventListener('frb-diagram-resize',()=>{if(range())entry.mark.changed();});
+        keep(entry,block);
+      }
+      this._fieldComponentMarks=retained;return used;
+    }
     _syncLogosWidgets(lines,fences){
       const cm=this.cm,host=this.options.logosHost,mode=this._mode,used=new Set();
       if(!host||this.depth||this.options.compact||!global.FRBLogosWagamama||!global.FRBLogosEditor){this._clearLogosPaint();return used;}
@@ -982,8 +1017,6 @@
           host.request('explorer/sets').then(items=>{if(entry.mark?.find()&&Array.isArray(items))names.splice(0,names.length,...items.map(item=>item.name).filter(n=>typeof n==='string'));}).catch(e=>{if(entry.mark?.find())message('セット一覧取得失敗: '+e.message);});
         }else{
           // The host owns the exact Markdown fence; the Logos asset owns only its rendered content.
-          // Native hover preview does not change layout, focus, or the document source.
-          wrap.title=raw;
           const inner=document.createElement('div');inner.className='frb-document-component-content';wrap.append(inner);
           const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),'Logos原文を編集');edit.classList.add('frb-logos-source-toggle');edit.setAttribute('aria-pressed','false');edit.disabled=!this._enabled||this._readonly;
           edit.onclick=()=>{if(!this._enabled||this._readonly)return;entry.localSource=true;entry.focusLocal=true;this._dirtyPaint=true;this._paint();};
@@ -1214,10 +1247,10 @@
       const paintStarted=startupMetrics?global.performance.now():0;
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
-        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
+        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();this._clearFieldComponents();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
         const parseStarted=startupMetrics?global.performance.now():0;
         const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
-        const {lists,fences,tables,notes,html,layouts,comments,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);this._syncCommentCount(new Set(comments.values()).size);
+        const {lists,fences,tables,notes,html,layouts,comments,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,fences))logosLines.add(i);this._syncCommentCount(new Set(comments.values()).size);
         if(startupMetrics)startupMetrics.markdown_parse_ms=(startupMetrics.markdown_parse_ms||0)+global.performance.now()-parseStarted;
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,

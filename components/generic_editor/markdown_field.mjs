@@ -1,7 +1,10 @@
 import {fieldReadonly,resolveRowAction} from './field_contract.mjs';
-import {markdownStyles,markdownScripts} from './markdown_assets.mjs';
+import {markdownStyles,markdownScripts,fieldStyles,fieldScripts} from './markdown_assets.mjs';
 let loading,commands,logosHost;
-function asset(url,style){return new Promise((resolve,reject)=>{const node=document.createElement(style?'link':'script');if(style){node.rel='stylesheet';node.href=url;}else node.src=url;node.onload=resolve;node.onerror=()=>reject(Error('Markdown部品の読込失敗: '+url));document.head.append(node);});}
+const assets=new Map();
+function asset(url,style){return assets.get(url)||loadAsset(url,style);}
+function loadAsset(url,style){const task=new Promise((resolve,reject)=>{const node=document.createElement(style?'link':'script');if(style){node.rel='stylesheet';node.href=url;}else node.src=url;node.onload=resolve;node.onerror=()=>reject(Error('Markdown部品の読込失敗: '+url));document.head.append(node);});assets.set(url,task);return task;}
+export async function prepareFieldComponents(){await Promise.all(fieldStyles.map(url=>asset(url,true)));for(const url of fieldScripts)await asset(url,false);}
 export function prepareMarkdownFields(request,metrics=null){
  if(metrics)metrics.assets_reused=loading?1:0;
  if(!loading)loading=(async()=>{
@@ -24,7 +27,7 @@ export function prepareMarkdownFields(request,metrics=null){
   if(metrics)metrics.registry_ms=performance.now()-started;
  })();return loading;
 }
-export function mountMarkdownField({field,value,wrap,onChange,propertyDefinitions,height,onResize,autoHeight=false,template=null,propertiesCollapsed=false,onPropertiesFold=null,allowAddProperties=false,startupMetrics=null,documentLayout=undefined}){
+export function mountMarkdownField({field,value,wrap,onChange,propertyDefinitions,height,onResize,autoHeight=false,template=null,propertiesCollapsed=false,onPropertiesFold=null,allowAddProperties=false,startupMetrics=null,documentLayout=undefined,fieldComponentHost=null}){
  if(typeof value!=='string')throw Error((field.caption||field.field)+': Markdown文字列が必要です');
  const host=document.createElement('div');host.className='ge-markdown-host';if(autoHeight)host.classList.add('ge-markdown-auto-height');host.id='field_'+field.field.replace(/\W/g,'_');
  wrap.classList.add('ge-markdown-field');wrap.append(host);
@@ -48,7 +51,7 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  const validSymbols=arr=>Array.isArray(arr)&&arr.length>0&&arr.length<=24&&arr.every(x=>typeof x==='string'&&Array.from(x).length===1&&!/\s/u.test(x));
  const savedSymbols=()=>{try{const a=JSON.parse(localStorage.getItem(symbolKey));return validSymbols(a)?a:null;}catch{return null;}};
  const listSymbols=validSymbols(field.list_symbols)?field.list_symbols:savedSymbols()||defaultSymbols;
- const component=new window.FRBMarkdownEditor({value,listSymbols,startupMetrics,documentLayout,logosHost,label:field.caption||field.field,theme:document.documentElement.dataset.theme,readOnly:fieldReadonly(field),propertyDefinitions,template,tableIndent:field.table_indent,propertiesCollapsed,onPropertiesFold});
+ const component=new window.FRBMarkdownEditor({value,listSymbols,startupMetrics,documentLayout,logosHost,fieldComponentHost,label:field.caption||field.field,theme:document.documentElement.dataset.theme,readOnly:fieldReadonly(field),propertyDefinitions,template,tableIndent:field.table_indent,propertiesCollapsed,onPropertiesFold});
  const content=document.createElement('div');content.className='ge-markdown-content';host.append(content);
  let started=startupMetrics?performance.now():0;
  component.mount(content);
