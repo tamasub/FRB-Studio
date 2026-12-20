@@ -13,6 +13,7 @@ const registry=JSON.parse(fs.readFileSync(path.join(studio,'data/json/config/val
 function context(){
  const ctx=vm.createContext({console});
  ctx.globalThis=ctx;
+ load(ctx,'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js');
  load(ctx,'wwwroot/js/services/definition/definition_verification_common.js');
  load(ctx,'wwwroot/js/services/definition/field_contract_resolver.js');
  load(ctx,'wwwroot/js/services/definition/definition_value_validator.js');
@@ -172,10 +173,16 @@ test('NumberBox displays via value_formatter, edits raw, value stays numeric',()
 test('host supplies format definitions; asset manifest loads value_formatter for Form',()=>{
  const editor=fs.readFileSync(path.join(studio,'components/generic_editor/editor.js'),'utf8');
  assert.match(editor,/loadFormatDefinitions/);
- assert.match(editor,/\/frb-assets\/format_definitions\/format_def\.json/);
+ assert.match(editor,/\/frb-named-assets\/studio\.format\.registry/);
  assert.match(editor,/formatDefinitions:this\.formatDefinitions/);
  const assets=fs.readFileSync(path.join(studio,'components/generic_editor/markdown_assets.mjs'),'utf8');
  assert.match(assets,/\/components\/value_formatter\/value_formatter\.js/);
  const server=fs.readFileSync(path.join(studio,'tools/option_settings/server.mjs'),'utf8');
- assert.match(server,/FRB_Assets','format_definitions','format_def\.json/);
+ assert.match(server,/readAssetBytes\(assetRoutes\.get\(u\.pathname\),coreArgs\)/);
+ const catalog=JSON.parse(fs.readFileSync(path.join(studio,'wwwroot/js/components/common_named_asset_resolver/asset_sources.json'),'utf8'));
+ assert.deepEqual(catalog.assets['studio.format.registry'].locations,[
+  {root:'launch',path:'FRB_Assets/format_definitions/format_def.json'},
+  {root:'system',path:'format_def.json'}
+ ]);
+ assert.ok(catalog.assets['studio.format.registry'].legacy_routes.includes('/frb-assets/format_definitions/format_def.json'));
 });

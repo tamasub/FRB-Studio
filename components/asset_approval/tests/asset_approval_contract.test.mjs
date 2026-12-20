@@ -7,6 +7,7 @@ const sandbox = { console, TextEncoder, crypto: globalThis.crypto };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 const load = p => vm.runInContext(readFileSync(new URL(p, import.meta.url), 'utf8'), sandbox);
+load('../../../wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js');
 load('../../value_formatter/value_formatter.js');
 let registered = null;
 sandbox.FRBFieldRegistry = { register: def => { registered = def; return def; } };

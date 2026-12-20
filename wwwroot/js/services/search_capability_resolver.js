@@ -195,14 +195,14 @@ class SearchCapabilityResolver {
     const definitions = Array.isArray(validationRegistry.validation_type_definitions)
       ? validationRegistry.validation_type_definitions
       : [];
-    const matches = definitions.filter(item => String(item?.id ?? '') === validationTypeId);
-    if (matches.length !== 1) {
-      const code = matches.length === 0 ? 'VALIDATION_TYPE_NOT_FOUND' : 'VALIDATION_TYPE_NOT_UNIQUE';
+    const match = globalThis.FRBCommonNamedAssetResolver.resolveUnique(validationTypeId,definitions,'id',value=>String(value??''));
+    if (match.status !== 'RESOLVED') {
+      const code = match.status === 'NOT_FOUND' ? 'VALIDATION_TYPE_NOT_FOUND' : 'VALIDATION_TYPE_NOT_UNIQUE';
       issues.push(this.#issue('ERROR', code, `Validation Type resolution failed: ${validationTypeId}`));
       return { valueFamily: '', source: 'validation_type_registry', invalid: true };
     }
 
-    const family = String(matches[0]?.value_family ?? '').trim();
+    const family = String(match.definition?.value_family ?? '').trim();
     if (!family) {
       issues.push(this.#issue('ERROR', 'VALIDATION_VALUE_FAMILY_REQUIRED', `Validation Type has no value_family: ${validationTypeId}`));
       return { valueFamily: '', source: 'validation_type_registry', invalid: true };

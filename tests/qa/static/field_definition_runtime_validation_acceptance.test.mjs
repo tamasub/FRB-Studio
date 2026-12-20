@@ -13,7 +13,8 @@ const readText = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const readJson = relative => JSON.parse(readText(relative));
 
 const scripts = [
-  'wwwroot/js/services/definition/definition_verification_common.js',
+  'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js',
+    'wwwroot/js/services/definition/definition_verification_common.js',
   'wwwroot/js/services/definition/field_contract_resolver.js',
   'wwwroot/js/services/definition/definition_value_validator.js',
   'wwwroot/js/services/definition/runtime_field_definition_validation.js',

@@ -12,6 +12,7 @@ function loadResolver() {
   const sandbox = { console, JSON, globalThis: null };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
+  vm.runInContext(readText('wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js'), sandbox);
   vm.runInContext(readText('wwwroot/js/services/search_capability_resolver.js'), sandbox, {
     filename: 'wwwroot/js/services/search_capability_resolver.js'
   });

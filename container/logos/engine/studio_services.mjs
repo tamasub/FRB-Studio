@@ -1,3 +1,4 @@
+import {readAssetJsonSync} from '../../../wwwroot/js/components/common_named_asset_resolver/asset_sources.mjs';
 // Thin transport to existing Studio services. No independent validation/search implementation.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -6,10 +7,11 @@ import {fileURLToPath} from 'node:url';
 const studio = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const context = vm.createContext({});
 function load(relative) {vm.runInContext(fs.readFileSync(path.join(studio,relative),'utf8'),context,{filename:relative,timeout:3000});}
+load('wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js');
 const request=JSON.parse(fs.readFileSync(0,'utf8'));
 if(request.operation==='validate') {
   for(const name of ['definition_verification_common.js','field_contract_resolver.js','definition_value_validator.js']) load('wwwroot/js/services/definition/'+name);
-  const registry=JSON.parse(fs.readFileSync(path.join(studio,'data/json/config/validation_type_registry_v0_1.json'),'utf8'));
+  const registry=readAssetJsonSync('studio.validation_type.registry',{studioRoot:studio});
   const resolver=new context.FieldContractResolver(registry), validator=new context.DefinitionValueValidator();
   const results=request.checks.map(({definition,value,state})=>{
     if(!registry.validation_type_definitions.some(d=>d.id===definition.validation_type&&d.status==='active')) throw Error('Validation Type is not active: '+definition.validation_type);
@@ -20,7 +22,7 @@ if(request.operation==='validate') {
   for(const name of ['definition_verification_common.js','field_contract_resolver.js','definition_value_validator.js',
     'definition_document_validator.js','cross_field_verification_service.js','cross_field_relation_evaluator.js'])
     load('wwwroot/js/services/definition/'+name);
-  const registry=JSON.parse(fs.readFileSync(path.join(studio,'data/json/config/validation_type_registry_v0_1.json'),'utf8'));
+  const registry=readAssetJsonSync('studio.validation_type.registry',{studioRoot:studio});
   const resolver=new context.CrossFieldVerificationService({registry});
   const resolution=resolver.resolve(request.constraint,request.field_definition_document);
   // OPTIONAL date bounds are not authored in the FFT sample. Preserve PARTIAL

@@ -13,6 +13,7 @@ function loadServiceSandbox() {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   [
+    'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js',
     'wwwroot/js/services/definition/definition_verification_common.js',
     'wwwroot/js/services/definition/field_contract_resolver.js',
     'wwwroot/js/services/definition/definition_value_validator.js',

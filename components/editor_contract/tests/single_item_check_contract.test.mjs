@@ -13,6 +13,7 @@ const registry=JSON.parse(fs.readFileSync(path.join(studio,'data/json/config/val
 function context({withStudio=true}={}){
  const ctx=vm.createContext({console});
  ctx.globalThis=ctx;
+ load(ctx,'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js');
  if(withStudio){
   load(ctx,'wwwroot/js/services/definition/definition_verification_common.js');
   load(ctx,'wwwroot/js/services/definition/field_contract_resolver.js');
@@ -59,9 +60,13 @@ test('assertValue throws only on REJECT; UNRESOLVED is not a failure',()=>{
  assert.equal(api.assertValue({itemDefinition:item,registry:null,value:'abc'}),'abc');
 });
 
-test('server serves the Validation Type Registry asset to the host',()=>{
+test('server serves the Validation Type Registry via the named asset catalog',()=>{
  const source=fs.readFileSync(path.join(studio,'tools/option_settings/server.mjs'),'utf8');
- assert.match(source,/staticFiles\.set\('\/data\/json\/config\/validation_type_registry_v0_1\.json'/);
+ const catalog=JSON.parse(fs.readFileSync(path.join(studio,'wwwroot/js/components/common_named_asset_resolver/asset_sources.json'),'utf8'));
+ assert.match(source,/namedAssetRoutes\(\)/);
+ assert.match(source,/readAssetBytes\(assetRoutes\.get\(u\.pathname\),coreArgs\)/);
+ assert.deepEqual(catalog.assets['studio.validation_type.registry'].locations,[{root:'studio',path:'data/json/config/validation_type_registry_v0_1.json'}]);
+ assert.ok(catalog.assets['studio.validation_type.registry'].legacy_routes.includes('/data/json/config/validation_type_registry_v0_1.json'));
 });
 
 test('TextBox registration names no check function',()=>{

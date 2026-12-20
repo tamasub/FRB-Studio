@@ -80,6 +80,7 @@ function loadDefinitionPreviewRuntime(extra={}) {
     'wwwroot/js/components/subgrid_component.js',
     'wwwroot/js/components/derived_subgrid_component.js',
     'wwwroot/js/components/editor_component_registry.js',
+    'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js',
     'wwwroot/js/services/definition/definition_verification_common.js',
     'wwwroot/js/services/definition/field_contract_resolver.js',
     'wwwroot/js/services/definition/test_pattern_deriver.js',

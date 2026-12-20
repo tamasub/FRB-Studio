@@ -1,40 +1,26 @@
 (function(g){'use strict';
 // Pure presentation: no source, ViewDef, DOM or aggregate dependencies.
 const raw=v=>v==null?'':typeof v==='object'?JSON.stringify(v):String(v);
-const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
-// Format definition assets live in FRB_Launch/FRB_Assets/format_definitions
-// and are called by namespaced id (studio.format.integer). The namespace is
-// the address; the resolution platform knows the physical place. Legacy ids
-// (integer) resolve to the namespaced asset, and namespaced ids resolve
-// against a legacy-shaped config, so existing references never break.
+const resolver=()=>g.FRBCommonNamedAssetResolver;
+const aliases=id=>resolver().prefixAliases(id,'studio.format.');
+const options=id=>({aliases:aliases(id),accept:Boolean});
+const result=found=>found.status==='RESOLVED'?{id:found.id,definition:found.definition}:undefined;
 function lookup(config,id){
- if(typeof id!=='string'||!id)return undefined;
- const formats=config?.formats;
- const direct=own(formats,id);if(direct)return{id,definition:direct};
- const legacy=id.startsWith('studio.format.')?id.slice('studio.format.'.length):null;
- if(legacy){const d=own(formats,legacy);if(d)return{id,definition:d};}
- if(!id.includes('.')){const ns='studio.format.'+id;const d=own(formats,ns);if(d)return{id:ns,definition:d};}
- return undefined;
+ return result(resolver().resolveFlat(id,config?.formats,options(id)));
 }
 function resolve(config,{explicit,fieldFormat,fieldTypeFormat,type}={}){
- const id=explicit??fieldFormat??fieldTypeFormat??own(config?.type_defaults,type)??'raw';
+ const id=explicit??fieldFormat??fieldTypeFormat??resolver().own(config?.type_defaults,type)??'raw';
  return lookup(config,id)||{id,definition:{kind:'raw'}};
 }
-// Bottom-up resolution: document-local definitions first, then app-specific,
-// then the common assets (FRB_Assets). The first layer that knows the id
-// wins; nearer layers may override, absence falls through to common.
-function resolveInLayers(layers,options={}){
+// Existing presentation fallback, distinct from the shared name resolution outcome.
+function resolveInLayers(layers,opts={}){
  const list=Array.isArray(layers)?layers:[];
- const id=options.explicit??options.fieldFormat??options.fieldTypeFormat;
+ const id=opts.explicit??opts.fieldFormat??opts.fieldTypeFormat;
  if(id!=null){
-  for(const layer of list){const found=lookup(layer,id);if(found)return found;}
-  return{id,definition:{kind:'raw'}};
+  return result(resolver().resolveLayers(id,list.map(layer=>({table:layer?.formats})),options(id)))||{id,definition:{kind:'raw'}};
  }
- for(const layer of list){
-  const fallback=own(layer?.type_defaults,options.type);
-  if(fallback!=null){const found=lookup(layer,fallback);if(found)return found;}
- }
- return resolve(list[list.length-1],options);
+ const defaults=list.map(layer=>({table:layer?.formats,id:resolver().own(layer?.type_defaults,opts.type)}));
+ return result(resolver().resolveLayerDefaults(defaults,{aliasesFor:aliases,accept:Boolean}))||resolve(list[list.length-1],opts);
 }
 function format(value,def){
  if(value==null)return '';const original=raw(value);if(!def)return original;
@@ -75,5 +61,5 @@ function dataBarRange(value,{min,max}){
  const zero=point(0),end=point(value);
  return {start:Math.min(zero,end),end:Math.max(zero,end),negative:value<0};
 }
-g.FRBValueFormatter=Object.freeze({resolve,resolveInLayers,format,dataBarDomain,dataBarRange});
+g.FRBValueFormatter=Object.freeze({lookup,resolve,resolveInLayers,format,dataBarDomain,dataBarRange});
 })(globalThis);

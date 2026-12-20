@@ -1,3 +1,4 @@
+import {readAssetJson} from '../../wwwroot/js/components/common_named_asset_resolver/asset_sources.mjs';
 // Named reusable intent, stored separately from source data and ViewDef.
 import path from 'node:path';
 import {normalizeTreasureSourceRef,resolveTreasureSetSource} from './treasure_box.mjs';
@@ -102,8 +103,7 @@ export async function wagamamaDefinitions(args,scope,body){
  // Format definitions: the FRB_Assets residence is the authority; the
  // legacy config/format_def.json is compatibility fallback only.
  let formats,defaults;
- try{formats=await read(path.join(path.dirname(systemRoot),'FRB_Assets','format_definitions','format_def.json'));}
- catch(e){if(e.code!=='ENOENT')throw e;try{formats=await read(path.join(systemRoot,'format_def.json'));}catch(e2){if(e2.code!=='ENOENT')throw e2;}}
- try{defaults=await read(path.join(systemRoot,'view_def_defaults.json'));}catch(e){if(e.code!=='ENOENT')throw e;}
+ try{formats=await readAssetJson('studio.format.registry',{systemRoot});}catch(e){if(e.code!=='ENOENT')throw e;}
+ try{defaults=await readAssetJson('studio.view_def.defaults',{systemRoot});}catch(e){if(e.code!=='ENOENT')throw e;}
  return {search,aggregate,graph,set,set_sources:scoped.filter(r=>r.source_ref!==undefined).map(r=>({name:r.definition.name,source_ref:r.source_ref})),formats,defaults};
 }

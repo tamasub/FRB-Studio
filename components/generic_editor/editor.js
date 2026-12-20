@@ -342,7 +342,7 @@ class GenericEditor {
   async loadValidationRegistry(){
     if(this.validationRegistry!==undefined)return this.validationRegistry;
     try{
-      const response=await fetch('/data/json/config/validation_type_registry_v0_1.json',{headers:{'X-FRB-Option-Token':token}});
+      const response=await fetch('/frb-named-assets/studio.validation_type.registry',{headers:{'X-FRB-Option-Token':token}});
       if(!response.ok)throw Error('HTTP '+response.status);
       this.validationRegistry=await response.json();
     }catch{this.validationRegistry=null;}
@@ -356,7 +356,7 @@ class GenericEditor {
   async loadFormatDefinitions(){
     if(this.formatDefinitions!==undefined)return this.formatDefinitions;
     try{
-      const response=await fetch('/frb-assets/format_definitions/format_def.json',{headers:{'X-FRB-Option-Token':token}});
+      const response=await fetch('/frb-named-assets/studio.format.registry',{headers:{'X-FRB-Option-Token':token}});
       if(!response.ok)throw Error('HTTP '+response.status);
       this.formatDefinitions=await response.json();
     }catch{this.formatDefinitions=null;}

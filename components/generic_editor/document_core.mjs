@@ -1,3 +1,5 @@
+import {readAssetJson} from '../../wwwroot/js/components/common_named_asset_resolver/asset_sources.mjs';
+import {fileURLToPath} from 'node:url';
 // Direct DataJSON host. No System/User overlay or destination from HTTP.
 import path from 'node:path';
 import {portableFilePath,expandFilePath} from './file_path_contract.mjs';
@@ -22,7 +24,7 @@ try{
  await import('../../wwwroot/js/services/definition/definition_verification_common.js');
  await import('../../wwwroot/js/services/definition/field_contract_resolver.js');
  await import('../../wwwroot/js/services/definition/definition_value_validator.js');
- globalThis.FRBValidationTypeRegistry=JSON.parse(await readFile(new URL('../../data/json/config/validation_type_registry_v0_1.json',import.meta.url),'utf8'));
+ globalThis.FRBValidationTypeRegistry=await readAssetJson('studio.validation_type.registry',{studioRoot:fileURLToPath(new URL('../../',import.meta.url))});
 }catch{globalThis.FRBValidationTypeRegistry=null;}
 const fail=(message,code='BAD_DOCUMENT')=>{throw new OptionSettingsError(message,code);};
 const K=globalThis.FRBFieldRegistry;

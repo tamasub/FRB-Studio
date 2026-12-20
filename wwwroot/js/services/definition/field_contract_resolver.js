@@ -25,17 +25,17 @@ class FieldContractResolver {
     const definitions = Array.isArray(registry.validation_type_definitions)
       ? registry.validation_type_definitions
       : [];
-    const matches = definitions.filter(item => item?.id === validationTypeId);
-    if (matches.length !== 1) {
-      const code = matches.length === 0 ? 'VALIDATION_TYPE_NOT_FOUND' : 'VALIDATION_TYPE_NOT_UNIQUE';
-      const message = matches.length === 0
+    const match = globalThis.FRBCommonNamedAssetResolver.resolveUnique(validationTypeId,definitions);
+    if (match.status !== 'RESOLVED') {
+      const code = match.status === 'NOT_FOUND' ? 'VALIDATION_TYPE_NOT_FOUND' : 'VALIDATION_TYPE_NOT_UNIQUE';
+      const message = match.status === 'NOT_FOUND'
         ? `Validation Type not found: ${validationTypeId}`
         : `Validation Type must be unique: ${validationTypeId}`;
       issues.push({ severity: 'ERROR', code, message });
-      return this.#buildResult({ registry, fieldPath, validationTypeId, definition: matches[0] ?? null, resolutions: [], issues });
+      return this.#buildResult({ registry, fieldPath, validationTypeId, definition: match.definition, resolutions: [], issues });
     }
 
-    const definition = matches[0];
+    const definition = match.definition;
     const defaults = definition.default_constraints ?? {};
     const overrides = fieldDefinition.constraint_overrides ?? {};
     const overridable = new Set(definition.overridable_constraints ?? []);

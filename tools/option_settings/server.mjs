@@ -1,3 +1,4 @@
+import {namedAssetRoutes,readAssetBytes} from '../../wwwroot/js/components/common_named_asset_resolver/asset_sources.mjs';
 // A small loopback-only host for the ONE generic ViewDef editor. No external network binding.
 import http from 'node:http';
 import path from 'node:path';
@@ -34,19 +35,7 @@ for (let i=2;i<process.argv.length;i+=2) {
 const coreArgs={studioRoot:opts.studioroot,systemRoot:opts.systemroot,userRoot:opts.userroot};
 if (!Object.values(coreArgs).every(Boolean)) throw new Error('Usage: server.mjs --studio-root <dir> --system-root <dir> --user-root <dir>');
 for(const asset of [...markdownStyles,...markdownScripts])staticFiles.set(asset,path.join(coreArgs.studioRoot,asset.slice(1)));
-// The host supplies the Validation Type Registry asset to the browser
-// (editor.js loadValidationRegistry); components never read files themselves.
-staticFiles.set('/data/json/config/validation_type_registry_v0_1.json',path.join(coreArgs.studioRoot,'data/json/config/validation_type_registry_v0_1.json'));
-// Format definition assets (表示形式定義資産) live in the common asset
-// residence under Launch: FRB_Launch/FRB_Assets/format_definitions. The
-// namespace (studio.format.*) is the address; this resolution platform
-// knows the physical place. systemRoot is FRB_Launch/config, so the asset
-// residence is its sibling. The legacy config/format_def.json stays as
-// compatibility only.
-staticFiles.set('/frb-assets/format_definitions/format_def.json',path.join(path.dirname(coreArgs.systemRoot),'FRB_Assets','format_definitions','format_def.json'));
-// Rule assets live in FRB_Assets/rules_docs (Forger憲法). Same resolution
-// platform: the host fetches the asset named by the document's asset_file.
-staticFiles.set('/frb-assets/rules_docs/forger_constitution.json',path.join(path.dirname(coreArgs.systemRoot),'FRB_Assets','rules_docs','forger_constitution.json'));
+const assetRoutes=namedAssetRoutes();
 const actionRegistryPath=path.join(path.dirname(coreArgs.systemRoot),'defaults','forger_actions.json');
 const documentArgs=opts.document?{documentFile:opts.document,studioRoot:coreArgs.studioRoot,selectOptions:{git_repositories:opts.gitrepositories},actionRegistryPath,markdownTemplate:path.join(path.dirname(coreArgs.systemRoot),'templates','forger','Forger Document Template.json')}:null;
 const expRoots=Array.isArray(opts.exproots)?opts.exproots.filter(r=>r&&typeof r.path==='string'&&typeof r.label==='string'&&path.isAbsolute(r.path)):null;
@@ -106,6 +95,10 @@ const server=http.createServer(async (req,res)=>{
     // every JSON API against local cross-origin websites and other processes.
     const host=String(req.headers.host||'').split(':')[0].toLowerCase();
     if (!['127.0.0.1','localhost'].includes(host)) return json(res,403,{error:'HOST_DENIED'});
+    if(req.method==='GET'&&assetRoutes.has(u.pathname)){
+      const content=await readAssetBytes(assetRoutes.get(u.pathname),coreArgs);
+      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(content);return;
+    }
     if (req.method==='GET' && staticFiles.has(u.pathname)) {
       const asset=staticFiles.get(u.pathname);
       const name=path.basename(asset);

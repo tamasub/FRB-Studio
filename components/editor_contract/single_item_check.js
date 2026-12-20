@@ -17,17 +17,14 @@ function unresolved(reason){return{outcome:'UNRESOLVED',reason_code:reason,viola
 // 'common.'/'studio.' = common assets, a plain name = this document.
 // Common-side storage does not exist yet, so common ids resolve only when the
 // host supplies commonItemDefinitions; otherwise UNRESOLVED, never a guess.
-const commonNamespaces=['common','studio'];
 function resolveItemDefinition({itemDefinitionId,documentItemDefinitions,commonItemDefinitions}={}){
- const id=typeof itemDefinitionId==='string'?itemDefinitionId.trim():'';
- if(!id)return{status:'NONE',id,definition:null};
- const ns=id.includes('.')?id.split('.')[0]:'';
- const common=commonNamespaces.includes(ns);
- const table=common?commonItemDefinitions:documentItemDefinitions;
- const definition=table&&typeof table==='object'?table[id]:undefined;
- if(definition&&typeof definition==='object'&&!Array.isArray(definition))
-  return{status:'RESOLVED',id,namespace:common?ns:'document',definition};
- return{status:common?'UNRESOLVED_COMMON':'NOT_FOUND',id,namespace:common?ns:'document',definition:null};
+ const result=g.FRBCommonNamedAssetResolver.resolveScoped(itemDefinitionId,{
+  namespaceScopes:{common:'common',studio:'common'},
+  tables:{document:documentItemDefinitions,common:commonItemDefinitions}
+ });
+ const {scope,...resolved}=result;
+ if(resolved.status==='NOT_FOUND'&&scope==='common')resolved.status='UNRESOLVED_COMMON';
+ return resolved;
 }
 // Merge a resolved item definition with the property definition values
 // (プロパティ定義値). The definition is the authority; values may only narrow.

@@ -1,3 +1,4 @@
+import '../../wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js';
 // Shared declaration contract for Option Composer and Generic Editor.
 // Object paths only; no array indexes, evaluation, or prototype traversal.
 export function pathParts(field) {
@@ -115,8 +116,10 @@ export function actionCaption(action,read){
 export function resolveReferencedViewDef(data,viewDefs) {
   const id=data?.view_def_id;
   if(typeof id!=='string'||!id.trim()||['__proto__','prototype','constructor'].includes(id))throw Error('view_def_id が不正です');
-  if(!viewDefs||typeof viewDefs!=='object'||Array.isArray(viewDefs)||!Object.hasOwn(viewDefs,id))throw Error('未登録のViewDef ID: '+id);
-  const def=viewDefs[id];
+  const table=viewDefs&&typeof viewDefs==='object'&&!Array.isArray(viewDefs)?viewDefs:null;
+  const result=globalThis.FRBCommonNamedAssetResolver.resolveFlat(id,table,{accept:v=>v!==undefined});
+  if(result.status!=='RESOLVED')throw Error('未登録のViewDef ID: '+id);
+  const def=result.definition;
   if(def?.editor!=='generic_editor')throw Error('Generic Editor用ViewDefではありません: '+id);
   return def;
 }

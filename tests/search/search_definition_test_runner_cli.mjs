@@ -41,6 +41,7 @@ function loadRuntime() {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   [
+    'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js',
     'wwwroot/js/services/search_capability_resolver.js',
     'wwwroot/js/responsibilities/search_filter.js',
     'wwwroot/js/services/search_test_pattern_deriver.js',

@@ -13,6 +13,7 @@ const registry=JSON.parse(fs.readFileSync(path.join(studio,'data/json/config/val
 function context(){
  const ctx=vm.createContext({console});
  ctx.globalThis=ctx;
+ load(ctx,'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js');
  load(ctx,'wwwroot/js/services/definition/definition_verification_common.js');
  load(ctx,'wwwroot/js/services/definition/field_contract_resolver.js');
  load(ctx,'wwwroot/js/services/definition/definition_value_validator.js');

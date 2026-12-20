@@ -30,6 +30,7 @@ vm.createContext(context);
 for (const rel of [
   'wwwroot/js/core/state.js',
   'wwwroot/js/core/file_api.js',
+  'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js',
   'wwwroot/js/core/field_types.js'
 ]) {
   vm.runInContext(fs.readFileSync(rel, 'utf8'), context, { filename: rel });

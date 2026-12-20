@@ -1,3 +1,4 @@
+import {readAssetJson} from '../../wwwroot/js/components/common_named_asset_resolver/asset_sources.mjs';
 // Load the existing DOM-free Studio Definition services unchanged into a Node VM.
 // Runs source from the installed Studio app, never source from a ChangeSet request.
 import fs from 'node:fs/promises';
@@ -12,9 +13,10 @@ export async function buildFieldValidator(appRoot, viewDef){
   if(!ref)return {validate:()=>{},mode:'SKIPPED_FIELD_DEFINITION_NOT_DECLARED'};
   if(!/^[\w\-/]+\.json$/.test(ref) || ref.split('/').includes('..'))throw new ChangeSetError('INVALID_FIELDDEF_REF','Field Definition参照が不正です');
   const doc=JSON.parse(await fs.readFile(path.join(appRoot,'fielddefs',ref),'utf8'));
-  const registry=JSON.parse(await fs.readFile(path.join(appRoot,'data/json/config/validation_type_registry_v0_1.json'),'utf8'));
+  const registry=await readAssetJson('studio.validation_type.registry',{studioRoot:appRoot});
   if(doc.document_type!=='field_definition'||!Array.isArray(doc.field_definitions)||registry.document_type!=='validation_type_registry')throw new ChangeSetError('INVALID_FIELD_DEFINITION','Field Definition/Registry契約が不正です');
   const context=vm.createContext({});
+  vm.runInContext(await fs.readFile(path.join(appRoot,'wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js'),'utf8'),context,{filename:'common_named_asset_resolver.js',timeout:3000});
   for(const file of ['definition_verification_common.js','field_contract_resolver.js','definition_value_validator.js','runtime_field_definition_validation.js']){
     const src=await fs.readFile(path.join(appRoot,'wwwroot/js/services/definition',file),'utf8');
     vm.runInContext(src,context,{filename:file,timeout:3000});

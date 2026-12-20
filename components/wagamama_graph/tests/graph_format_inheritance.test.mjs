@@ -1,3 +1,4 @@
+import '../../../wwwroot/js/components/common_named_asset_resolver/common_named_asset_resolver.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

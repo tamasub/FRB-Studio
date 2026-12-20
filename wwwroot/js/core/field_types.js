@@ -270,29 +270,17 @@ function mergeEnumRegistry(target, src) {
 
 async function loadFieldTypeRegistryForViewDef(defObj) {
   const sourceItems = normalizeCommonTypeSourceItems(defObj);
-  const cacheKey = sourceItems.map(x => `${x.name}:${x.explicit ? '1' : '0'}`).join('|');
+  const cacheKey = JSON.stringify([sourceItems, defObj?.commonTypeRegistry, defObj?.common_type_registry, defObj?.commonTypes, defObj?.common_types]);
   if (fieldTypeRegistryCache.has(cacheKey)) return cloneData(fieldTypeRegistryCache.get(cacheKey));
 
   const registry = emptyFieldTypeRegistry();
   for (const item of sourceItems) {
     try {
-      const common = await fetchApiJson('defs', item.name);
-      annotateFieldTypeRegistrySource(common, studioDefinitionSource('defs', item.name));
-      mergeFieldTypeRegistry(registry, common);
+      await globalThis.FRBCommonNamedAssetResolver.readLegacySource(item.name, name=>fetchApiJson('defs', name), (value,sourceName)=>{
+        annotateFieldTypeRegistrySource(value, studioDefinitionSource('defs', sourceName));
+        mergeFieldTypeRegistry(registry, value);
+      });
     } catch (err) {
-      // 現行FRBStudio APIは defs/common/foo.json のようなサブフォルダ取得に対応していない構成がある。
-      // その場合は basename を defs 直下としてフォールバックする。
-      const baseName = item.name.split('/').pop();
-      if (baseName && baseName !== item.name) {
-        try {
-          const common = await fetchApiJson('defs', baseName);
-          annotateFieldTypeRegistrySource(common, studioDefinitionSource('defs', baseName));
-          mergeFieldTypeRegistry(registry, common);
-          continue;
-        } catch {
-          // 元エラーで処理する
-        }
-      }
       if (item.explicit) throw new Error(`共通Type定義JSON「${item.name}」を読み込めません: ${err.message}`);
       console.info(`共通Type定義JSON「${item.name}」は未使用です`, err);
     }
@@ -330,25 +318,16 @@ function normalizeFieldGroupSourceItems(defObj) {
 
 async function loadFieldGroupRegistryForViewDef(defObj) {
   const sourceItems = normalizeFieldGroupSourceItems(defObj);
-  const cacheKey = sourceItems.map(x => `${x.name}:${x.explicit ? '1' : '0'}`).join('|');
+  const cacheKey = JSON.stringify([sourceItems, defObj?.fieldGroupRegistry, defObj?.field_group_registry, defObj?.fieldGroups, defObj?.field_groups]);
   if (fieldGroupRegistryCache.has(cacheKey)) return cloneData(fieldGroupRegistryCache.get(cacheKey));
 
   const registry = emptyFieldTypeRegistry();
   for (const item of sourceItems) {
     try {
-      const config = await fetchApiJson('defs', item.name);
-      mergeFieldTypeRegistry(registry, config);
+      await globalThis.FRBCommonNamedAssetResolver.readLegacySource(item.name, name=>fetchApiJson('defs', name), (value,sourceName)=>{
+        mergeFieldTypeRegistry(registry, value);
+      });
     } catch (err) {
-      const baseName = item.name.split('/').pop();
-      if (baseName && baseName !== item.name) {
-        try {
-          const config = await fetchApiJson('defs', baseName);
-          mergeFieldTypeRegistry(registry, config);
-          continue;
-        } catch {
-          // 元エラーで処理する
-        }
-      }
       if (item.explicit) throw new Error(`FieldGroupType定義JSON「${item.name}」を読み込めません: ${err.message}`);
       console.info(`FieldGroupType定義JSON「${item.name}」は未使用です`, err);
     }
@@ -377,27 +356,17 @@ async function loadEnumRegistryForViewDef(defObj) {
   }
 
   const sourceItems = normalizeCommonEnumSourceItems(defObj);
-  const cacheKey = sourceItems.map(x => `${x.name}:${x.explicit ? '1' : '0'}`).join('|');
+  const cacheKey = JSON.stringify([sourceItems, defObj?.commonEnumRegistry, defObj?.common_enum_registry, defObj?.commonEnums, defObj?.common_enums]);
   if (enumRegistryCache.has(cacheKey)) return cloneData(enumRegistryCache.get(cacheKey));
 
   const registry = emptyEnumRegistry();
   for (const item of sourceItems) {
     try {
-      const common = await fetchApiJson('data', item.name);
-      annotateEnumRegistrySource(common, studioDefinitionSource(item.overlay ? 'overlay' : 'data', item.name, { readonly: Boolean(item.overlay) }));
-      mergeEnumRegistry(registry, common);
+      await globalThis.FRBCommonNamedAssetResolver.readLegacySource(item.name, name=>fetchApiJson('data', name), (value,sourceName)=>{
+        annotateEnumRegistrySource(value, studioDefinitionSource(sourceName===item.name&&item.overlay ? 'overlay' : 'data', sourceName, sourceName===item.name ? { readonly: Boolean(item.overlay) } : {}));
+        mergeEnumRegistry(registry, value);
+      });
     } catch (err) {
-      const baseName = item.name.split('/').pop();
-      if (baseName && baseName !== item.name) {
-        try {
-          const common = await fetchApiJson('data', baseName);
-          annotateEnumRegistrySource(common, studioDefinitionSource('data', baseName));
-          mergeEnumRegistry(registry, common);
-          continue;
-        } catch {
-          // 元エラーで処理する
-        }
-      }
       if (item.explicit) throw new Error(`共通Enum定義JSON「${item.name}」を読み込めません: ${err.message}`);
       console.info(`共通Enum定義JSON「${item.name}」は未使用です`, err);
     }
@@ -414,52 +383,21 @@ async function loadEnumRegistryForViewDef(defObj) {
 }
 
 function findFieldType(registry, ref) {
-  const key = String(ref ?? '').trim();
-  if (!key || !registry?.namespaces) return null;
-  const dot = key.indexOf('.');
-  if (dot > 0) {
-    const ns = key.slice(0, dot);
-    const name = key.slice(dot + 1);
-    return registry.namespaces?.[ns]?.fieldTypes?.[name] ?? null;
-  }
-  for (const nsObj of Object.values(registry.namespaces)) {
-    if (nsObj?.fieldTypes?.[key]) return nsObj.fieldTypes[key];
-  }
-  return null;
+  return globalThis.FRBCommonNamedAssetResolver.resolveNamespace(String(ref ?? '').trim(),{
+    namespaces:registry?.namespaces,group:'fieldTypes'
+  }).definition;
 }
 
 function findEnum(enumRegistry, enumRef) {
-  const ref = String(enumRef ?? '').trim();
-  if (!ref || !enumRegistry) return null;
-  if (enumRegistry.enumsByRef?.[ref]) return enumRegistry.enumsByRef[ref];
-
-  const dot = ref.indexOf('.');
-  if (dot > 0) {
-    const ns = ref.slice(0, dot);
-    const id = ref.slice(dot + 1);
-    return enumRegistry.namespaces?.[ns]?.enums?.[id] ?? null;
-  }
-
-  for (const nsObj of Object.values(enumRegistry.namespaces ?? {})) {
-    if (nsObj?.enums?.[ref]) return nsObj.enums[ref];
-  }
-  return null;
+  return globalThis.FRBCommonNamedAssetResolver.resolveNamespace(String(enumRef ?? '').trim(),{
+    namespaces:enumRegistry?.namespaces,group:'enums',flat:enumRegistry?.enumsByRef
+  }).definition;
 }
 
-
 function findFieldGroup(registry, ref) {
-  const key = String(ref ?? '').trim();
-  if (!key || !registry?.namespaces) return null;
-  const dot = key.indexOf('.');
-  if (dot > 0) {
-    const ns = key.slice(0, dot);
-    const name = key.slice(dot + 1);
-    return registry.namespaces?.[ns]?.fieldGroups?.[name] ?? null;
-  }
-  for (const nsObj of Object.values(registry.namespaces)) {
-    if (nsObj?.fieldGroups?.[key]) return nsObj.fieldGroups[key];
-  }
-  return null;
+  return globalThis.FRBCommonNamedAssetResolver.resolveNamespace(String(ref ?? '').trim(),{
+    namespaces:registry?.namespaces,group:'fieldGroups'
+  }).definition;
 }
 
 function fieldGroupRef(field) {
