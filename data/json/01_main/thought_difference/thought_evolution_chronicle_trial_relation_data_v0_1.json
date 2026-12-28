@@ -1,0 +1,403 @@
+{
+  "schema_version": "thought_relation_approval_data_v0_1",
+  "document_type": "thought_relation_approval_data",
+  "view_def": "relation/thought_evolution_relation_approval_view_def_v0_1.json",
+  "view_def_candidates": [
+    {
+      "view_def": "relation/thought_evolution_relation_approval_view_def_v0_1.json",
+      "label": "Relation Approval標準表示",
+      "role": "default",
+      "status": "active",
+      "note": "Thought Evolution Studioで承認するリレーションのData JSON原本。"
+    }
+  ],
+  "policy": "AI_PROPOSEDは提案であり正本承認ではない。HUMAN_APPROVED / REJECTED / PENDINGの最終判断は人間が行う。Overlay GraphDataへ承認状態を複製しない。",
+  "title": "気づきの系譜 — リレーション承認（試作）",
+  "relation_set_id": "thought_evolution_chronicle_trial_v0_1",
+  "graph_id": "thought_evolution_chronicle_trial",
+  "status": "active",
+  "created_at": "2026-12-24",
+  "updated_at": "2026-12-24",
+  "owner": "tamasub",
+  "ai_partner": "ChatGPT",
+  "purpose": "記事から抽出した気づき間の関連候補を、人間が根拠・方向・種類を確認して承認する。本文での継承確認も因果の実証や人間承認を意味しない。",
+  "relations": [
+    {
+      "relation_id": "chronicle_r001",
+      "source_node_id": "K001",
+      "target_node_id": "K002",
+      "source_ref": {
+        "node_id": "K001"
+      },
+      "target_ref": {
+        "node_id": "K002"
+      },
+      "relation_type": "hypothesis",
+      "label": "関連仮説",
+      "status": "AI_PROPOSED",
+      "reason": "床擦りで体感差が露出 → 体感差を説明する構造を観測する。具体的な記事間の因果は未確認。",
+      "evidence_refs": [
+        "K001：釣り竿の「感度」を数値化する話 - FRB #1 床擦りという発見 https://qiita.com/tamasub/items/b4ba359a8d2408b91865",
+        "K002：FRB実験ログ #7 — 振動は「量」ではなく「構造」だった — 和音のように見えた瞬間 https://qiita.com/tamasub/items/cef23fe8903b37a6874d",
+        "根拠区分：関連仮説"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r002",
+      "source_node_id": "K002",
+      "target_node_id": "K004",
+      "source_ref": {
+        "node_id": "K002"
+      },
+      "target_ref": {
+        "node_id": "K004"
+      },
+      "relation_type": "documented_continuity",
+      "label": "本文で継承確認",
+      "status": "AI_PROPOSED",
+      "reason": "#35は振動の強さではなく和音構造を見る定義を引用し、帯域の連続性・役割性へ具体化している。",
+      "evidence_refs": [
+        "K002：FRB実験ログ #7 — 振動は「量」ではなく「構造」だった — 和音のように見えた瞬間 https://qiita.com/tamasub/items/cef23fe8903b37a6874d",
+        "K004：FRB実験ログ #35 — 同一ロッド内比較から見えた「三層構造」の必然 https://qiita.com/tamasub/items/6ac0dc50142f41d0e2fb",
+        "根拠区分：本文で継承確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r003",
+      "source_node_id": "K004",
+      "target_node_id": "K005",
+      "source_ref": {
+        "node_id": "K004"
+      },
+      "target_ref": {
+        "node_id": "K005"
+      },
+      "relation_type": "hypothesis",
+      "label": "関連仮説",
+      "status": "AI_PROPOSED",
+      "reason": "受け取り構造の重要性 → グリップによる知覚情報構造の変換仮説。直接の着想経路は未確認。",
+      "evidence_refs": [
+        "K004：FRB実験ログ #35 — 同一ロッド内比較から見えた「三層構造」の必然 https://qiita.com/tamasub/items/6ac0dc50142f41d0e2fb",
+        "K005：FRB実験ログ #49 — EVAグリップは本当に悪なのか？ — 「振動量」と「手感度」のズレ https://qiita.com/tamasub/items/02d5f58540a2d8e4b207",
+        "根拠区分：関連仮説"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r004",
+      "source_node_id": "K005",
+      "target_node_id": "K006",
+      "source_ref": {
+        "node_id": "K005"
+      },
+      "target_ref": {
+        "node_id": "K006"
+      },
+      "relation_type": "hypothesis",
+      "label": "関連仮説",
+      "status": "AI_PROPOSED",
+      "reason": "手が何を情報として感じるか → 人間側の知覚を育てる層。直接の着想経路は未確認。",
+      "evidence_refs": [
+        "K005：FRB実験ログ #49 — EVAグリップは本当に悪なのか？ — 「振動量」と「手感度」のズレ https://qiita.com/tamasub/items/02d5f58540a2d8e4b207",
+        "K006：FRB Phase3 知覚トレーニングとは何か — 室内体験は海の感じ方を変えるのか（Draft版） https://qiita.com/tamasub/items/4b8d7b3945982062f92b",
+        "根拠区分：関連仮説"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r005",
+      "source_node_id": "K013",
+      "target_node_id": "K003",
+      "source_ref": {
+        "node_id": "K013"
+      },
+      "target_ref": {
+        "node_id": "K003"
+      },
+      "relation_type": "retrospective_reference",
+      "label": "回顧で関連確認",
+      "status": "AI_PROPOSED",
+      "reason": "12/23の記事は3/12の体験を回顧し、4/3の対話思考拡張記事を当時の記録として参照している。",
+      "evidence_refs": [
+        "K013：FRB研究所：探索起点の播種 #2 AIとの対話で大気圏を突破した日 － でも、答えを教えてほしいわけではないんだっ！！ － https://qiita.com/tamasub/items/7479e500bf342ebc07ae",
+        "K003：FRB対話思考拡張: AIは答えを返す存在ではない — 協働が始まる瞬間の話 https://qiita.com/tamasub/items/b57ff4f5df0d9baa4125",
+        "根拠区分：回顧で関連確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r006",
+      "source_node_id": "K006",
+      "target_node_id": "K008",
+      "source_ref": {
+        "node_id": "K006"
+      },
+      "target_ref": {
+        "node_id": "K008"
+      },
+      "relation_type": "documented_transfer",
+      "label": "領域間の転用（本文）",
+      "status": "AI_PROPOSED",
+      "reason": "#1はFRBのBenchmark層とExperience層、感覚キャリブレーションから人間の承認の基準へ視点を移したと記す。Phase3記事そのものへの直接言及は未確認。",
+      "evidence_refs": [
+        "K006：FRB Phase3 知覚トレーニングとは何か — 室内体験は海の感じ方を変えるのか（Draft版） https://qiita.com/tamasub/items/4b8d7b3945982062f92b",
+        "K008：AI承認駆動開発 #1｜Expectedは値ではない——承認のための「基準地形」を持つ https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-01-expected-terrain",
+        "根拠区分：本文で領域間の転用確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r007",
+      "source_node_id": "K007",
+      "target_node_id": "K008",
+      "source_ref": {
+        "node_id": "K007"
+      },
+      "target_ref": {
+        "node_id": "K008"
+      },
+      "relation_type": "hypothesis",
+      "label": "関連仮説",
+      "status": "AI_PROPOSED",
+      "reason": "承認コストを下げる粒度設計 → 判断すべき差分が見えるExpectedの設計。直接の着想経路は未確認。",
+      "evidence_refs": [
+        "K007：私が考えるAI駆動開発とは—— 承認コスト最小化と粒度設計 https://zenn.dev/frb_tamasub/articles/approval-cost-and-granularity",
+        "K008：AI承認駆動開発 #1｜Expectedは値ではない——承認のための「基準地形」を持つ https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-01-expected-terrain",
+        "根拠区分：関連仮説"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r008",
+      "source_node_id": "K007",
+      "target_node_id": "K009",
+      "source_ref": {
+        "node_id": "K007"
+      },
+      "target_ref": {
+        "node_id": "K009"
+      },
+      "relation_type": "hypothesis",
+      "label": "関連仮説",
+      "status": "AI_PROPOSED",
+      "reason": "承認コスト最小化 → 繰り返す判断をプログラムで代替し、未確定の残差へ集中する。",
+      "evidence_refs": [
+        "K007：私が考えるAI駆動開発とは—— 承認コスト最小化と粒度設計 https://zenn.dev/frb_tamasub/articles/approval-cost-and-granularity",
+        "K009：AI承認駆動開発 #3｜AI生成を減らせ——プログラム生成できない「残差」を育てる https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-03-minimize-ai",
+        "根拠区分：関連仮説"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r009",
+      "source_node_id": "K009",
+      "target_node_id": "K010",
+      "source_ref": {
+        "node_id": "K009"
+      },
+      "target_ref": {
+        "node_id": "K010"
+      },
+      "relation_type": "documented_continuity",
+      "label": "本文で継承確認",
+      "status": "AI_PROPOSED",
+      "reason": "#4は前回のminimum_minus_1から続くと明記し、機械的導出可能な規則を検証観点の型へ一般化した。",
+      "evidence_refs": [
+        "K009：AI承認駆動開発 #3｜AI生成を減らせ——プログラム生成できない「残差」を育てる https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-03-minimize-ai",
+        "K010：AI承認駆動開発 #4｜チェック観点を「型」にする——Validation TypeからApproval Engineeringへ https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-04-approval-eng",
+        "根拠区分：本文で継承確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r010",
+      "source_node_id": "K010",
+      "target_node_id": "K011",
+      "source_ref": {
+        "node_id": "K010"
+      },
+      "target_ref": {
+        "node_id": "K011"
+      },
+      "relation_type": "documented_continuity",
+      "label": "本文で継承確認",
+      "status": "AI_PROPOSED",
+      "reason": "#5は前回のValidation Typeから始まり、TestPattern・Expected・Test Codeの生成物化をApplication Codeへ広げている。",
+      "evidence_refs": [
+        "K010：AI承認駆動開発 #4｜チェック観点を「型」にする——Validation TypeからApproval Engineeringへ https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-04-approval-eng",
+        "K011：AI承認駆動開発 #5｜ソースコードがViewになった日——構造化された意図からシステムを再構築できるか https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-05-legacy",
+        "根拠区分：本文で継承確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r011",
+      "source_node_id": "K007",
+      "target_node_id": "K012",
+      "source_ref": {
+        "node_id": "K007"
+      },
+      "target_ref": {
+        "node_id": "K012"
+      },
+      "relation_type": "retrospective_reference",
+      "label": "回顧で関連確認",
+      "status": "AI_PROPOSED",
+      "reason": "12/22の記事が6/16の粒度設計記事を当時の探究記録として引用。目的関数は後から獲得した説明語である。",
+      "evidence_refs": [
+        "K007：私が考えるAI駆動開発とは—— 承認コスト最小化と粒度設計 https://zenn.dev/frb_tamasub/articles/approval-cost-and-granularity",
+        "K012：FRB研究所：探索起点の播種 #1 ―「承認回数を最小化したい」とAIに伝えた夜 ―　アハ体験きたぁ～～の巻き https://qiita.com/tamasub/items/3e5566bf149974cd6b13",
+        "根拠区分：回顧で関連確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r012",
+      "source_node_id": "K009",
+      "target_node_id": "K012",
+      "source_ref": {
+        "node_id": "K009"
+      },
+      "target_ref": {
+        "node_id": "K012"
+      },
+      "relation_type": "retrospective_reference",
+      "label": "回顧で関連確認",
+      "status": "AI_PROPOSED",
+      "reason": "12/22の記事が8/13の残差極小化記事を引用し、約2か月の助走から目的関数による探索転換を振り返る。",
+      "evidence_refs": [
+        "K009：AI承認駆動開発 #3｜AI生成を減らせ——プログラム生成できない「残差」を育てる https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-03-minimize-ai",
+        "K012：FRB研究所：探索起点の播種 #1 ―「承認回数を最小化したい」とAIに伝えた夜 ―　アハ体験きたぁ～～の巻き https://qiita.com/tamasub/items/3e5566bf149974cd6b13",
+        "根拠区分：回顧で関連確認"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    },
+    {
+      "relation_id": "chronicle_r013",
+      "source_node_id": "K012",
+      "target_node_id": "K013",
+      "source_ref": {
+        "node_id": "K012"
+      },
+      "target_ref": {
+        "node_id": "K013"
+      },
+      "relation_type": "series_development",
+      "label": "記事シリーズの展開",
+      "status": "AI_PROPOSED",
+      "reason": "探索起点の播種#2は#1を参照し、探索の方向の共有から、自分が気づく体験を共有する話へ展開する。体験日順の因果とは別。",
+      "evidence_refs": [
+        "K012：FRB研究所：探索起点の播種 #1 ―「承認回数を最小化したい」とAIに伝えた夜 ―　アハ体験きたぁ～～の巻き https://qiita.com/tamasub/items/3e5566bf149974cd6b13",
+        "K013：FRB研究所：探索起点の播種 #2 AIとの対話で大気圏を突破した日 － でも、答えを教えてほしいわけではないんだっ！！ － https://qiita.com/tamasub/items/7479e500bf342ebc07ae",
+        "根拠区分：記事シリーズの展開"
+      ],
+      "proposed_by": "ChatGPT",
+      "proposed_at": "2026-12-24",
+      "approval": {
+        "decision": "AI_PROPOSED",
+        "decided_by": "",
+        "decided_at": "",
+        "comment": ""
+      },
+      "change_history": []
+    }
+  ]
+}

@@ -29,13 +29,15 @@
       ]
     },
     "studio.rules.forger_constitution": {
+      "contract": "Forger憲法の正本は読む文書である。形は view_def + body（Markdown文字列）+ boolean_value（承認トグル）であり、旧構造化資産の rules[] / preamble は持たない。消費側は body を読むこと。",
       "locations": [
         {
           "root": "launch",
-          "path": "FRB_Assets/rules_docs/forger_constitution.json"
+          "path": "FRB_Assets/_rules_docs/forger_constitution_doc.json"
         }
       ],
       "legacy_routes": [
+        "/frb-assets/_rules_docs/forger_constitution_doc.json",
         "/frb-assets/rules_docs/forger_constitution.json"
       ]
     },

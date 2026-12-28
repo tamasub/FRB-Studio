@@ -7,7 +7,7 @@
   "owner": "tamasub",
   "managed_by": "chatgpt",
   "created_at": "2026-07-20",
-  "updated_at": "2026-07-20T22:30:00+09:00",
+  "updated_at": "2026-12-24",
   "purpose": "汎用SVGグラフ、Relation Approval、Thought Difference Radarに加え、実践履歴から判断軸・制約・適用条件・関係・ThoughtClass・基準地形候補を蒸留し、人間承認後に次版Snapshotを生成する。",
   "core_boundary_policy": {
     "core_root": "wwwroot/",
@@ -35,15 +35,18 @@
   ],
   "graph_def_files": [
     "graph_defs/quality_asset_graph_def_v0_1.json",
-    "graph_defs/thought_evolution_graph_def_v0_1.json"
+    "graph_defs/thought_evolution_graph_def_v0_1.json",
+    "graph_defs/thought_evolution_chronicle_graph_def_v0_1.json"
   ],
   "graph_data_files": [
     "graphs/quality_asset_relation_graph_data_v0_1.json",
-    "graphs/thought_evolution_sample_graph_data_v0_1.json"
+    "graphs/thought_evolution_sample_graph_data_v0_1.json",
+    "graphs/thought_evolution_chronicle_trial_graph_data_v0_1.json"
   ],
   "layout_state_files": [
     "layouts/quality_asset_relation_layout_state_v0_1.json",
-    "layouts/thought_evolution_sample_layout_state_v0_1.json"
+    "layouts/thought_evolution_sample_layout_state_v0_1.json",
+    "layouts/thought_evolution_chronicle_trial_layout_state_v0_1.json"
   ],
   "notes": "v0.18.26 / Thought Evolution Studio v0.4。Evolution Engine、データ駆動の候補評価、仮採用・承認・検証済み・廃止、根拠/反例表示、承認後の次版Snapshot生成を実装。",
   "core_data_refs": [
@@ -57,7 +60,8 @@
     "data/json/01_main/thought_difference/thought_evolution_proposal_quality_asset_data_v0_1.json",
     "data/json/01_main/thought_difference/thought_evolution_proposal_thought_evolution_data_v0_1.json",
     "data/json/01_main/thought_difference/thought_evolution_version_quality_asset_data_v0_1.json",
-    "data/json/01_main/thought_difference/thought_evolution_version_thought_evolution_data_v0_1.json"
+    "data/json/01_main/thought_difference/thought_evolution_version_thought_evolution_data_v0_1.json",
+    "data/json/01_main/thought_difference/thought_evolution_chronicle_trial_relation_data_v0_1.json"
   ],
   "core_view_def_refs": [
     "defs/relation/thought_evolution_relation_approval_view_def_v0_1.json",

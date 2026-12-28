@@ -26,7 +26,7 @@
 |---|---|---|
 | studio.validation_type.registry | studio/data/json/config/validation_type_registry_v0_1.json | 旧URL |
 | studio.format.registry | launch/FRB_Assets/format_definitions/format_def.json | 存在しない場合だけsystem/format_def.json、旧URL |
-| studio.rules.forger_constitution | launch/FRB_Assets/rules_docs/forger_constitution.json | 旧URL |
+| studio.rules.forger_constitution | launch/FRB_Assets/_rules_docs/forger_constitution_doc.json | 旧URL互換。正本は読む文書（view_def + body Markdown文字列 + boolean_value承認トグル）で、旧構造化資産の rules[] は持たない |
 | studio.view_def.defaults | system/view_def_defaults.json | Nodeホスト内限定 |
 
 `studio` = Studioのルート、`system` = Launch/config、`launch` = systemの親。資産の物理位置は設定だけで変更できる。未登録IDを任意のファイルパスとして扱わない。破損した正本や権限エラーは別ファイルで隠さない。

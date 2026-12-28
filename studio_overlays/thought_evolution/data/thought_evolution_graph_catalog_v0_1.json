@@ -5,7 +5,7 @@
   "title": "Thought Evolution Studio / Evolution Engine Catalog",
   "status": "active",
   "overlay_id": "thought_evolution",
-  "updated_at": "2026-07-20",
+  "updated_at": "2026-12-24",
   "graphs": [
     {
       "graph_id": "quality_asset_relation",
@@ -45,6 +45,20 @@
       "evolution_observation_data_file": "data/json/01_main/thought_difference/thought_evolution_observation_thought_evolution_data_v0_1.json",
       "evolution_proposal_data_file": "data/json/01_main/thought_difference/thought_evolution_proposal_thought_evolution_data_v0_1.json",
       "evolution_version_data_file": "data/json/01_main/thought_difference/thought_evolution_version_thought_evolution_data_v0_1.json"
+    },
+    {
+      "graph_id": "thought_evolution_chronicle_trial",
+      "title": "気づきの系譜 — 思考拡張年表（13記事試作）",
+      "summary": "記事13件・関連候補13件。釣り研究、AI対話、AI承認駆動開発を可視化し、線の根拠を確認して人間承認する。",
+      "graph_def_file": "graph_defs/thought_evolution_chronicle_graph_def_v0_1.json",
+      "graph_data_file": "graphs/thought_evolution_chronicle_trial_graph_data_v0_1.json",
+      "layout_state_file": "layouts/thought_evolution_chronicle_trial_layout_state_v0_1.json",
+      "layout_save_file": "thought_evolution_chronicle_trial_layout_state_v0_1.json",
+      "status": "active",
+      "sort_order": 30,
+      "relation_data_file": "data/json/01_main/thought_difference/thought_evolution_chronicle_trial_relation_data_v0_1.json",
+      "relation_editable": true,
+      "evolution_enabled": false
     }
   ]
 }

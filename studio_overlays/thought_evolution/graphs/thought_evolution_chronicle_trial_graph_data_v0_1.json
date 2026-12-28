@@ -1,0 +1,415 @@
+{
+  "schema_version": "thought_graph_data_v0_1",
+  "document_type": "thought_graph_data",
+  "graph_id": "thought_evolution_chronicle_trial",
+  "title": "気づきの系譜 — 思考拡張年表（13記事試作）",
+  "subtitle": "13件の気づきと13件の関連候補。線の承認正本は別RelationData。",
+  "status": "sample",
+  "nodes": [
+    {
+      "id": "K001",
+      "label": "床擦りによる感度差の発見",
+      "type": "rod",
+      "cluster": "釣り・知覚研究",
+      "source": "Qiita",
+      "summary": "同じ床を擦るだけでロッドごとの体感差が露出し、価格や新しさだけではその差を説明できないことに気づいた。",
+      "evidence": [
+        "元記事：釣り竿の「感度」を数値化する話 - FRB #1 床擦りという発見",
+        "投稿日：2026-03-13",
+        "気づき時期：2025-12頃",
+        "URL：https://qiita.com/tamasub/items/b4ba359a8d2408b91865"
+      ],
+      "tags": [
+        "K001",
+        "2026-03",
+        "2026-03-13",
+        "床擦りによる感度差の発見",
+        "釣り・知覚研究"
+      ],
+      "article_title": "釣り竿の「感度」を数値化する話 - FRB #1 床擦りという発見",
+      "article_url": "https://qiita.com/tamasub/items/b4ba359a8d2408b91865",
+      "published_date": "2026-03-13",
+      "discovery_period": "2025-12頃"
+    },
+    {
+      "id": "K002",
+      "label": "振動は量ではなく構造",
+      "type": "rod",
+      "cluster": "釣り・知覚研究",
+      "source": "Qiita",
+      "summary": "数値差と体感差の不一致から、振動を強さではなく、複数ピークの時間的・周波数的な構造として見る発想が生まれた。",
+      "evidence": [
+        "元記事：FRB実験ログ #7 — 振動は「量」ではなく「構造」だった — 和音のように見えた瞬間",
+        "投稿日：2026-03-29",
+        "気づき時期：2026-03-29（投稿日）",
+        "URL：https://qiita.com/tamasub/items/cef23fe8903b37a6874d"
+      ],
+      "tags": [
+        "K002",
+        "2026-03",
+        "2026-03-29",
+        "振動は量ではなく構造",
+        "釣り・知覚研究"
+      ],
+      "article_title": "FRB実験ログ #7 — 振動は「量」ではなく「構造」だった — 和音のように見えた瞬間",
+      "article_url": "https://qiita.com/tamasub/items/cef23fe8903b37a6874d",
+      "published_date": "2026-03-29",
+      "discovery_period": "2026-03-29（投稿日）"
+    },
+    {
+      "id": "K003",
+      "label": "喜び共有型・AI協働ループ",
+      "type": "dialog",
+      "cluster": "AI対話・思考拡張",
+      "source": "Qiita",
+      "summary": "体験・結果をAIに返すことを核に、提案を実行する効率化と、対話から人間が新しい発想を生む思考拡張の両方が回る。",
+      "evidence": [
+        "元記事：FRB対話思考拡張: AIは答えを返す存在ではない — 協働が始まる瞬間の話",
+        "投稿日：2026-04-03",
+        "気づき時期：2026-04-03（投稿日）",
+        "URL：https://qiita.com/tamasub/items/b57ff4f5df0d9baa4125"
+      ],
+      "tags": [
+        "K003",
+        "2026-04",
+        "2026-04-03",
+        "喜び共有型・AI協働ループ",
+        "AI対話・思考拡張"
+      ],
+      "article_title": "FRB対話思考拡張: AIは答えを返す存在ではない — 協働が始まる瞬間の話",
+      "article_url": "https://qiita.com/tamasub/items/b57ff4f5df0d9baa4125",
+      "published_date": "2026-04-03",
+      "discovery_period": "2026-04-03（投稿日）"
+    },
+    {
+      "id": "K004",
+      "label": "帯域の連続性 × 役割性",
+      "type": "rod",
+      "cluster": "釣り・知覚研究",
+      "source": "Qiita",
+      "summary": "同一ロッド・同一入力でも受け取り方により体感が異なり、低・中・高域の役割と関係が感度の説明に必要だと気づいた。",
+      "evidence": [
+        "元記事：FRB実験ログ #35 — 同一ロッド内比較から見えた「三層構造」の必然",
+        "投稿日：2026-04-30",
+        "気づき時期：2026-04-30（投稿日）",
+        "URL：https://qiita.com/tamasub/items/6ac0dc50142f41d0e2fb"
+      ],
+      "tags": [
+        "K004",
+        "2026-04",
+        "2026-04-30",
+        "帯域の連続性 × 役割性",
+        "釣り・知覚研究"
+      ],
+      "article_title": "FRB実験ログ #35 — 同一ロッド内比較から見えた「三層構造」の必然",
+      "article_url": "https://qiita.com/tamasub/items/6ac0dc50142f41d0e2fb",
+      "published_date": "2026-04-30",
+      "discovery_period": "2026-04-30（投稿日）"
+    },
+    {
+      "id": "K005",
+      "label": "知覚情報構造の変換",
+      "type": "rod",
+      "cluster": "釣り・知覚研究",
+      "source": "Qiita",
+      "summary": "EVAは単なる減衰材ではなく、手が情報として捉える微細変化の連続構造を変換している可能性がある。",
+      "evidence": [
+        "元記事：FRB実験ログ #49 — EVAグリップは本当に悪なのか？ — 「振動量」と「手感度」のズレ",
+        "投稿日：2026-05-10",
+        "気づき時期：2026-05-10（投稿日）",
+        "URL：https://qiita.com/tamasub/items/02d5f58540a2d8e4b207"
+      ],
+      "tags": [
+        "K005",
+        "2026-05",
+        "2026-05-10",
+        "知覚情報構造の変換",
+        "釣り・知覚研究"
+      ],
+      "article_title": "FRB実験ログ #49 — EVAグリップは本当に悪なのか？ — 「振動量」と「手感度」のズレ",
+      "article_url": "https://qiita.com/tamasub/items/02d5f58540a2d8e4b207",
+      "published_date": "2026-05-10",
+      "discovery_period": "2026-05-10（投稿日）"
+    },
+    {
+      "id": "K006",
+      "label": "知覚トレーニング（Phase3）",
+      "type": "rod",
+      "cluster": "釣り・知覚研究",
+      "source": "Qiita",
+      "summary": "計測・比較だけでなく、スコア化しない室内体験の蓄積によって人間側の知覚を育てるという研究領域が見えた。",
+      "evidence": [
+        "元記事：FRB Phase3 知覚トレーニングとは何か — 室内体験は海の感じ方を変えるのか（Draft版）",
+        "投稿日：2026-05-23",
+        "気づき時期：2026-05-23（投稿日）",
+        "URL：https://qiita.com/tamasub/items/4b8d7b3945982062f92b"
+      ],
+      "tags": [
+        "K006",
+        "2026-05",
+        "2026-05-23",
+        "知覚トレーニング（Phase3）",
+        "釣り・知覚研究"
+      ],
+      "article_title": "FRB Phase3 知覚トレーニングとは何か — 室内体験は海の感じ方を変えるのか（Draft版）",
+      "article_url": "https://qiita.com/tamasub/items/4b8d7b3945982062f92b",
+      "published_date": "2026-05-23",
+      "discovery_period": "2026-05-23（投稿日）"
+    },
+    {
+      "id": "K007",
+      "label": "承認コスト最小化と粒度設計",
+      "type": "approval",
+      "cluster": "AI承認駆動開発",
+      "source": "Zenn",
+      "summary": "AIが生成を加速するなら、人間が何を確認するかがボトルネックになり、知識を継承する粒度を承認コストで設計する必要がある。",
+      "evidence": [
+        "元記事：私が考えるAI駆動開発とは—— 承認コスト最小化と粒度設計",
+        "投稿日：2026-06-16",
+        "気づき時期：2026-06-16（投稿日）",
+        "URL：https://zenn.dev/frb_tamasub/articles/approval-cost-and-granularity"
+      ],
+      "tags": [
+        "K007",
+        "2026-06",
+        "2026-06-16",
+        "承認コスト最小化と粒度設計",
+        "AI承認駆動開発"
+      ],
+      "article_title": "私が考えるAI駆動開発とは—— 承認コスト最小化と粒度設計",
+      "article_url": "https://zenn.dev/frb_tamasub/articles/approval-cost-and-granularity",
+      "published_date": "2026-06-16",
+      "discovery_period": "2026-06-16（投稿日）"
+    },
+    {
+      "id": "K008",
+      "label": "Expectedは基準地形",
+      "type": "approval",
+      "cluster": "AI承認駆動開発",
+      "source": "Zenn",
+      "summary": "既知の振動で人間の感覚を合わせるFRBの発想を承認に転用し、Expectedを判断すべき差分を浮かび上がらせる基準と捉え直した。",
+      "evidence": [
+        "元記事：AI承認駆動開発 #1｜Expectedは値ではない——承認のための「基準地形」を持つ",
+        "投稿日：2026-07-21",
+        "気づき時期：2026-07-21（投稿日）",
+        "URL：https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-01-expected-terrain"
+      ],
+      "tags": [
+        "K008",
+        "2026-07",
+        "2026-07-21",
+        "Expectedは基準地形",
+        "AI承認駆動開発"
+      ],
+      "article_title": "AI承認駆動開発 #1｜Expectedは値ではない——承認のための「基準地形」を持つ",
+      "article_url": "https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-01-expected-terrain",
+      "published_date": "2026-07-21",
+      "discovery_period": "2026-07-21（投稿日）"
+    },
+    {
+      "id": "K009",
+      "label": "AI生成が必要な残差の極小化",
+      "type": "approval",
+      "cluster": "AI承認駆動開発",
+      "source": "Zenn",
+      "summary": "承認済み定義・生成規則から一意に決まるものはプログラムへ移し、AIと人間はまだ答えが定まっていない領域へ集中できる。",
+      "evidence": [
+        "元記事：AI承認駆動開発 #3｜AI生成を減らせ——プログラム生成できない「残差」を育てる",
+        "投稿日：2026-08-13",
+        "気づき時期：2026-08-13（投稿日）",
+        "URL：https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-03-minimize-ai"
+      ],
+      "tags": [
+        "K009",
+        "2026-08",
+        "2026-08-13",
+        "AI生成が必要な残差の極小化",
+        "AI承認駆動開発"
+      ],
+      "article_title": "AI承認駆動開発 #3｜AI生成を減らせ——プログラム生成できない「残差」を育てる",
+      "article_url": "https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-03-minimize-ai",
+      "published_date": "2026-08-13",
+      "discovery_period": "2026-08-13（投稿日）"
+    },
+    {
+      "id": "K010",
+      "label": "検証観点の型化（Validation Type）",
+      "type": "approval",
+      "cluster": "AI承認駆動開発",
+      "source": "Zenn",
+      "summary": "チェック観点を再利用できる小さな型として定義すれば、同じ意味の検証を何度も記述・承認する負担を減らせる。",
+      "evidence": [
+        "元記事：AI承認駆動開発 #4｜チェック観点を「型」にする——Validation TypeからApproval Engineeringへ",
+        "投稿日：2026-08-19",
+        "気づき時期：2026-08-19（投稿日）",
+        "URL：https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-04-approval-eng"
+      ],
+      "tags": [
+        "K010",
+        "2026-08",
+        "2026-08-19",
+        "検証観点の型化（Validation Type）",
+        "AI承認駆動開発"
+      ],
+      "article_title": "AI承認駆動開発 #4｜チェック観点を「型」にする——Validation TypeからApproval Engineeringへ",
+      "article_url": "https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-04-approval-eng",
+      "published_date": "2026-08-19",
+      "discovery_period": "2026-08-19（投稿日）"
+    },
+    {
+      "id": "K011",
+      "label": "Structured Intent Reconstruction",
+      "type": "approval",
+      "cluster": "AI承認駆動開発",
+      "source": "Zenn",
+      "summary": "人間の意図を十分に構造化して残せば、アプリケーションコードも再生成可能なViewとなり得る、という再構築仮説に至った。",
+      "evidence": [
+        "元記事：AI承認駆動開発 #5｜ソースコードがViewになった日——構造化された意図からシステムを再構築できるか",
+        "投稿日：2026-08-21",
+        "気づき時期：2026-08-21（投稿日）",
+        "URL：https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-05-legacy"
+      ],
+      "tags": [
+        "K011",
+        "2026-08",
+        "2026-08-21",
+        "Structured Intent Reconstruction",
+        "AI承認駆動開発"
+      ],
+      "article_title": "AI承認駆動開発 #5｜ソースコードがViewになった日——構造化された意図からシステムを再構築できるか",
+      "article_url": "https://zenn.dev/frb_tamasub/articles/ai-approval-driven-development-05-legacy",
+      "published_date": "2026-08-21",
+      "discovery_period": "2026-08-21（投稿日）"
+    },
+    {
+      "id": "K012",
+      "label": "蓄積文脈 × 目的関数",
+      "type": "dialog",
+      "cluster": "AI対話・思考拡張",
+      "source": "Qiita",
+      "summary": "探索の方向を表す一言が、それまでの共有文脈を結び直して新たな解の発見につながり得ると、後から目的関数の観点で理解した。",
+      "evidence": [
+        "元記事：FRB研究所：探索起点の播種 #1 ―「承認回数を最小化したい」とAIに伝えた夜 ―　アハ体験きたぁ～～の巻き",
+        "投稿日：2026-12-22",
+        "気づき時期：2026-08（体験）／2026-12-22（再解釈の公開）",
+        "URL：https://qiita.com/tamasub/items/3e5566bf149974cd6b13"
+      ],
+      "tags": [
+        "K012",
+        "2026-12",
+        "2026-12-22",
+        "蓄積文脈 × 目的関数",
+        "AI対話・思考拡張"
+      ],
+      "article_title": "FRB研究所：探索起点の播種 #1 ―「承認回数を最小化したい」とAIに伝えた夜 ―　アハ体験きたぁ～～の巻き",
+      "article_url": "https://qiita.com/tamasub/items/3e5566bf149974cd6b13",
+      "published_date": "2026-12-22",
+      "discovery_period": "2026-08（体験）／2026-12-22（再解釈の公開）"
+    },
+    {
+      "id": "K013",
+      "label": "自分で気づくためのAI対話",
+      "type": "dialog",
+      "cluster": "AI対話・思考拡張",
+      "source": "Qiita",
+      "summary": "完成した答えを受け取ることではなく、AIの応答から起きた自分の気づきを返すことで、当初想定していなかった世界へ探索が広がる。",
+      "evidence": [
+        "元記事：FRB研究所：探索起点の播種 #2 AIとの対話で大気圏を突破した日 － でも、答えを教えてほしいわけではないんだっ！！ －",
+        "投稿日：2026-12-23",
+        "気づき時期：2026-03-12（体験）／2026-12-23（振り返り公開）",
+        "URL：https://qiita.com/tamasub/items/7479e500bf342ebc07ae"
+      ],
+      "tags": [
+        "K013",
+        "2026-12",
+        "2026-12-23",
+        "自分で気づくためのAI対話",
+        "AI対話・思考拡張"
+      ],
+      "article_title": "FRB研究所：探索起点の播種 #2 AIとの対話で大気圏を突破した日 － でも、答えを教えてほしいわけではないんだっ！！ －",
+      "article_url": "https://qiita.com/tamasub/items/7479e500bf342ebc07ae",
+      "published_date": "2026-12-23",
+      "discovery_period": "2026-03-12（体験）／2026-12-23（振り返り公開）"
+    }
+  ],
+  "edges": [],
+  "presets": [
+    {
+      "id": "all",
+      "label": "全体表示",
+      "match": {
+        "all": true
+      }
+    },
+    {
+      "id": "rod",
+      "label": "釣り・知覚研究",
+      "match": {
+        "clusters": [
+          "釣り・知覚研究"
+        ]
+      }
+    },
+    {
+      "id": "approval",
+      "label": "AI承認駆動開発",
+      "match": {
+        "clusters": [
+          "AI承認駆動開発"
+        ]
+      }
+    },
+    {
+      "id": "dialog",
+      "label": "AI対話・思考拡張",
+      "match": {
+        "clusters": [
+          "AI対話・思考拡張"
+        ]
+      }
+    },
+    {
+      "id": "transfer",
+      "label": "異分野の転用",
+      "match": {
+        "node_ids": [
+          "K004",
+          "K005",
+          "K006",
+          "K008"
+        ]
+      }
+    }
+  ],
+  "insights": [
+    {
+      "title": "釣り研究から承認設計へ",
+      "confidence": "本文で転用確認／個別記事の直接の因果は未確認",
+      "body": "FRBの人間側の感覚キャリブレーションから承認の基準地形へ。K006→K008は領域間の転用を表し、Phase3記事そのものが直接の着想源だったと断定しない。",
+      "node_ids": [
+        "K006",
+        "K008"
+      ]
+    },
+    {
+      "title": "生成対象から生成規則へ",
+      "confidence": "本文で継承確認",
+      "body": "K009→K010→K011。承認済み規則からの機械的導出、検証観点の型化、構造化された意図からのコード再構築仮説へ広がった。",
+      "node_ids": [
+        "K009",
+        "K010",
+        "K011"
+      ]
+    },
+    {
+      "title": "気づきの時期と公開時期は異なる",
+      "confidence": "回顧記事の記述",
+      "body": "K013の記事は12月23日だが、3月12日の体験を振り返っている。矢印は記事公開日の順番を示すとは限らない。",
+      "node_ids": [
+        "K013",
+        "K003",
+        "K012"
+      ]
+    }
+  ]
+}
