@@ -186,3 +186,63 @@ test('host supplies format definitions; asset manifest loads value_formatter for
  ]);
  assert.ok(catalog.assets['studio.format.registry'].legacy_routes.includes('/frb-assets/format_definitions/format_def.json'));
 });
+
+/* Caption direct editing (2026-12-29): mount port contract, same as
+ * string_field/multi_select. The component hands the host its label
+ * element, getCaption ('' when the spec has no caption, so editing
+ * starts empty rather than from the fallback display), and render
+ * restoring the displayed caption. */
+function fakeElement(tag){
+ return {tagName:tag.toUpperCase(),children:[],dataset:{},style:{},
+  classList:{add(){},toggle(){},contains:()=>false},
+  setAttribute(){},getAttribute:()=>null,addEventListener(){},
+  append(...nodes){this.children.push(...nodes);},
+  get childElementCount(){return this.children.length;},
+  textContent:'',value:'',title:'',disabled:false,readOnly:false,hidden:false};
+}
+function fakeHost(){
+ const host=fakeElement('div');
+ host.ownerDocument={createElement:tag=>fakeElement(tag),activeElement:null};
+ return host;
+}
+function captionContext(){
+ const ctx=context();
+ ctx.FRBMarkdownCore={componentControls:(...buttons)=>{
+  const el=fakeElement('div');el.append(...buttons);return el;}};
+ return ctx;
+}
+
+test('NumberBox hands caption port: label, empty getCaption, render restores',()=>{
+ const ctx=captionContext();
+ let port=null,labelEl=null;
+ const adapter=ctx.FRBNumberBox.mount(fakeHost(),{
+  spec:{type:'number',field:'age'},value:36,
+  itemDefinition:{caption:'年齢'},
+  onCaptionEdit:(label,p)=>{labelEl=label;port=p;}});
+ assert.ok(labelEl&&port);
+ assert.equal(port.getCaption(),''); // unspecified: start empty, not fallback
+ assert.equal(labelEl.textContent,'年齢'); // fallback display stays
+ labelEl.textContent='編集中';
+ port.render();
+ assert.equal(labelEl.textContent,'年齢');
+ assert.equal(adapter.getValue(),36); // render does not touch the value
+ adapter.destroy();
+});
+
+test('NumberBox getCaption returns the spec caption when written',()=>{
+ const ctx=captionContext();
+ let port=null,labelEl=null;
+ ctx.FRBNumberBox.mount(fakeHost(),{
+  spec:{type:'number',field:'age',caption:'年齢（Markdown）'},value:36,
+  onCaptionEdit:(label,p)=>{labelEl=label;port=p;}});
+ assert.equal(port.getCaption(),'年齢（Markdown）');
+ assert.equal(labelEl.textContent,'年齢（Markdown）');
+});
+
+test('NumberBox without caption port still mounts (Form host)',()=>{
+ const ctx=captionContext();
+ const adapter=ctx.FRBNumberBox.mount(fakeHost(),{
+  spec:{type:'number',field:'age',caption:'年齢'},value:36});
+ assert.equal(adapter.getValue(),36);
+ adapter.destroy();
+});

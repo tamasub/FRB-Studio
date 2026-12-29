@@ -40,9 +40,9 @@ function validateItemValue(spec,value,documentItemDefinitions,defaultValidationT
  * still carries them as persistence keys, and settings() never strips a
  * key it did not present. */
 const commonProperties=spec=>[{key:'caption',label:'ラベル',value:spec.caption??''}];
-/* text_after is layout relation text typed behind the component
- * cursor; like size/break_after it persists but has no property row. */
-const commonConfigKeys=['caption','size','break_after','text_after'];
+/* text_after was abolished 2026-12-29; prose is an independent
+ * object, never a component attribute. */
+const commonConfigKeys=['caption','size','break_after'];
 function register(def){
  requireThat(parts(def.type.replaceAll('-','_'))&&/^[a-z][a-z0-9-]*$/.test(def.fence),'コンポーネント識別子が不正です');
  requireThat(!byType.has(def.type)&&!byFence.has(def.fence),'コンポーネント識別子が重複しています');
@@ -74,7 +74,6 @@ function validateConfig(spec){
  requireThat(spec.control===undefined||(typeof spec.control==='string'&&spec.control.length>0),'control は見せ方の名前です');
  requireThat(spec.size===undefined||spec.size===''||['XS','S','M','L','FULL'].includes(spec.size),'size は XS/S/M/L/FULL のいずれかです');
  requireThat(spec.break_after===undefined||typeof spec.break_after==='boolean','break_after は真偽値です');
- requireThat(spec.text_after===undefined||typeof spec.text_after==='string','text_after は文字列です');
  requireThat(spec.constraint_overrides===undefined||object(spec.constraint_overrides),'constraint_overrides はオブジェクトです');
  requireType(spec.type).validateConfig(spec);return spec;
 }
@@ -92,7 +91,8 @@ function scan(body,structure){
  return [...fences].filter(([i,f])=>i===f.block.start&&f.block.closed&&!f.block.owner&&!f.block.sourceIndent&&fence(/^`{3,}([a-z][a-z0-9-]*)[ \t]*$/.exec(lines[i])?.[1]))
  .map(([i,f])=>{const block=f.block,raw=lines.slice(i,block.end+1).join('\n');try{return {block,raw,spec:parse(raw)};}catch(e){return {block,raw,error:e.message};}});
 }
-// Path-binding catalog: string, Boolean and number leaves. Each registered
+// Path-binding catalog: string, Boolean, number and string-array leaves.
+// Each registered
 // strategy declares its valueKind; a path may only be bound by a component
 // of the same kind, so a TextBox can never write into a Boolean leaf and
 // a NumberBox can never write into a string leaf.
@@ -104,6 +104,7 @@ function catalog(data,owned){
   else if(typeof v==='string'){values[p]=v;kinds[p]='string';}
   else if(typeof v==='boolean'){values[p]=v;kinds[p]='boolean';}
   else if(typeof v==='number'&&Number.isFinite(v)){values[p]=v;kinds[p]='number';}
+  else if(Array.isArray(v)&&v.every(x=>typeof x==='string')){values[p]=v;kinds[p]='stringArray';}
   else blocked.push(p);
  };
  for(const [k,v] of Object.entries(data))if(parts(k)&&!k.includes('.'))walk(v,k);
@@ -138,7 +139,7 @@ function settings(spec,{scope,form=false,path,readOnly=false,apply,onError,itemD
  const publish=v=>{try{
   const changed=key=>!Object.is(v[key],original[key]);
   const draft=applyBinding[mode]({...spec,...Object.fromEntries(commonConfigKeys.filter(changed).map(k=>[k,v[k]]))},v);
-  if(!draft.size)delete draft.size; if(!draft.break_after)delete draft.break_after; if(!draft.text_after)delete draft.text_after;
+  if(!draft.size)delete draft.size; if(!draft.break_after)delete draft.break_after; delete draft.text_after;
   const next=strategy.applyProperties(draft,v,changed);
   checkBinding[mode](next);validateConfig(next);
   JSON.stringify(next)!==JSON.stringify(spec)&&apply(next);

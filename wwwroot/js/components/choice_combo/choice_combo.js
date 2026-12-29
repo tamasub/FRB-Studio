@@ -28,7 +28,7 @@
     input.setAttribute('aria-controls',popup.id);input.setAttribute('aria-autocomplete','list');
     const hint=create('div','studio-smart-search-hint'), filter=create('input','studio-smart-search-candidate-filter'), summary=create('div','studio-smart-search-candidate-summary'), list=create('div','studio-smart-search-option-list');
     filter.type='text';filter.autocomplete='off';filter.placeholder='候補を検索…';filter.setAttribute('aria-label','補完候補を絞り込む');summary.setAttribute('role','status');
-    const tools=create('div','studio-smart-search-multi-tools'),count=create('span'),clear=create('button','','解除'),apply=create('button','','複数選択を確定');
+    const tools=create('div','studio-smart-search-multi-tools'),count=create('span'),clear=create('button','','解除'),apply=create('button','','OK');
     count.setAttribute('role','status');clear.type=apply.type='button';tools.append(count,clear,apply);popup.append(hint,filter,summary,list,tools);
     let state=null,copyMenu=null,frame=0,lastGeometry=null;
     const keyOf=item=>String(item.selectionValue??item.value);

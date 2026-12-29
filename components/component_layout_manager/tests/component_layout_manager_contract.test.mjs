@@ -95,8 +95,16 @@ test('minimum width keeps label wrappable and handle grabbable', () => {
   assert.match(css,/\.frb-layout-resize-handle\{[^}]*right:-6px;width:14px/);
 });
 
-test('single-line input Enter breaks, Delete at caret end joins the next line', () => {
-  assert.deepEqual(L.layoutKeyAction({key:'Enter',targetKind:'single-line'}),{break_after:true});
+test('single-line input Enter confirms only, Delete at caret end joins the next line', () => {
+  // Plain Enter inside a single-line input is the component's confirm
+  // (2026-12-29): no break, no boundary crossing, broken or not.
+  // Breaking is the bar's operation: handle Enter / Shift+Enter.
+  assert.equal(L.layoutKeyAction({key:'Enter',targetKind:'single-line'}),null);
+  assert.equal(L.layoutKeyAction({key:'Enter',targetKind:'single-line',breakAfter:true}),null);
+  assert.deepEqual(L.layoutKeyAction({key:'Enter',targetKind:'handle'}),{break_after:true});
+  // Already broken at the bar: same-value patch would be dropped as a
+  // no-op by every host (Enter looked dead, 2026-12-29). Cross instead.
+  assert.deepEqual(L.layoutKeyAction({key:'Enter',targetKind:'handle',breakAfter:true}),{boundary:'after'});
   // The bar is a cursor behind the component: Delete with nothing
   // ahead of the caret clears the break (年齢の後ろでDelete).
   assert.deepEqual(L.layoutKeyAction({key:'Delete',targetKind:'single-line',caretAtEnd:true}),{break_after:null});
@@ -173,11 +181,11 @@ test('property grid has no width/break rows, saved values are kept', () => {
   assert.doesNotMatch(registry,/label:'後で改行'/);
   // Persistence keys remain, so drag/Enter results still save and a
   // settings publish never strips size/break_after from the spec.
-  assert.match(registry,/commonConfigKeys=\['caption','size','break_after','text_after'\]/);
+  assert.match(registry,/commonConfigKeys=\['caption','size','break_after'\]/);
   assert.match(registry,/const draft=applyBinding\[mode\]\(\{\.\.\.spec,/);
 });
 
-test('bind: input Enter breaks, Delete at caret end clears, mid-text Delete does not', () => {
+test('bind: input Enter confirms only, Delete at caret end clears, mid-text Delete does not', () => {
   const listeners={};
   const wrap={style:{},dataset:{},children:[],
     classList:{add(){},toggle(){},contains:()=>false},
@@ -195,24 +203,96 @@ test('bind: input Enter breaks, Delete at caret end clears, mid-text Delete does
     const ev=key=>({key,target:input,isComposing:false,
       preventDefault:()=>prevented++,stopPropagation:()=>stopped++,
       stopImmediatePropagation:()=>stopped++});
+    // Plain Enter inside the input: layout stays out of the way, the
+    // component confirms. No patch, no swallow.
     listeners.keydown.fn(ev('Enter'));
-    assert.deepEqual(patches,[{break_after:true}]);
-    assert.ok(prevented>0&&stopped>0);
+    assert.deepEqual(patches,[]);
+    assert.equal(prevented,0); assert.equal(stopped,0);
     listeners.keydown.fn(ev('Delete'));
     listeners.keydown.fn(ev('ArrowLeft'));
-    assert.equal(patches.length,1); // mid-text Delete is text editing
+    assert.equal(patches.length,0); // mid-text Delete is text editing
     input.selectionStart=input.selectionEnd=3; // caret at the very end
     listeners.keydown.fn(ev('Delete'));
-    assert.deepEqual(patches[1],{break_after:null});
+    assert.deepEqual(patches[0],{break_after:null});
     // Handle focus target: Delete clears, arrows step.
     const hev=key=>({key,target:handle,isComposing:false,
       preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});
     listeners.keydown.fn(hev('Delete'));
     listeners.keydown.fn(hev('ArrowRight'));
-    assert.equal(patches.length,3);
+    assert.equal(patches.length,2);
     listeners.keydown.fn({...hev('ArrowRight'),shiftKey:true});
-    assert.deepEqual(patches[2],{break_after:null});
-    assert.deepEqual(patches[3],{size:'L'}); // default M, one step right
+    assert.deepEqual(patches[1],{break_after:null});
+    assert.deepEqual(patches[2],{size:'L'}); // default M, one step right
+  }finally{delete globalThis.document;}
+});
+
+test('bind: bar Enter on an already-broken component crosses the boundary, input Enter confirms only', () => {
+  const listeners={};
+  const wrap={style:{},dataset:{},children:[],
+    classList:{add(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    addEventListener(name,fn,capture){listeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},addEventListener(){},focus(){}};
+  globalThis.document={createElement:()=>handle};
+  try{
+    const patches=[],boundaries=[];
+    L.bind(wrap,{spec:{field:'title',break_after:true},sizeDefinitions,
+      onLayout:p=>patches.push(p),onDocumentBoundary:d=>boundaries.push(d)});
+    const input={tagName:'INPUT',type:'text',value:'a',selectionStart:1,selectionEnd:1,parentNode:wrap,getAttribute:()=>null};
+    // Inside the input, Enter confirms only even when already broken:
+    // no patch, no boundary crossing.
+    listeners.keydown.fn({key:'Enter',target:input,isComposing:false,
+      preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});
+    assert.deepEqual(patches,[]);
+    assert.deepEqual(boundaries,[]);
+    // At the bar (handle), Enter on an already-broken component crosses
+    // the boundary instead of emitting a same-value patch.
+    listeners.keydown.fn({key:'Enter',target:handle,isComposing:false,
+      preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});
+    assert.deepEqual(patches,[]);
+    assert.deepEqual(boundaries,['after']);
+    // Shift+Enter still toggles the break off, even from inside the input.
+    listeners.keydown.fn({key:'Enter',shiftKey:true,target:input,isComposing:false,
+      preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});
+    assert.deepEqual(patches,[{break_after:null}]);
+  }finally{delete globalThis.document;}
+});
+
+test('bind: inline-edit session (caption input) owns every key', () => {
+  const listeners={};
+  const wrap={style:{},dataset:{},children:[],
+    classList:{add(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    addEventListener(name,fn,capture){listeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},addEventListener(){},focus(){}};
+  globalThis.document={createElement:()=>handle};
+  try{
+    const patches=[],boundaries=[];
+    L.bind(wrap,{spec:{field:'title'},sizeDefinitions,
+      onLayout:p=>patches.push(p),onDocumentBoundary:d=>boundaries.push(d),
+      onDocumentText:t=>patches.push({text:t})});
+    // The caption inline input lives inside the wrap and is marked
+    // data-frb-inline-edit by the host's inline editor.
+    const caption={tagName:'INPUT',type:'text',value:'氏名',selectionStart:2,selectionEnd:2,
+      parentNode:wrap,getAttribute:()=>null,
+      closest:sel=>sel==='[data-frb-inline-edit]'?caption:null};
+    let prevented=0,stopped=0;
+    const ev=(key,extra={})=>({key,target:caption,isComposing:false,...extra,
+      preventDefault:()=>prevented++,stopPropagation:()=>stopped++,
+      stopImmediatePropagation:()=>stopped++});
+    // Enter confirms the caption (the inline session's own handler),
+    // Shift+Enter does not toggle the break mid-edit, arrows at the
+    // caret ends edit text instead of jumping the boundary, and
+    // typing never starts prose behind the component.
+    listeners.keydown.fn(ev('Enter'));
+    listeners.keydown.fn(ev('Enter',{shiftKey:true}));
+    listeners.keydown.fn(ev('ArrowRight'));
+    caption.selectionStart=caption.selectionEnd=0;
+    listeners.keydown.fn(ev('ArrowLeft'));
+    listeners.keydown.fn(ev('a'));
+    assert.deepEqual(patches,[]);
+    assert.deepEqual(boundaries,[]);
+    assert.equal(prevented,0); assert.equal(stopped,0);
   }finally{delete globalThis.document;}
 });
 
@@ -273,123 +353,106 @@ test('cursor focus does not tint the background, bar sits right of the edge', ()
   assert.match(css,/\.frb-layout-resize-handle::after\{[^}]*left:10px;width:2px/);
 });
 
-test('printable keys at the cursor start text after the component', () => {
+test('text_after is abolished: no generation, no persistence, one model', () => {
+  // Printable keys at the handle do nothing; prose is an independent
+  // object, never a component attribute (2026-12-29 tamasub).
   for(const key of [' ','a','あ','1'])
-    assert.deepEqual(L.layoutKeyAction({key,targetKind:'handle'}),{textInsert:key},key);
-  // Modified / composing keys never insert; input typing stays native.
-  assert.equal(L.layoutKeyAction({key:'a',targetKind:'handle',ctrlKey:true}),null);
-  assert.equal(L.layoutKeyAction({key:'a',targetKind:'handle',isComposing:true}),null);
-  assert.equal(L.layoutKeyAction({key:'a',targetKind:'single-line'}),null);
-  assert.equal(L.layoutKeyAction({key:' ',targetKind:'control'}),null);
-  // Saved text resolves as a layout relation, non-strings are dropped.
-  assert.equal(L.resolve({spec:{text_after:' 円'}}).textAfter,' 円');
-  assert.equal(L.resolve({spec:{text_after:3}}).textAfter,'');
-  assert.equal(L.resolve({spec:{}}).textAfter,'');
-  // Persistence: text_after is a common config key with no property
-  // row, validated as a string, stripped when empty in settings.
+    assert.equal(L.layoutKeyAction({key,targetKind:'handle'}),null,key);
+  assert.equal('textAfter' in L.resolve({spec:{text_after:' 円'}}),false);
+  assert.doesNotMatch(src,/documentFlow|syncText|startText|flushText|patch\.text_after/);
+  assert.doesNotMatch(css,/frb-layout-text-after|frb-layout-form-handle|frb-layout-document-handle/);
   const registry=readFileSync(new URL('../../editor_contract/field_registry.js',import.meta.url),'utf8');
-  assert.match(registry,/spec\.text_after===undefined\|\|typeof spec\.text_after==='string'/);
-  assert.doesNotMatch(registry,/key:'text_after'/);
-  assert.match(css,/\.frb-layout-text-after\{[^}]*white-space:pre-wrap/);
+  assert.doesNotMatch(registry,/commonConfigKeys=\[[^\]]*'text_after'/);
+  assert.doesNotMatch(registry,/spec\.text_after===undefined/);
 });
 
-test('apply renders text-after between component and break spacer', () => {
-  const mkEl=()=>({style:{},dataset:{},children:[],nextSibling:null,nextElementSibling:null,parentNode:null,textContent:'',
-    classList:{_s:new Set(),add(c){this._s.add(c);},toggle(c,on){on?this._s.add(c):this._s.delete(c);},contains(c){return this._s.has(c);}},
-    setAttribute(){},remove(){this.parentNode?.children.splice(this.parentNode.children.indexOf(this),1);relink(this.parentNode);}});
-  const relink=parent=>{parent.children.forEach((el,i)=>{el.parentNode=parent;
-    el.nextSibling=parent.children[i+1]??null;el.nextElementSibling=el.nextSibling;});};
-  const flow=mkEl();flow.classList.add('frb-layout-flow');
-  flow.insertBefore=(el,ref)=>{flow.children.splice(ref?flow.children.indexOf(ref):flow.children.length,0,el);relink(flow);};
-  const a=mkEl(),b=mkEl();flow.children=[a,b];relink(flow);
-  globalThis.document={createElement:()=>mkEl(),activeElement:null};
+test('bind: boundary arrows go through the host navigation port', () => {
+  const listeners={};
+  const wrap={style:{},dataset:{},children:[],parentNode:null,nextElementSibling:null,
+    classList:{add(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    addEventListener(name,fn,capture){listeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},addEventListener(){},
+    focus(opts){this.focused=opts;}};
+  globalThis.document={createElement:()=>handle};
   try{
-    L.apply(a,L.resolve({spec:{text_after:' 円',break_after:true},sizeDefinitions}));
-    assert.deepEqual(flow.children.map(el=>[...el.classList._s].join(' ')),
-      ['frb-layout-item frb-layout-break-after','frb-layout-text-after','frb-layout-break','']);
-    assert.equal(flow.children[1].textContent,' 円');
-    // Refresh is idempotent: no duplicate text or spacer.
-    L.apply(a,L.resolve({spec:{text_after:' 円',break_after:true},sizeDefinitions}));
-    assert.equal(flow.children.length,4);
-    // Clearing the break keeps the text on the line.
-    L.apply(a,L.resolve({spec:{text_after:' 円'},sizeDefinitions}));
-    assert.deepEqual(flow.children.map(el=>[...el.classList._s].join(' ')),
-      ['frb-layout-item','frb-layout-text-after','']);
+    const dirs=[],patches=[];
+    L.bind(wrap,{spec:{field:'age'},sizeDefinitions,
+      onDocumentBoundary:d=>dirs.push(d),onLayout:p=>patches.push(p)});
+    const input={tagName:'INPUT',type:'text',value:'111',selectionStart:3,selectionEnd:3,parentNode:wrap,getAttribute:()=>null};
+    const ev=(key,target=input)=>({key,target,isComposing:false,
+      preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}});
+    listeners.keydown.fn(ev('ArrowRight'));
+    input.selectionStart=input.selectionEnd=0;
+    listeners.keydown.fn(ev('ArrowLeft'));
+    assert.deepEqual(dirs,['after','before']);
+    // Typing at the handle with no prose port generates nothing and
+    // does not jump to the next field (Form has no prose object).
+    listeners.keydown.fn(ev('a',handle));
+    assert.deepEqual(patches,[]);
+    assert.deepEqual(dirs,['after','before']);
   }finally{delete globalThis.document;}
 });
 
-test('bind: typing at the cursor creates editable text and emits text_after', () => {
-  class El{
-    constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.parentNode=null;
-      this.style={};this.dataset={};this.textContent='';this.listeners={};
-      this._classes=new Set();
-      this.classList={add:c=>this._classes.add(c),
-        toggle:(c,on)=>{on?this._classes.add(c):this._classes.delete(c);},
-        contains:c=>this._classes.has(c)};}
-    set className(v){this._classes=new Set(String(v).split(/\s+/).filter(Boolean));}
-    get className(){return [...this._classes].join(' ');}
-    get nextSibling(){const p=this.parentNode;return p?p.children[p.children.indexOf(this)+1]??null:null;}
-    get nextElementSibling(){return this.nextSibling;}
-    append(el){el.parentNode=this;this.children.push(el);}
-    insertBefore(el,ref){el.parentNode=this;
-      this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,el);}
-    remove(){const p=this.parentNode;if(p)p.children.splice(p.children.indexOf(this),1);this.parentNode=null;}
-    setAttribute(){}
-    addEventListener(name,fn){(this.listeners[name]??=[]).push(fn);}
-    focus(){globalThis.document.activeElement=this;}
-    contains(el){return el===this||this.children.includes(el);}
-  }
-  const flow=new El('div');flow.classList.add('frb-layout-flow');
-  const wrap=new El('div');flow.append(wrap);
-  const next=new El('div');flow.append(next);
-  globalThis.document={createElement:tag=>new El(tag),activeElement:null};
+test('bind: plain handle click focuses only, never crosses the boundary', () => {
+  const wrapListeners={},handleListeners={};
+  const wrap={style:{},dataset:{},children:[],parentNode:null,nextElementSibling:null,
+    classList:{add(){},remove(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    getBoundingClientRect:()=>({width:220}),
+    addEventListener(name,fn,capture){wrapListeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},
+    addEventListener(name,fn){handleListeners[name]=fn;},
+    removeEventListener(name){delete handleListeners[name];},
+    setPointerCapture(){},hasPointerCapture:()=>true,releasePointerCapture(){},
+    focus(opts){this.focused=opts;}};
+  globalThis.document={createElement:()=>handle};
   try{
-    const patches=[];
-    const layout=L.bind(wrap,{spec:{field:'amount'},sizeDefinitions,
-      onLayout:p=>{patches.push(p);layout.refresh({field:'amount',...p});}});
-    const handle=wrap.children.find(el=>el.classList.contains('frb-layout-resize-handle'));
-    assert.ok(handle);
-    const key=(target,k)=>{for(const fn of wrap.listeners.keydown||[])
-      fn({key:k,target,isComposing:false,preventDefault(){},stopPropagation(){},
-        stopImmediatePropagation(){}});};
-    // Space at the cursor: text element appears after the component,
-    // before the next component, focused and editable.
-    key(handle,' ');
-    const textEl=wrap.nextElementSibling;
-    assert.equal(textEl.classList.contains('frb-layout-text-after'),true);
-    assert.equal(textEl.textContent,' ');
-    assert.equal(textEl.contentEditable,'true');
-    assert.equal(globalThis.document.activeElement,textEl);
-    assert.equal(flow.children[2],next);
-    // Further typing is native contenteditable input; blur flushes
-    // one text_after patch (no per-keystroke host rewrite).
-    textEl.textContent=' 円';
-    for(const fn of textEl.listeners.input)fn({});
+    const dirs=[],patches=[];
+    L.bind(wrap,{spec:{field:'form_title'},sizeDefinitions,
+      onDocumentBoundary:d=>dirs.push(d),onLayout:p=>patches.push(p)});
+    const ev={button:0,pointerId:1,clientX:100,preventDefault(){},stopPropagation(){}};
+    handleListeners.pointerdown(ev);
+    handleListeners.pointerup(ev);
+    assert.deepEqual(dirs,[]);
     assert.deepEqual(patches,[]);
-    for(const fn of textEl.listeners.blur)fn({});
-    assert.deepEqual(patches,[{text_after:' 円'}]);
-    // Enter in the text puts a newline into the text and breaks
-    // after it, in a single patch. Regression (2026-12-20, ユーザID
-    // Markdown, already break_after:true): Enter only re-sent
-    // break_after:true, nothing visibly changed, 改行ができない.
-    textEl.textContent=' 円です';
-    for(const fn of textEl.listeners.input)fn({});
-    for(const fn of textEl.listeners.keydown)
-      fn({key:'Enter',isComposing:false,preventDefault(){},stopPropagation(){}});
-    assert.deepEqual(patches[1],{text_after:' 円です\n',break_after:true});
-    assert.equal(textEl.textContent,' 円です\n');
-    // Delete at the end of the text clears the break (the pair of
-    // Enter); it used to do nothing in non-empty text.
-    for(const fn of textEl.listeners.keydown)
-      fn({key:'Delete',isComposing:false,preventDefault(){},stopPropagation(){}});
-    assert.deepEqual(patches[2],{break_after:null});
-    // Backspace in empty text removes the element and returns the
-    // cursor behind the component.
-    textEl.textContent='';
-    for(const fn of textEl.listeners.input)fn({});
-    for(const fn of textEl.listeners.keydown)
-      fn({key:'Backspace',isComposing:false,preventDefault(){},stopPropagation(){}});
-    assert.equal(flow.children.includes(textEl),false);
-    assert.equal(globalThis.document.activeElement,handle);
+    assert.ok(handle.focused);
+  }finally{delete globalThis.document;}
+});
+
+test('bind: typing at the bar hands the first character to the prose port', () => {
+  const listeners={};
+  const wrap={style:{},dataset:{},children:[],parentNode:null,nextElementSibling:null,
+    classList:{add(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    addEventListener(name,fn,capture){listeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},addEventListener(){},
+    focus(opts){this.focused=opts;}};
+  globalThis.document={createElement:()=>handle};
+  try{
+    const texts=[],patches=[],dirs=[];
+    L.bind(wrap,{spec:{field:'title',break_after:true},sizeDefinitions,
+      onDocumentBoundary:d=>dirs.push(d),onDocumentText:t=>texts.push(t),
+      onLayout:p=>patches.push(p)});
+    const ev=(key,extra={})=>({key,target:handle,isComposing:false,
+      preventDefault(){this.prevented=true;},stopPropagation(){},stopImmediatePropagation(){},...extra});
+    // Printable keys (incl. space) start prose behind the component.
+    listeners.keydown.fn(ev('a'));
+    listeners.keydown.fn(ev(' '));
+    listeners.keydown.fn(ev('あ'));
+    assert.deepEqual(texts,['a',' ','あ']);
+    // IME start opens the draft empty, without preventDefault, so
+    // composition continues in the draft editor.
+    const ime=ev('Process',{keyCode:229});
+    listeners.keydown.fn(ime);
+    assert.deepEqual(texts,['a',' ','あ','']);
+    assert.equal(ime.prevented,undefined);
+    // Modified keys and layout keys never start prose; Enter on the
+    // already-broken component still crosses the boundary.
+    listeners.keydown.fn(ev('a',{ctrlKey:true}));
+    listeners.keydown.fn(ev('Enter'));
+    assert.deepEqual(texts,['a',' ','あ','']);
+    assert.deepEqual(dirs,['after']);
+    assert.deepEqual(patches,[]);
   }finally{delete globalThis.document;}
 });

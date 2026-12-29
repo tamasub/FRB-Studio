@@ -20,3 +20,12 @@
 .frb-boolean-choice{display:inline-flex;align-items:center;gap:6px;font:inherit;cursor:pointer;}
 .frb-boolean-choice>input{margin:0;accent-color:var(--frb-accent,#2e9e6b);}
 .frb-boolean-choice>input:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:2px;}
+/* Combobox presentation (boolean_onoff): the inner ComboBox fills the
+   row like the legacy select did. It renders no caption of its own
+   (hideCaption mount option); the BooleanBox label above is the one
+   caption element (caption direct editing binds there). Do not hide
+   the inner caption from here: reaching into ComboBox's classes lost
+   the cascade to combo_box.css (equal specificity, loaded later) and
+   duplicated every caption. Candidate popup style is choice_combo's. */
+.frb-boolean-row>.frb-boolean-combo-host{flex:1;min-width:0;}
+.frb-boolean-legacy-select{flex:1;min-width:0;box-sizing:border-box;border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));border-radius:5px;padding:5px 8px;background:var(--control,var(--frb-bg,#fff));color:var(--text,var(--frb-fg,inherit));font:inherit;min-height:29px;}

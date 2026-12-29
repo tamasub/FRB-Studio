@@ -34,7 +34,7 @@ const incompleteText=text=>['','-','-.','.'].includes(text);
 const numberText=/^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const parseText=text=>{const raw=String(text??'').replace(/,/g,'');return numberText.test(raw)?Number(raw):null;};
 const normalizeText=text=>String(text??'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/[－−]/g,'-').replace(/．/g,'.').replace(/，/g,',');
-function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,sourceButtons=[],checkValue,itemDefinition,formatDefinitions}){
+function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,sourceButtons=[],checkValue,itemDefinition,formatDefinitions,onCaptionEdit}){
  const d=host.ownerDocument,make=tag=>d.createElement(tag);
  host.classList.add('frb-string-field','frb-number-field','frb-component-hover-host');
  host.setAttribute('cm-ignore-events','true');host.setAttribute('data-frb-editor-enter','true');
@@ -107,7 +107,12 @@ function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,so
   }
  });
  input.addEventListener('input',e=>{if(!composing&&!e.isComposing)notify();});
- input.addEventListener('keydown',e=>e.stopPropagation());
+ // Single-line Enter confirms only (2026-12-29, same rule as the
+ // TextBox): no layout break, no boundary crossing. Blur is the
+ // confirm; the blur handler below commits the formatted display.
+ // IME conversion Enter and modified Enter are not confirms.
+ input.addEventListener('keydown',e=>{e.stopPropagation();
+  if(e.key==='Enter'&&!composing&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){e.preventDefault();input.blur();}});
  input.addEventListener('focus',()=>{showRaw();});
  input.addEventListener('blur',()=>{
   const parsed=parseText(input.value);
@@ -122,6 +127,13 @@ function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,so
  gear.onclick=e=>{e.stopPropagation();!dead&&(dialog=onSettings?.(current,updateSpec)||null);};
  onSettings&&controls.append(gear);controls.childElementCount&&host.append(controls);
  updateSpec(spec);setReadOnly(readOnly);
+ // Caption direct-edit port, same contract as string_field/multi_select:
+ // hand the host the label element, the spec caption ('' when
+ // unspecified, so editing starts empty instead of from the fallback
+ // display), and a render restoring the displayed caption. The host
+ // owns the editing UI and persistence; no port (the Form host) means
+ // property-screen editing only.
+ onCaptionEdit?.(label,{getCaption:()=>current.caption??'',render:()=>updateSpec(current)});
  return {input,controls,updateSpec,setReadOnly,
   getValue:()=>parseText(draftText),
   setValue:v=>{draftText=(typeof v==='number'&&Number.isFinite(v))?String(v):'';if(d.activeElement===input)showRaw();else showDisplay();},

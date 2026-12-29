@@ -676,6 +676,13 @@
         const locks=[];const lock=(el,inline=false)=>{const rect=el.getBoundingClientRect(),style=el.getAttribute('style');locks.push(()=>style===null?el.removeAttribute('style'):el.setAttribute('style',style));Object.assign(el.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',maxWidth:'100%'});if(inline)el.style.display='inline-block';return rect;};
         if(frame&&!overlay)lock(frame);const rect=frame&&!overlay?lock(node,getComputedStyle(node).display==='inline'):null;
         const input=document.createElement(multiline?'textarea':'input');input.className='frb-inline-value-input';input.setAttribute('aria-label',label);input.value=value;input.spellcheck=false;input.addEventListener('input',()=>input.removeAttribute('aria-invalid'));
+        // Inline-edit session marker: ancestor key handlers that own
+        // layout keys (component_layout_manager's capture on the
+        // component wrap) must yield every key to this session, so
+        // Enter confirms the caption instead of breaking the line
+        // (2026-12-29) and arrows edit the text instead of jumping
+        // the component boundary.
+        input.dataset.frbInlineEdit='true';
         if(multiline){input.rows=Math.max(2,Math.min(9,value.split('\n').length+1));}else input.type='text';
         if(rect){input.classList.add('frb-inline-fixed-input');if(multiline&&node.querySelector('.frb-detail-code'))input.classList.add('frb-inline-code-input');}
         if(overlay){const preview=document.createElement('span');preview.className='frb-inline-overlay-preview';preview.append(...node.childNodes);node.append(preview);input.classList.add('frb-inline-overlay-input');if(code){input.classList.add('frb-inline-code-input');input.wrap='off';}node.classList.add('frb-inline-overlay-active');}else if(!keepPreview)node.replaceChildren();node.append(input);node.classList.add('frb-inline-value-active');
@@ -1174,10 +1181,10 @@
           const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
           let controls,notice=error,path,value='';
           if(spec){const strategy=K.requireType(spec.type);entry.mode=strategy.layout?.lineMode||SINGLE_LINE;wrap.dataset.lineMode=entry.mode;
-            try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value);}catch(e){notice=e.message;entry.invalid=true;}
-            entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,onError:host.onError,
+            try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value,spec);}catch(e){notice=e.message;entry.invalid=true;}
+            entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,enumDefinitions:host.enumDefinitions??null,onError:host.onError,
               onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
-              onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),sourceButtons:[edit]});
+              onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),onCaptionEdit:(label,captionPort)=>this._bindCaptionEdit(entry,label,captionPort),sourceButtons:[edit]});
             // Bounded source and Form settings share the exact same button cluster.
             controls=entry.adapter.controls;
             if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
@@ -1189,6 +1196,7 @@
             const strategy=K.requireType(spec.type);
             entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:readOnly||entry.invalid,
               onDocumentBoundary:direction=>this._fieldBoundary(entry,direction),
+              onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
               onResizeLive:()=>{if(mark.find())mark.changed();},
               onLayout:patch=>this._applyFlowLayout(entry,patch)});
             // Opening a legacy file migrates its Markdown text. If an
@@ -1236,6 +1244,36 @@
       }
       return used;
     }
+    /* Caption direct editing on the Markdown surface, the same inline
+     * transaction as the fieldset legend. The component hands over its
+     * label element through the mount port (onCaptionEdit); components
+     * without the port simply do not get direct editing yet. Editing
+     * starts from the caption as written in the spec -- '' when the
+     * spec has no caption, not from the fallback display -- and
+     * committing an empty caption deletes the caption key, returning
+     * to the fallback. */
+    _bindCaptionEdit(entry,label,{getCaption,render}={}){
+      if(!label||typeof render!=='function')return;
+      /* _inlineTextTarget refuses to bind while canEdit() is false, but
+       * a retained entry can become editable later (readOnly toggle);
+       * bind now and let every later canEdit() call judge for real. */
+      let bound=false;
+      const canEdit=()=>{if(!bound){bound=true;return true;}return entry.canEdit()&&!entry.invalid;};
+      this._inlineTextTarget(label,{value:getCaption?.()??'',label:'キャプション',identity:'caption:'+entry.specKey,canEdit,overlay:true,render,apply:next=>this._applyCaption(entry,next)});
+    }
+    _applyCaption(entry,next){
+      /* Pull the latest entry/spec by occurrence, like _applyFlowLayout,
+       * so a stale spec captured at mount is never written back. */
+      const before=this._fieldComponentMarks||[],occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
+      const target=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey)[occ];
+      if(!target?.canEdit?.()||target.invalid)return;
+      const spec=target.spec,caption=String(next??'').trim();
+      if(caption===''&&!('caption' in spec))return;
+      if(caption!==''&&spec.caption===caption)return;
+      const nextSpec={...spec};
+      if(caption==='')delete nextSpec.caption;else nextSpec.caption=caption;
+      target.replace(global.FRBFieldRegistry.source(nextSpec));
+    }
     _applyFlowLayout(entry,patch){
       const before=this._fieldComponentMarks||[],occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
       this.commitPendingEdits();
@@ -1247,7 +1285,13 @@
       target.replace(global.FRBFieldRegistry.source(next));
     }
     _fieldBoundary(entry,direction){
-      if(direction!=='before'){this._openFlowMarkdown(entry,null,'after');return;}
+      // Crossing forward over an existing break lands after the break
+      // (the next document row), not in a draft before it: Enter on an
+      // already-broken component and ArrowRight at its caret end both
+      // arrive here, and a second Enter there inserts a blank row.
+      // Typing at the layout bar is different: it starts prose right
+      // after the component on the same row (onDocumentText, 'after').
+      if(direction!=='before'){this._openFlowMarkdown(entry,null,DocumentCursorManager.hasBreak(entry)?'after-break':'after');return;}
       const all=this._fieldComponentMarks||[],prev=all[all.indexOf(entry)-1];
       if(prev?.mark===entry.mark)this._openFlowMarkdown(prev,null,DocumentCursorManager.hasBreak(prev)?'after-break':'after');
       else this._openFlowMarkdown(entry,null,'before');
@@ -1257,6 +1301,7 @@
       entry.layout=manager.bind(entry.wrap,{spec:{size:entry.size,break_after:entry.breakAfter},
         sizeDefinitions:this.options.fieldComponentHost?.sizeDefinitions,defaultSize:'S',readOnly:entry.readOnly,
         resizable:{width:true,height:false},onDocumentBoundary:()=>this._openFlowMarkdown(entry,null,'after'),
+        onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
         onResizeLive:()=>{manager.alignDocumentRows?.(entry.wrap.parentNode);entry.mark.changed();},
         onLayout:patch=>{if(entry.canEdit()&&patch.size)entry.replace(flowSource(entry.text,entry.breakAfter,{mode:entry.mode,size:patch.size}));}});
     }
@@ -1366,24 +1411,24 @@
     }
     // A draft is a real Markdown Editor at a document position. It is
     // only persisted on content or an explicit row operation.
-    _openFlowMarkdown(entry,point,side=entry?.flow?'text-end':'after'){
+    _openFlowMarkdown(entry,point,side=entry?.flow?'text-end':'after',initialText=''){
       if(!entry?.canEdit?.()||entry.invalid||!this._enabled||this._readonly)return;
       const oldEntries=this._fieldComponentMarks||[],ordinal=oldEntries.indexOf(entry);
       if(typeof entry.spec?.text_after==='string'&&entry.spec.text_after!==''){
         const {text_after,break_after,...rest}=entry.spec;
         entry.replace(global.FRBFieldRegistry.source(rest)+'\n\n'+flowSource(text_after,break_after===true));
         const migrated=(this._fieldComponentMarks||[])[ordinal+1];
-        if(migrated?.flow)this._openFlowMarkdown(migrated,point,'text-end');
+        if(migrated?.flow)this._openFlowMarkdown(migrated,point,'text-end',initialText);
         return;
       }
       if(this._inlineEdit){
-        if(this._inlineEdit.flowEntry===entry&&this._inlineEdit.flowSide===side){this._inlineEdit.editor.focus();return;}
+        if(this._inlineEdit.flowEntry===entry&&this._inlineEdit.flowSide===side){this._inlineEdit.editor.focus();if(initialText)this._inlineEdit.editor.cm?.replaceSelection(initialText,'end','+input');return;}
         this.commitPendingEdits();
         if(!entry.canEdit()){entry=(this._fieldComponentMarks||[])[ordinal];if(!entry?.canEdit?.())return;}
       }
       const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),cm=this.cm,wrap=entry.wrap;
       const isDraft=!side.startsWith('text'),before=side==='before',afterBreak=side==='after-break';
-      const mode=DocumentCursorManager.inheritedMode(before?null:entry),original=isDraft?'':entry.text;
+      const mode=DocumentCursorManager.inheritedMode(before?null:entry),original=isDraft?'':entry.text,initialValue=isDraft?initialText:entry.text+initialText;
       const hadBreak=DocumentCursorManager.hasBreak(entry);
       let runBreak=isDraft?!before&&!afterBreak&&hadBreak:hadBreak,size=entry.flow&&!isDraft?entry.size||'S':'S';
       const host=isDraft?document.createElement('div'):wrap,manager=global.FRBComponentLayoutManager;
@@ -1396,7 +1441,7 @@
       // Editing a saved run retains its width; the draft grows to S only
       // when it contains text, so arrow navigation does not reflow the row.
       host.replaceChildren();host.classList.add('frb-document-markdown-active');
-      const editor=new MarkdownEditor({value:original,compact:true,depth:this.depth+1,theme:this._theme,
+      const editor=new MarkdownEditor({value:initialValue,compact:true,depth:this.depth+1,theme:this._theme,
         singleLine:mode===SINGLE_LINE,listSymbols:this.options.listSymbols,label:'文書の文章',
         onMultilineInput:()=>this.options.fieldComponentHost?.onError?.('複数行の文章は複数行モードのMarkdown Editorに貼り付けてください。')});
       if(isDraft)manager?.positionDocumentCaret?.(host,wrap,side);

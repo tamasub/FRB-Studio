@@ -1,0 +1,14 @@
+/* MultiSelect: caption + read-only summary input. The candidate popup
+   itself is choice_combo.css (the unified combo style); this file owns
+   only the closed control, matching string_field/boolean_box fonts. */
+.frb-multi-select-field{position:relative;display:block;min-width:0;box-sizing:border-box;text-align:left;font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
+.frb-multi-select-field>.frb-multi-select-label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
+.frb-multi-select-field>.frb-multi-select-row{display:flex;align-items:stretch;gap:5px;}
+.frb-multi-select-field>.frb-multi-select-row>input{flex:1;min-width:0;width:0;box-sizing:border-box;border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));border-radius:5px;padding:5px 8px;background:var(--control,var(--frb-bg,#fff));color:var(--text,var(--frb-fg,inherit));font:inherit;min-height:29px;cursor:pointer;text-overflow:ellipsis;}
+.frb-multi-select-field>.frb-multi-select-row>input:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:-1px;}
+.frb-multi-select-field>.frb-multi-select-row>input:disabled{cursor:default;opacity:.55;}
+.frb-markdown-editor .frb-multi-select-field,.frb-field-widget{display:block;width:100%;white-space:normal;}
+.frb-markdown-editor .frb-multi-select-field{font-family:inherit;font-size:inherit;line-height:inherit;}
+.frb-markdown-editor .frb-multi-select-field>.frb-multi-select-label{font-size:inherit;line-height:inherit;}
+.frb-markdown-editor .frb-multi-select-field>.frb-component-controls{top:0;right:0;}
+.frb-multi-select-field[hidden]{display:none;}

@@ -102,7 +102,7 @@ class GenericEditor {
       root.documentElement.dataset.editorMode=this.documentMode?'document':'options';
       if(this.documentMode){root.querySelector('header h1').textContent='FRB Forger';this.showSaveFormat(doc);el('option-buttons').hidden=true;el('save').textContent='保存';}
       const fields=fieldsFromViewDef(doc.viewDef);
-      await this.loadValidationRegistry();await this.loadFormatDefinitions();await this.loadAssetDefinitions(doc.edited);await this.loadViewDefinitions();
+      await this.loadValidationRegistry();await this.loadFormatDefinitions();await this.loadEnumDefinitions();await this.loadAssetDefinitions(doc.edited);await this.loadViewDefinitions();
       // A Markdown document has no separate title control. Keep legacy DataJSON title bytes through gather, not as a second title authority.
       this.legacyTitleField=this.documentMode&&fields.some(f=>f.field==='body'&&isMarkdownField(f))?fields.find(f=>f.field==='title'&&f.type==='text'&&!isLockable(f)):null;
       const visibleFields=fields.filter(f=>f!==this.legacyTitleField);
@@ -140,11 +140,7 @@ class GenericEditor {
     const visible=field=>matchesVisibility(field.visibleWhen??field.visible_when,read);
     for (const adapter of this.inputs.values()) {const was=adapter.wrap.hidden;adapter.wrap.hidden=!visible(adapter.field);if(was&&!adapter.wrap.hidden)adapter.refresh?.();if(adapter.wrap.hidden)adapter.closePicker?.();}
     this.refreshActionCaptions();
-    for (const help of this.helpFields) {
-      const allowed=visible(help.field) && !help.anchor?.hidden;
-      help.wrap.hidden=!allowed || !help.open;
-      if(help.button) help.button.hidden=!allowed;
-    }
+    for (const help of this.helpFields) help.wrap.hidden=!visible(help.field);
   }
   documentPropertyEditor(){return this.inputs.get('body')?.component;}
   documentProperties(){return this.documentPropertyEditor()?.getDocumentProperties()||{};}
@@ -171,22 +167,12 @@ class GenericEditor {
       const text=root.createElement('textarea');text.readOnly=true;text.value=field.defaultValue;
       text.setAttribute('aria-label',helpLabel.textContent);text.rows=Math.max(3,text.value.split('\n').length);
       wrap.append(helpLabel,text);
-      // General presentation rule: informational textarea following a select
-      // is toggled by an adjacent ? button, without adding ViewDef schema keys.
-      const previous=this.fieldsHost.lastElementChild;
-      const select=previous?.querySelector('select');
-      const state={field,wrap,anchor:select?previous:null,button:null,open:!select};
-      if(select) {
-        const row=root.createElement('div');row.className='field-control-row';
-        select.replaceWith(row);row.appendChild(select);
-        const help=root.createElement('button');help.type='button';help.className='field-help-toggle';
-        help.textContent='?';help.title=helpLabel.textContent;help.setAttribute('aria-label',helpLabel.textContent);
-        help.setAttribute('aria-expanded','false');
-        row.appendChild(help);wrap.hidden=true;
-        state.button=help;
-        help.addEventListener('click',()=>{state.open=!state.open;this.refreshConditionalVisibility();help.setAttribute('aria-expanded',String(state.open));});
-      }
-      this.helpFields.push(state);
+      // No adjacent-? toggle: that searched the previous field for a
+      // legacy <select>, which no longer exists (2026-12-29). Help
+      // guidance beside a control is the help_button component via a
+      // component's guidance property; this informational field is
+      // simply shown, subject to visibleWhen.
+      this.helpFields.push({field,wrap});
       this.fieldsHost.appendChild(wrap);
       return;
     }
@@ -202,7 +188,7 @@ class GenericEditor {
     if(strategy&&(!strategy.handlesField||strategy.handlesField(field))){
       this.fieldsHost.append(wrap);
       const K=globalThis.FRBFieldRegistry,editable=!this.child&&this.documentMode&&this.viewDefEditable&&!fieldReadonly(field);
-      const adapter=strategy.mount(wrap,{spec:field,value,id:this.fieldPrefix+field.field.replace(/\W/g,'_'),readOnly:fieldReadonly(field),provider:this.pathProvider(),checkValue:this.validationPort(field,strategy),itemDefinition:this.itemDefinitionFor(field,strategy),formatDefinitions:this.formatDefinitions??null,assetDefinitions:this.assetDefinitions??null,runAction:!this.child&&this.documentMode?(id,onDone)=>this.runAction(id,onDone):undefined,onChange:changed,onError:message=>this.status(message,true),
+      const adapter=strategy.mount(wrap,{spec:field,value,id:this.fieldPrefix+field.field.replace(/\W/g,'_'),readOnly:fieldReadonly(field),provider:this.pathProvider(),checkValue:this.validationPort(field,strategy),itemDefinition:this.itemDefinitionFor(field,strategy),formatDefinitions:this.formatDefinitions??null,enumDefinitions:this.enumDefinitions??null,assetDefinitions:this.assetDefinitions??null,runAction:!this.child&&this.documentMode?(id,onDone)=>this.runAction(id,onDone):undefined,onChange:changed,onError:message=>this.status(message,true),
         onSettings:(spec,update)=>K.settings(spec,{scope:'form',path:field.field,readOnly:!editable,itemDefinitions:this.itemDefinitionIds(),apply:next=>{
           if(!editable||!wrap.isConnected)return;
           const patch={};for(const k of strategy.configKeys)if(JSON.stringify(next[k])!==JSON.stringify(field[k]))patch[k]=next[k]??null;
@@ -212,6 +198,11 @@ class GenericEditor {
       if(!this.child&&this.documentMode&&globalThis.FRBComponentLayoutManager){
         this.fieldsHost.classList.add('frb-layout-flow');
         const layout=globalThis.FRBComponentLayoutManager.bind(wrap,{spec:field,commonViewDefs:this.viewDefinitions??null,sizeDefinitions:this.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:fieldReadonly(field)||!editable,
+          onDocumentBoundary:direction=>{
+            const items=[...this.fieldsHost.querySelectorAll(':scope > .frb-layout-item')];
+            const i=items.indexOf(wrap),dest=items[i+(direction==='before'?-1:1)];
+            dest?.querySelector('input,select,textarea,button,[tabindex]')?.focus({preventScroll:true});
+          },
           onLayout:patch=>{
             if(!editable||!wrap.isConnected)return;
             const next={...field};for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
@@ -228,29 +219,16 @@ class GenericEditor {
     if(field.type==='objectArray'){
       wrap.append(label);this.fieldsHost.append(wrap);this.inputs.set(field.field,{...this.mountObjectArray(field,wrap,value,changed),field,wrap});return;
     }
-    let input;
-    if(field.type==='boolean') {
-      input=root.createElement('select');
-      for(const [val,caption] of [['true','有効'],['false','無効']]){
-        const item=root.createElement('option');item.value=val;item.textContent=caption;input.appendChild(item);
-      }
-      input.value=String(value);
-    } else if(field.type==='select') {
-      input=root.createElement('select');
-      for(const opt of field.options||[]){const item=root.createElement('option');item.value=typeof opt==='string'?opt:String(opt.value);item.textContent=typeof opt==='string'?opt:String(opt.label||opt.value);input.appendChild(item);}
-      input.value=String(value);
-    } else if(field.type==='stringArray') {
-      input=root.createElement('textarea');input.value=(value||[]).join('\n');
-    } else {
-      input=root.createElement('input');input.type=field.type==='number'?'number':'text';
-      if(field.type==='number')for(const k of ['min','max','step']) if(field.edit?.[k]!=null)input[k]=String(field.edit[k]);
-      input.value=String(value??'');
-    }
-    const setReadOnly=v=>{if(input.tagName==='SELECT')input.disabled=v;else input.readOnly=v;};setReadOnly(fieldReadonly(field));
-    input.id=this.fieldPrefix+field.field.replace(/\W/g,'_');if(field.edit?.required===true)input.required=true;label.htmlFor=input.id;
-    input.addEventListener('input',changed);
-    input.addEventListener('change',()=>this.refreshConditionalVisibility());
-    this.inputs.set(field.field,{input,field,wrap,setReadOnly,getValue:()=>input.value,checkValidity:()=>input.checkValidity()});wrap.append(label,input);this.fieldsHost.appendChild(wrap);
+    // No legacy type branch (2026-12-29): every editable field is a
+    // registered component (or objectArray above, left as-is for now).
+    // An unknown type, a known type whose strategy refuses the field
+    // (e.g. boolean with an unknown control), or a missing registry is
+    // a loud error here instead of silently becoming a text input.
+    // Past ViewDef JSON is not accommodated: migrate select ->
+    // combobox, datetime/date/chat/json/no-type -> a registered type.
+    const detail=field.control?` (control: ${field.control})`:'';
+    const registryNote=globalThis.FRBFieldRegistry?'':'（コンポーネント登録が読み込まれていません）';
+    throw new Error(`${field.caption||field.field}: 未対応のField Type: ${field.type??'(typeなし)'}${detail}${registryNote}`);
   }
   // Only projects and selects rows. All item editing is delegated to Forger.
   mountObjectArray(field,wrap,value,changed){
@@ -377,6 +355,21 @@ class GenericEditor {
     globalThis.FRBFormatDefinitions=this.formatDefinitions;
     return this.formatDefinitions;
   }
+  // The host supplies the enum definition assets (選択肢セット資産,
+  // FRB_Launch/FRB_Assets/enum_definitions) the same way; components
+  // receive the resolved table through mount and never read files
+  // themselves (憲法20条). Failure leaves it null and enumRef falls
+  // back to the inline options snapshot.
+  async loadEnumDefinitions(){
+    if(this.enumDefinitions!==undefined)return this.enumDefinitions;
+    try{
+      const response=await fetch('/frb-named-assets/studio.enum.registry',{headers:{'X-FRB-Option-Token':token}});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      this.enumDefinitions=await response.json();
+    }catch{this.enumDefinitions=null;}
+    globalThis.FRBEnumDefinitions=this.enumDefinitions;
+    return this.enumDefinitions;
+  }
   // The host supplies the asset named by the document's asset_file the
   // same way (approval documents: format definitions, constitution...).
   // The resolution platform knows the physical place under FRB_Assets;
@@ -444,7 +437,7 @@ class GenericEditor {
   createComponentHost(changed){
     const K=globalThis.FRBFieldRegistry;
     return {provider:this.pathProvider(),onError:message=>this.status(message,true),
-      validationRegistry:this.validationRegistry??null,formatDefinitions:this.formatDefinitions??null,assetDefinitions:this.assetDefinitions??null,viewDefinitions:this.viewDefinitions??null,sizeDefinitions:this.sizeDefinitions??null,
+      validationRegistry:this.validationRegistry??null,formatDefinitions:this.formatDefinitions??null,enumDefinitions:this.enumDefinitions??null,assetDefinitions:this.assetDefinitions??null,viewDefinitions:this.viewDefinitions??null,sizeDefinitions:this.sizeDefinitions??null,
       checkValueFor:(spec,path)=>this.validationPort(spec,K.get(spec?.type),path),
       itemDefinitionFor:(spec,path)=>this.itemDefinitionFor(spec,K.get(spec?.type),path),itemDefinitions:this.itemDefinitionIds(),
       read:(path,kind)=>{K.assertTarget(this.componentBindings,path,kind);return this.componentDraft.has(path)?this.componentDraft.get(path):Object.hasOwn(this.componentBindings.values,path)?this.componentBindings.values[path]:undefined;},
@@ -479,9 +472,11 @@ class GenericEditor {
       if(!checkValidity())throw new Error(`${field.caption||field.field}: 入力値を確認してください`);
       let value=getValue();
       if(field.edit?.required===true&&typeof value==='string'&&!value.trim())throw Error(`${field.caption||field.field}: 必須入力です`);
-      if(field.type==='boolean')value=typeof value==='boolean'?value:value==='true';
-      else if(field.type==='number') {if(typeof value==='string'){if(!value.trim())throw new Error(`${field.caption||field.field}: 数値が必要です`);value=Number(value);}else if(typeof value!=='number'||!Number.isFinite(value))throw new Error(`${field.caption||field.field}: 数値が必要です`);}
-      else if(field.type==='stringArray')value=value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+      // No host-side type conversion (2026-12-29): a component's
+      // getValue() returns the typed JSON value (boolean / number /
+      // string array / ...), and checkValidity() above is the gate
+      // for incomplete input. Converting here again would be double
+      // ownership of the value shape.
       setPath(edited,fieldName,value);
     }
     return edited;

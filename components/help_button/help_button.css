@@ -1,0 +1,11 @@
+/* HelpButton: "?" button + guidance popup. This file owns the whole
+   help presentation; the owning control only decides placement. */
+.frb-help-button-host{display:inline-flex;flex:none;align-items:stretch;}
+.frb-help-button{box-sizing:border-box;min-width:34px;min-height:29px;padding:4px 8px;border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));border-radius:5px;background:var(--control,var(--frb-bg,#fff));color:var(--text,var(--frb-fg,inherit));font:inherit;font-weight:600;cursor:help;}
+.frb-help-button:hover,.frb-help-button:focus-visible{border-color:var(--frb-accent,#b28500);outline:2px solid var(--frb-accent,#b28500);outline-offset:-1px;}
+.frb-help-button[hidden]{display:none;}
+.frb-help-popup{position:fixed;z-index:1200;box-sizing:border-box;max-height:min(70vh,560px);overflow:auto;padding:12px 14px;border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));border-radius:10px;background:var(--panel,var(--frb-bg,#fff));color:var(--text,var(--frb-fg,inherit));box-shadow:0 10px 32px rgba(0,0,0,.22);font:12px/1.55 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;text-align:left;white-space:normal;}
+.frb-help-popup[hidden]{display:none;}
+.frb-help-popup-title{margin:0 0 8px;font-weight:700;}
+.frb-help-popup-body .frb-md-preview{display:block;}
+.frb-help-popup-body .frb-md-line{display:block;}

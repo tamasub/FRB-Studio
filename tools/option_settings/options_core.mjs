@@ -63,8 +63,29 @@ export function leaves(obj, prefix='') {
 // the built-in type names text/boolean/number; AssetApproval registers its
 // own type asset-approval). The document host loads the strategy modules
 // before composing, so a registered type is a supported Field Type here.
+// The Node Option Composer (cli/server, Launch startup) loads no DOM
+// strategy modules, so the standard component types are also known here
+// by their declared value kind; otherwise a combobox field that renders
+// fine in the GUI would fail composition at Launch startup.
 // Unregistered types still fail loudly instead of rendering half-broken.
 const registeredStrategy = field => globalThis.FRBFieldRegistry?.get?.(field.type);
+const STANDARD_COMPONENT_VALUE_KINDS = Object.freeze({
+  combobox: 'string',
+  multi_select: 'stringArray',
+  date: 'string',
+});
+const BUILTIN_FIELD_TYPES = Object.freeze([
+  'boolean', 'text', 'select', 'number', 'stringArray', 'file-select',
+  'objectArray', ...Object.keys(STANDARD_COMPONENT_VALUE_KINDS),
+]);
+const fieldValueKind = field =>
+  registeredStrategy(field)?.valueKind ?? STANDARD_COMPONENT_VALUE_KINDS[field.type];
+const isRealDate = value => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+};
 export function viewDefFields(viewDef, depth=0, viewDefs) {
   if(depth>6)throw new OptionSettingsError("子Forger定義の最大深さは6です", "BAD_VIEWDEF");
   let fields;
@@ -87,7 +108,7 @@ export function viewDefFields(viewDef, depth=0, viewDefs) {
         for(const child of children){const v=getPath(spec.newItem,pathParts(child.field));if(!v.found)throw new OptionSettingsError('new_item に項目がありません: '+child.field,'BAD_VIEWDEF');checkValue(child,v.value,v.value,{allowEmptyRequired:true,viewDefs,depth:depth+1});}
       }
     }
-    if (!['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type) && !registeredStrategy(field) && !isInformationField(field) && !isMarkdownField(field)) {
+    if (!BUILTIN_FIELD_TYPES.includes(field.type) && !registeredStrategy(field) && !isInformationField(field) && !isMarkdownField(field)) {
       throw new OptionSettingsError(`未対応のField Type: ${field.field}/${field.type}`, 'UNSUPPORTED_VIEWDEF_FIELD');
     }
   }
@@ -132,11 +153,35 @@ export function checkValue(field, value, systemValue, {allowEmptyRequired=false,
   if (field.type === 'stringArray' && (!Array.isArray(value) || !value.every(v=>typeof v==='string'))) fail('文字列配列を指定してください');
   // Registered strategy types validate by their declared value kind; the
   // single-item check itself stays in the Logos routine (憲法21条).
-  const strategy = registeredStrategy(field);
-  if (strategy && !['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type)) {
-    if (strategy.valueKind === 'string' && typeof value !== 'string') fail('文字列を指定してください');
-    if (strategy.valueKind === 'boolean' && typeof value !== 'boolean') fail('真偽値を指定してください');
-    if (strategy.valueKind === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) fail('数値を指定してください');
+  const valueKind = fieldValueKind(field);
+  if (valueKind && !['boolean','text','select','number','stringArray','file-select','objectArray'].includes(field.type)) {
+    if (valueKind === 'string' && typeof value !== 'string') fail('文字列を指定してください');
+    if (field.type === 'date' && value !== '' && !isRealDate(value)) fail('日付（YYYY-MM-DD）を指定してください');
+    if (field.type === 'combobox' && value !== '') {
+      // Saved value is the CD (valueField, default 'cd'); the name is
+      // display only. Inline options are judged here; an enumRef is the
+      // authority when present, resolved on the host side, not here.
+      if (!field.enumRef && Array.isArray(field.options) && field.options.length) {
+        const vf = field.valueField || 'cd';
+        const allowed = new Set(field.options.map(o => typeof o === 'string' ? o : String(o[vf] ?? o.value ?? o.cd ?? o.id ?? '')));
+        if (!allowed.has(value)) fail('許可されていない選択値です');
+      }
+    }
+    if (valueKind === 'boolean' && typeof value !== 'boolean') fail('真偽値を指定してください');
+    if (valueKind === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) fail('数値を指定してください');
+    if (valueKind === 'stringArray') {
+      if (!Array.isArray(value) || !value.every(v=>typeof v==='string')) fail('文字列配列を指定してください');
+      if (new Set(value).size !== value.length) fail('選択値が重複しています');
+      // Inline options are judged here; an enumRef is the authority when
+      // present, and its asset is resolved on the host side, not here.
+      if (!field.enumRef && Array.isArray(field.options) && field.options.length) {
+        // Saved values are CDs (valueField, default 'cd'); names are
+        // display only, same rule as combobox above.
+        const vf = field.valueField || 'cd';
+        const allowed=new Set(field.options.map(o=>typeof o==='string'?o:String(o[vf] ?? o.value ?? o.cd ?? o.id ?? '')));
+        if (value.some(v=>!allowed.has(v))) fail('許可されていない選択値です');
+      }
+    }
   }
   // Existing system types remain the authoritative type contract, even if a
   // ViewDef accidentally labels the field differently.

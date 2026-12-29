@@ -28,7 +28,7 @@ with sync_playwright() as p:
         f.fill('候補79');assert popup.get_by_role('option').count()==1;f.press('Control+Space');assert popup.get_by_role('checkbox',name='候補79 を複数選択').is_checked()
         f.fill('');f.press('Shift+Space');assert f.input_value()==' ';f.press('Enter');assert page.evaluate('answers')==[['0','1','79']]
         page.evaluate('reopen()');popup.get_by_text('候補00',exact=True).click();assert not check.is_checked();f.press('Escape');assert page.evaluate('answers.length')==1;assert not popup.is_visible()
-        page.evaluate('reopen()');popup.get_by_role('button',name='解除').click();popup.get_by_role('button',name='複数選択を確定').click();assert page.evaluate('answers[1]')==[]
+        page.evaluate('reopen()');popup.get_by_role('button',name='解除').click();popup.get_by_role('button',name='OK').click();assert page.evaluate('answers[1]')==[]
         assert page.evaluate("()=>{try{c.open({multiple:'false'});return false}catch(e){return e instanceof TypeError}}")
         page.evaluate('c.destroy()');assert popup.count()==0;assert not errors,errors
         print('PASS',host,metrics,flush=True);page.close()

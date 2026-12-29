@@ -1,0 +1,7 @@
+/* DateBox reuses the string_field frame and font exactly
+   (12px/1.35 Yu Gothic UI, label 600; Markdown inherits the document
+   font). The calendar popup is the native date picker; only the
+   closed control's date presentation is owned here. */
+.frb-date-field>.frb-string-field-row{align-items:center;}
+.frb-date-field input[type="date"]{font:inherit;color-scheme:light dark;}
+.frb-date-field input[type="date"]:disabled{cursor:default;opacity:.55;}

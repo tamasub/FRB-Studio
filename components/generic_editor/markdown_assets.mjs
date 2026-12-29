@@ -7,7 +7,12 @@ export const fieldStrategyScripts=[
   "/components/text_box/text_box.js",
   "/components/boolean_box/boolean_box.js",
   "/components/number_box/number_box.js",
-  "/components/asset_approval/asset_approval.js"
+  "/components/asset_approval/asset_approval.js",
+  "/components/multi_select/multi_select.js",
+  "/components/help_button/help_button.js",
+  "/components/combo_box/combo_box.js",
+  "/components/date_box/date_box.js",
+  "/components/string_array/string_array.js"
 ];
 const fieldComponentStyles=[
   "/components/component_layout_manager/component_layout_manager.css",
@@ -15,9 +20,15 @@ const fieldComponentStyles=[
   "/components/keyboarder_ex_web/path_field.css",
   "/components/boolean_box/boolean_box.css",
   "/components/number_box/number_box.css",
-  "/components/asset_approval/asset_approval.css"
+  "/components/asset_approval/asset_approval.css",
+  "/components/multi_select/multi_select.css",
+  "/components/help_button/help_button.css",
+  "/components/combo_box/combo_box.css",
+  "/components/date_box/date_box.css",
+  "/components/string_array/string_array.css"
 ];
 export const fieldStyles=[
+  "/wwwroot/js/components/choice_combo/choice_combo.css",
   "/components/message_toast/message_toast.css",
   "/components/context_menu/context_menu.css",
   "/components/markdown_core/markdown_core.css",
@@ -32,6 +43,7 @@ const studioDefinitionScripts=[
   "/wwwroot/js/services/definition/definition_value_validator.js"
 ];
 export const fieldScripts=[
+  "/wwwroot/js/components/choice_combo/choice_combo.js",
   "/components/component_layout_manager/component_layout_manager.js",
   "/components/message_toast/message_toast.js",
   ...studioDefinitionScripts,

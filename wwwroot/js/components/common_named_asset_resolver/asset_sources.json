@@ -71,6 +71,18 @@
       "legacy_routes": [
         "/frb-assets/view_definitions/person_view_definitions.json"
       ]
+    },
+    "studio.enum.registry": {
+      "contract": "選択肢セット資産（enum_definitions）。形は enums{ID:{id,legacy_id,caption,items[{cd,name,description,sort_order,deprecated}]}}。enumRef（studio.enum.XXXX、旧ID互換）はこの資産で解決し、フェンス内options直書きと両立する場合はenumRefが正本、optionsは互換スナップショット。",
+      "locations": [
+        {
+          "root": "launch",
+          "path": "FRB_Assets/enum_definitions/enum_def.json"
+        }
+      ],
+      "legacy_routes": [
+        "/frb-assets/enum_definitions/enum_def.json"
+      ]
     }
   }
 }

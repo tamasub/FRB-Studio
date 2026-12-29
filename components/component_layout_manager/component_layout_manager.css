@@ -14,19 +14,6 @@
    distributed after line breaking, so only the gap grew. A 100%-basis
    spacer cannot share a line with anything, so the next item wraps. */
 .frb-layout-break{flex:0 0 100%;height:0;margin:0;padding:0}
-/* Text typed behind the layout cursor: an inline relation element in
-   the flow, after the component and before any break spacer. It sits
-   on the input line (bottom-aligned with the component frame) and
-   keeps typed spaces. No box of its own: it is document text that
-   happens to live in the layout, not another control. */
-.frb-layout-text-after{align-self:flex-end;margin-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-width:1ch}
-.frb-layout-text-after:focus{background:transparent}
-/* Enter in the text puts a newline into it; a trailing newline alone
- * collapses to no line box (measured: 'aaaa\n' rendered one line
- * high, so the caret had no next line to sit on). The zero-width
- * space after it gives the new line its height; it is not part of
- * the text and never reaches text_after. */
-.frb-layout-text-after::after{content:"\200b"}
 /* The vertical bar is a text-editor cursor sitting after the component,
    not a selectable object: it appears (blinking, like the CodeMirror
    cursor after a table) only while focus is inside the component, and
@@ -58,19 +45,3 @@
 @keyframes frb-layout-cursor-blink{0%,100%{opacity:1}50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.frb-layout-item:focus-within>.frb-layout-resize-handle::after{animation:none}}
 
-/* The Markdown host owns the caret. This mouse-only resize edge never
-   receives input focus and never blinks like a text caret. */
-.frb-layout-item>.frb-layout-document-handle{opacity:0;cursor:ew-resize}
-.frb-layout-item:is(:hover,:focus-within)>.frb-layout-document-handle,
-.frb-layout-item.frb-layout-resizing>.frb-layout-document-handle{opacity:1}
-.frb-layout-item>.frb-layout-document-handle::after{animation:none!important;background:var(--frb-muted,#9a9aa2);width:1px}
-.frb-layout-item.frb-layout-resizing>.frb-layout-document-handle::after{background:var(--frb-accent,#7954b3);width:2px}
-
-/* Form caret stays on the value baseline. The resize grab area remains
-   at the actual right edge even when the logical caret is before a field. */
-.frb-layout-item>.frb-layout-form-handle:not(:focus)::after{background:var(--frb-muted,#9a9aa2);animation:none!important;width:1px}
-.frb-layout-item>.frb-layout-form-handle:focus::after{top:var(--frb-form-caret-top,2px);height:24px;bottom:auto}
-.frb-layout-item:has(>.frb-layout-form-handle[data-form-cursor-side="before"]:focus)::before{content:"";position:absolute;left:-5px;top:var(--frb-form-caret-top,2px);height:24px;width:2px;background:var(--frb-accent,var(--accent,#7954b3));animation:frb-layout-cursor-blink 1.06s step-end infinite;pointer-events:none}
-.frb-layout-item>.frb-layout-form-handle[data-form-cursor-side="before"]:focus:not(:hover)::after{visibility:hidden}
-.frb-layout-resizing>.frb-layout-form-handle:focus::after{top:2px;bottom:2px;height:auto;visibility:visible;animation:none}
-@media (prefers-reduced-motion:reduce){.frb-layout-item:has(>.frb-layout-form-handle[data-form-cursor-side="before"]:focus)::before{animation:none}}

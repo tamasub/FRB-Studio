@@ -129,3 +129,24 @@ test('Studio visibleWhen is presentation-only: hidden folders are not lost on Sa
  const saved=await saveOptions({...a,id:'file_index'},{edited:composed.edited,revision:composed.revision});
  assert.deepEqual((await json(saved.userFile)).index_folders,originalFolders);
 });
+
+test('standard component types compose without a DOM field registry (Node Option Composer)',async()=>{
+  // Launch startup composes options in Node, where no editor_contract
+  // strategy modules are loaded. A combobox field (検索対象の方式) must
+  // not fail with UNSUPPORTED_VIEWDEF_FIELD there.
+  const {viewDefFields,checkValue}=await import('../../tools/option_settings/options_core.mjs');
+  const fields=[
+    {field:'index_mode',caption:'検索対象の方式',type:'combobox',enumRef:'studio.enum.option_search_scope',options:[{cd:'registered',name:'登録フォルダー（標準）'},{cd:'off',name:'索引を使用しない'}],edit:{visible:true}},
+    {field:'platforms',caption:'プラットフォーム',type:'multi_select',options:[{cd:'qiita',name:'Qiita'}],edit:{visible:true}},
+    {field:'created_at',caption:'作成日',type:'date',edit:{visible:true}},
+  ];
+  const viewDef={views:[{id:'test',sections:[{type:'form',dataPath:'$',fields}]}]};
+  assert.deepEqual(viewDefFields(viewDef).map(f=>f.field),['index_mode','platforms','created_at']);
+  checkValue(fields[0],'registered','registered');
+  checkValue(fields[1],['qiita'],[]);
+  checkValue(fields[2],'2026-12-29','2026-12-29');
+  assert.throws(()=>checkValue(fields[1],['note'],[]),OptionSettingsError);
+  assert.throws(()=>checkValue(fields[2],'2026-02-30','2026-12-29'),OptionSettingsError);
+  const unknown={views:[{id:'test',sections:[{type:'form',dataPath:'$',fields:[{field:'x',caption:'x',type:'no_such_type',edit:{visible:true}}]}]}]};
+  assert.throws(()=>viewDefFields(unknown),e=>e.code==='UNSUPPORTED_VIEWDEF_FIELD');
+});

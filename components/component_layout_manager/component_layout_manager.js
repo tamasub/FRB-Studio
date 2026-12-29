@@ -47,8 +47,7 @@ function resolve({spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='
   else size=isSize(defaultSize)?defaultSize:'M';
  }
  const width=editorSizes(sizeDefinitions)[size];
- return Object.freeze({size,source,width,breakAfter:spec.break_after===true,
-  textAfter:typeof spec.text_after==='string'?spec.text_after:''});
+ return Object.freeze({size,source,width,breakAfter:spec.break_after===true});
 }
 // Shared geometric vertical navigation. Logical position/state belongs
 // to the host (Form layout handles vs document gaps).
@@ -61,7 +60,7 @@ function formCursorEntries(wrap){
  const parent=wrap?.parentNode;if(!parent?.classList?.contains('frb-layout-flow'))return [];
  return [...parent.children].flatMap(el=>{
   if(el.hidden||!el.classList.contains('frb-layout-item')||el.getClientRects&&el.getClientRects().length===0)return [];
-  const handle=el.querySelector?.('.frb-layout-form-handle');
+  const handle=el.querySelector?.('.frb-layout-resize-handle');
   return handle&&!handle.disabled?[{wrap:el,handle}]:[];
  });
 }
@@ -106,15 +105,19 @@ function stepSize(size,delta){
 }
 /* Keyboard layout operation. The vertical bar is a text-editor cursor
  * sitting after the component, so the keys behave like that cursor:
- *   - single-line input: Enter puts a break after the component;
- *     Delete with the caret at the very end of the text (nothing left
- *     to delete forward) clears the break and joins the next component
+ *   - single-line input: plain Enter is the component's own confirm
+ *     (2026-12-29: Enter inside a TextBox / caption input must confirm
+ *     only, never break the line or cross the boundary; the break
+ *     operation lives on the bar -- handle/frame Enter -- and on
+ *     Shift+Enter / double-click). Delete with the caret at the very
+ *     end of the text (nothing left to delete forward) clears the break and joins the next component
  *     onto the line -- measured 2026-12-20 in the Markdown editor,
  *     where Delete behind 年齢（Markdown） did nothing because the
  *     input classified every Delete as text editing. Delete with text
  *     ahead of the caret, Backspace and arrows stay text editing;
  *   - Shift+Enter toggles the break from every focus position inside
- *     the component (single-line, control, editable, handle, frame):
+ *     the component (single-line, control, editable, handle, frame;
+ *     an inline-edit session such as the caption input excepted):
  *     Boolean toggle/checkbox/radio fields have no single-line input,
  *     and an already-broken field shows no visible change on Enter;
  *   - control (toggle/checkbox/radio/gear button): Delete/Backspace
@@ -133,21 +136,20 @@ function layoutKeyAction({key,targetKind='frame',breakAfter=false,caretAtEnd=fal
  if(isComposing||ctrlKey||metaKey||altKey)return null;
  if(key==='Enter'&&shiftKey)return{break_after:breakAfter?null:true};
  if(targetKind==='single-line'){
-  if(key==='Enter')return{break_after:true};
+  // Plain Enter inside a single-line input is confirm only: no break,
+  // no boundary crossing, whatever the current break state. The key
+  // falls through to the component (TextBox confirms, MultiSelect
+  // opens its list, the caption inline edit finishes). Breaking is
+  // the bar's operation: handle/frame Enter, Shift+Enter, dblclick.
   if(key==='Delete'&&caretAtEnd)return{break_after:null};
   return null;
  }
  if(targetKind==='editable')return null;
  if(key==='Delete'||key==='Backspace')return{break_after:null};
  if(targetKind==='control')return null;
- if(key==='Enter')return{break_after:true};
+ if(key==='Enter')return breakAfter?{boundary:'after'}:{break_after:true};
  if(shiftKey&&key==='ArrowRight')return{sizeStep:1};
  if(shiftKey&&key==='ArrowLeft')return{sizeStep:-1};
- /* The cursor behind the component is a text cursor: a printable
-  * key (space included) typed there starts text after the component
-  * instead of doing nothing on a button. Measured 2026-12-20:
-  * space / ordinary characters at the bar were swallowed. */
- if(targetKind==='handle'&&key.length===1)return{textInsert:key};
  return null;
 }
 /* Nearest relevant ancestor decides, walking from the target up to
@@ -179,16 +181,10 @@ function caretAtEnd(target){
 /* Insert/remove the break spacer. Only inside a layout flow: in other
  * hosts (Markdown widget) there is no flex line to break, and adding a
  * sibling would corrupt the host's own DOM bookkeeping. */
-function textAfterElement(wrap){
- const next=wrap.nextElementSibling;
- return next?.classList?.contains('frb-layout-text-after')?next:null;
-}
 function syncBreakSpacer(wrap,breakAfter){
  const parent=wrap.parentNode;
  if(!parent?.classList?.contains('frb-layout-flow'))return;
- /* Order in the flow: component, its text-after, then the spacer. */
- const afterText=textAfterElement(wrap);
- const anchor=afterText||wrap;
+ const anchor=wrap;
  const next=anchor.nextElementSibling;
  const spacer=next?.classList?.contains('frb-layout-break')?next:null;
  if(breakAfter&&!spacer){
@@ -208,19 +204,9 @@ function apply(wrap,resolved){
   * it. Items that do not fit wrap to the next line instead. */
  if(resolved.width==='FULL'){wrap.style.width='100%';wrap.style.flex='0 0 100%';}
  else{wrap.style.width=resolved.width+'px';wrap.style.flex='0 0 '+resolved.width+'px';}
- /* Render saved text-after even without bind (read-only hosts):
-  * bind() upgrades the element to editable. Never clobber the
-  * element while it is being typed in. */
- if(resolved.textAfter&&wrap.parentNode?.classList?.contains('frb-layout-flow')){
-  let el=textAfterElement(wrap);
-  if(!el){
-   el=document.createElement('span');
-   el.className='frb-layout-text-after';el.classList.add('frb-layout-text-after');
-   wrap.parentNode.insertBefore(el,wrap.nextSibling);
-  }
-  if(document.activeElement!==el&&(el.textContent??'')!==resolved.textAfter)
-   el.textContent=resolved.textAfter;
- }
+ /* Legacy text_after elements are not rendered (2026-12-29: the
+  * concept is abolished; prose is an independent object). */
+ wrap.nextElementSibling?.classList?.contains('frb-layout-text-after')&&wrap.nextElementSibling.remove();
  syncBreakSpacer(wrap,resolved.breakAfter);
  return resolved;
 }
@@ -231,211 +217,79 @@ function apply(wrap,resolved){
  * break_after (true, or null to clear). The caller persists. */
 function bind(wrap,options={}){
  const {spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='M',
-  resizable={width:true,height:false},readOnly=false,onLayout,onResizeLive,onDocumentBoundary}=options;
- const documentFlow=typeof onDocumentBoundary==='function';
- const resolveLayout=next=>resolve({spec:documentFlow?{...next,text_after:undefined}:next,commonViewDefs,sizeDefinitions,defaultSize});
+  resizable={width:true,height:false},readOnly=false,onLayout,onResizeLive,onDocumentBoundary,onDocumentText}=options;
+ /* One model for every host (2026-12-29): no host switch,
+  * no text_after. onDocumentBoundary is only the host's navigation
+  * port at the component boundary (Markdown: into the document
+  * cursor; Form: to the neighbouring field). onDocumentText is the
+  * host's prose port: typing at the bar (the cursor after the
+  * component) hands the first character to the host, which opens
+  * its independent prose object there. Hosts without prose behind
+  * the component (Form) simply do not provide it, and typing at
+  * the bar stays inert instead of jumping to the next field. */
+ const resolveLayout=next=>resolve({spec:next,commonViewDefs,sizeDefinitions,defaultSize});
  let current=apply(wrap,resolveLayout(spec));
  if(readOnly||!resizable?.width)return{get resolved(){return current;},refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));return current;}};
- const handle=document.createElement(documentFlow?'span':'button');
- if(!documentFlow)handle.type='button';
- handle.className='frb-layout-resize-handle'+(documentFlow?' frb-layout-document-handle':' frb-layout-form-handle');
+ const handle=document.createElement('span');
+ handle.className='frb-layout-resize-handle';
  /* The bar is a cursor, not a selectable object: keep it out of the
   * tab order. Focus inside the component shows it (CSS :focus-within);
   * a drag still focuses it programmatically for Enter/Delete/arrows. */
- if(!documentFlow)handle.tabIndex=-1;
- handle.title='矢印：部品間移動・幅調整（ドラッグ／Shift+←→）・文字入力で後ろに文章・Enterで改行・Shift+Enterまたは二重クリックで改行切替・Deleteで改行解除';
- if(documentFlow){handle.title='ドラッグ：幅調整 / クリック：文書カーソルを移動';handle.setAttribute('aria-hidden','true');}
- else handle.setAttribute('aria-label','コンポーネントの幅調整と改行');
+ handle.tabIndex=-1;
+ handle.title='矢印：部品間移動・幅調整（ドラッグ／Shift+←→）・Enterで改行・Shift+Enterまたは二重クリックで改行切替・Deleteで改行解除';
+ handle.setAttribute('aria-label','コンポーネントの幅調整と改行');
  wrap.append(handle);
  const emit=patch=>{onLayout?.(patch);};
- /* Text behind the cursor (text_after): a contenteditable relation
-  * element in the flow, after the component and before any break
-  * spacer -- the same shape on the Form side and the Markdown side,
-  * because both hosts bind through here and persist the patch
-  * (Form: field definition; Markdown: fence spec). Typing is local
-  * first and emitted on a short idle / blur: on the Markdown side
-  * every patch rewrites the fence and rebuilds the group, so emitting
-  * per keystroke would drop characters and break IME composition.
-  * The host restores focus to the text element after a rebuild. */
- let textEl=null,textTimer=null,pendingText=null;
- const flushText=(extra={})=>{
-  if(textTimer){clearTimeout(textTimer);textTimer=null;}
-  if(pendingText===null&&!Object.keys(extra).length)return;
-  const patch={...extra};
-  if(pendingText!==null&&pendingText!==current.textAfter)
-   patch.text_after=pendingText||null;
-  pendingText=null;
-  if(Object.keys(patch).length)emit(patch);
- };
- const scheduleText=()=>{
-  if(textTimer)clearTimeout(textTimer);
-  textTimer=setTimeout(()=>flushText(),500);
- };
- const placeCaretEnd=el=>{
-  const sel=globalThis.getSelection?.();
-  if(!sel||!document.createRange)return;
-  const range=document.createRange();
-  range.selectNodeContents(el);range.collapse(false);
-  sel.removeAllRanges();sel.addRange(range);
- };
- /* Caret offset inside the text element, or null when the selection
-  * is elsewhere (fake-DOM hosts): callers fall back to the end, which
-  * is where typing behind the cursor normally leaves the caret. */
- const textSelection=el=>{
-  const sel=globalThis.getSelection?.();
-  if(!sel?.rangeCount||!document.createRange)return null;
-  const range=sel.getRangeAt(0);
-  if(!el.contains?.(range.startContainer)||!el.contains?.(range.endContainer))return null;
-  const offset=(node,at)=>{const pre=document.createRange();
-   pre.selectNodeContents(el);pre.setEnd(node,at);
-   return pre.toString().length;};
-  const start=offset(range.startContainer,range.startOffset),
-   end=offset(range.endContainer,range.endOffset);
-  return{start:Math.min(start,end),end:Math.max(start,end)};
- };
- const placeCaretOffset=(el,wanted)=>{
-  const sel=globalThis.getSelection?.();
-  if(!sel||!document.createRange)return;
-  let rest=wanted,node=null,at=0;
-  const walk=n=>{for(const c of n.childNodes||[]){
-   if(node)return;
-   if(c.nodeType===3){const len=c.textContent.length;
-    if(rest<=len){node=c;at=rest;return;}rest-=len;}
-   else walk(c);}};
-  walk(el);
-  const range=document.createRange();
-  if(node)range.setStart(node,at);else{range.selectNodeContents(el);range.collapse(false);}
-  range.collapse(true);
-  sel.removeAllRanges();sel.addRange(range);
- };
- const syncText=()=>{
-  const parent=wrap.parentNode;
-  const inFlow=!!parent?.classList?.contains('frb-layout-flow');
-  const wanted=inFlow?(pendingText??current.textAfter):'';
-  if(!wanted&&(!textEl||document.activeElement!==textEl)){
-   textEl?.remove();textEl=null;return;
-  }
-  if(!inFlow)return;
-  if(!textEl||textEl.parentNode!==parent){
-   /* apply() may already have rendered the saved text; upgrade that
-    * element in place instead of inserting a second one. */
-   textEl=textAfterElement(wrap)||document.createElement('span');
-   textEl.className='frb-layout-text-after';
-   textEl.classList.add('frb-layout-text-after');
-   textEl.contentEditable='true';
-   textEl.setAttribute('role','textbox');
-   textEl.setAttribute('aria-label','コンポーネントの後ろの文章');
-   if(textEl.dataset.frbTextBound){/* listeners already attached */}
-   else{textEl.dataset.frbTextBound='true';
-   textEl.addEventListener('input',()=>{
-    pendingText=textEl.textContent??'';
-    if(!textEl.isComposing)scheduleText();
-   });
-   textEl.addEventListener('compositionstart',()=>{textEl.isComposing=true;});
-   textEl.addEventListener('compositionend',()=>{
-    textEl.isComposing=false;pendingText=textEl.textContent??'';scheduleText();});
-   textEl.addEventListener('blur',()=>flushText());
-   textEl.addEventListener('keydown',e=>{
-    if(e.isComposing||e.keyCode===229)return;
-    if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-     e.preventDefault();e.stopPropagation();
-     if(e.shiftKey){
-      /* Shift+Enter stays the break toggle, as everywhere else. */
-      flushText({break_after:current.breakAfter?null:true});
-      return;
-     }
-     /* Enter in the text is the text cursor's Enter: a newline goes
-      * into the text at the caret and the break after it is set, in
-      * one patch (the Markdown host cannot apply two patches against
-      * one fence rewrite). Measured 2026-12-20 behind ユーザID
-      * (Markdown): the field already had break_after:true, so the old
-      * Enter only re-sent break_after:true -- the next component was
-      * already below, the caret stayed beside 'aaaa', and it read as
-      * 改行ができない. The newline is what the eye sees: the caret
-      * drops to the next line, the next component below that. */
-     const base=pendingText??textEl.textContent??'';
-     const sel=textSelection(textEl)??{start:base.length,end:base.length};
-     pendingText=base.slice(0,sel.start)+'\n'+base.slice(sel.end);
-     textEl.textContent=pendingText;
-     textEl.focus({preventScroll:true});
-     placeCaretOffset(textEl,sel.start+1);
-     flushText({break_after:true});
-    }else if(e.key==='Delete'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-     /* Forward Delete with nothing left ahead of the caret deletes
-      * the break after the text and joins the next component onto
-      * the caret's line -- the pair of Enter, and the same rule as
-      * Delete at the end of a single-line input. Delete with text
-      * ahead stays native text editing. Measured 2026-12-20: Delete
-      * in non-empty text did nothing at all. */
-     const base=pendingText??textEl.textContent??'';
-     const sel=textSelection(textEl)??{start:base.length,end:base.length};
-     if(sel.start===sel.end&&sel.end>=base.length){
-      e.preventDefault();e.stopPropagation();
-      pendingText=base;
-      if(!base){flushText({break_after:null});
-       textEl.remove();textEl=null;handle.focus({preventScroll:true});}
-      else flushText({break_after:null});
-     }
-    }else if(e.key==='Backspace'&&!(textEl.textContent??'')){
-     /* Backspace in empty text removes the text element itself and
-      * returns the cursor behind the component; Backspace in text
-      * (including over the newline Enter inserted) stays native, so
-      * it joins the caret's line back onto the previous one. */
-     e.preventDefault();e.stopPropagation();
-     pendingText='';flushText();
-     textEl.remove();textEl=null;
-     handle.focus({preventScroll:true});
-    }
-   });
-   }
-   if(textEl.parentNode!==parent)parent.insertBefore(textEl,wrap.nextSibling);
-  }
-  if(document.activeElement!==textEl&&(textEl.textContent??'')!==wanted)
-   textEl.textContent=wanted;
-  syncBreakSpacer(wrap,current.breakAfter);
- };
- const startText=ch=>{
-  if(!wrap.parentNode?.classList?.contains('frb-layout-flow'))return false;
-  pendingText=(pendingText??current.textAfter)+ch;
-  syncText();
-  if(!textEl)return false;
-  if((textEl.textContent??'')!==pendingText)textEl.textContent=pendingText;
-  textEl.focus({preventScroll:true});
-  placeCaretEnd(textEl);
-  scheduleText();
-  return true;
- };
- if(!documentFlow)syncText();
  /* Capture on the wrap, not bubble on the handle: a component inside a
   * Markdown editor lives under CodeMirror, whose hidden textarea keeps
   * focus when the frame (not an input) is clicked. Without this, Enter
   * reached CodeMirror and inserted a Markdown newline while the layout
   * break never happened. Capture also runs before the input's own
-  * keydown stopPropagation, so single-line Enter can break here while
-  * Delete/arrows still fall through to text editing untouched. */
+  * keydown stopPropagation, so layout keys win here while text editing
+  * keys fall through untouched. One exception: an inline-edit session
+  * inside the component (the caption input, marked
+  * data-frb-inline-edit by the host's inline editor) owns every key --
+  * its Enter confirms the caption, its arrows edit the caption text;
+  * the layout must not turn either into a break or a boundary jump
+  * (2026-12-29: caption Enter broke the line instead of confirming,
+  * because this capture ran before the inline input's own handler). */
  wrap.addEventListener('keydown',e=>{
-  if(documentFlow){
-   // No editing or layout keys are captured from a field's value. Navigation
-   // at its right boundary enters the *document's* Markdown input.
-   if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey
-      &&keyTargetKind(handle,e.target,wrap)==='single-line'&&(e.key==='ArrowRight'?caretAtEnd(e.target):e.target.selectionStart===0&&e.target.selectionEnd===0)){
-    e.preventDefault();e.stopPropagation();onDocumentBoundary(e.key==='ArrowLeft'?'before':'after');
-   }
-   return;
-  }
+  if(e.target?.closest?.('[data-frb-inline-edit]'))return;
   const targetKind=keyTargetKind(handle,e.target,wrap);
   if(!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
    const entries=formCursorEntries(wrap),index=entries.findIndex(item=>item.wrap===wrap);
-   let dest=null,atBoundary=false;
+   let dest=null,atBoundary=false,boundary=null;
    if(targetKind==='single-line'){
-    if(e.key==='ArrowRight'&&caretAtEnd(e.target)){dest={index,side:'after'};atBoundary=true;}
-    if(e.key==='ArrowLeft'&&e.target.selectionStart===0&&e.target.selectionEnd===0){dest=index>0?{index:index-1,side:'after'}:{index,side:'before'};atBoundary=true;}
+    if(e.key==='ArrowRight'&&caretAtEnd(e.target)){boundary='after';atBoundary=true;}
+    if(e.key==='ArrowLeft'&&e.target.selectionStart===0&&e.target.selectionEnd===0){boundary='before';atBoundary=true;}
    }else if(targetKind==='handle'||targetKind==='frame'){
     dest=formCursorTarget(entries,index,handle.dataset.formCursorSide||'after',e.key);atBoundary=true;
+    boundary=e.key==='ArrowLeft'||e.key==='ArrowUp'?'before':'after';
    }
-   if(index>=0&&atBoundary){
+   if(atBoundary){
     e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();
-    if(dest)focusFormCursor(entries[dest.index],dest.side);
+    if(onDocumentBoundary)onDocumentBoundary(boundary);
+    else if(dest)focusFormCursor(entries[dest.index],dest.side);
+    return;
+   }
+  }
+  /* Typing at the bar: the bar is a text cursor after the component,
+   * so a printable key there starts prose behind it (this worked
+   * before text_after was abolished, 2026-12-29: the prose object
+   * replaced the attribute, but the typing entrance must remain).
+   * The handle itself is not editable, so hand the character to the
+   * host port and let it open/focus its prose draft with it. An IME
+   * start (Process/229/composing) opens the draft empty and is NOT
+   * preventDefaulted, so composition continues in the draft. */
+  if(onDocumentText&&(targetKind==='handle'||targetKind==='frame')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+   if(e.isComposing||e.keyCode===229||e.key==='Process'){
+    e.stopPropagation();e.stopImmediatePropagation?.();
+    onDocumentText('');
+    return;
+   }
+   if(typeof e.key==='string'&&e.key.length===1){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();
+    onDocumentText(e.key);
     return;
    }
   }
@@ -444,16 +298,14 @@ function bind(wrap,options={}){
    isComposing:e.isComposing||e.keyCode===229,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey});
   if(!action)return;
   e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();
-  if(action.textInsert!==undefined){startText(action.textInsert);return;}
+  if(action.boundary){onDocumentBoundary?.(action.boundary);return;}
   emit(action.sizeStep?{size:stepSize(current.size,action.sizeStep)}:action);
  },true);
- /* The handle is a button: Enter/Space would otherwise fire a click that
-  * bubbles to the host editor. The keydown above already consumed Enter;
-  * swallow the click so it can never move focus or insert anything. */
+ /* Swallow handle clicks so they never bubble to the host editor. */
  handle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
  /* Mouse-only break operation: the bar is a cursor, not selectable,
   * so a plain click only focuses it; double-click toggles the break. */
- if(!documentFlow)handle.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();
+ handle.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();
   focusFormCursor({wrap,handle});
   emit({break_after:current.breakAfter?null:true});});
  handle.addEventListener('pointerdown',e=>{
@@ -463,7 +315,7 @@ function bind(wrap,options={}){
    * left keyboard focus on whatever was focused before (in a Markdown
    * document: CodeMirror's textarea). Focus the handle explicitly so
    * Enter/Delete/arrows after a click or drag act on the layout. */
-  if(!documentFlow)focusFormCursor({wrap,handle});
+  focusFormCursor({wrap,handle});
   const id=e.pointerId,startX=e.clientX,startWidth=wrap.getBoundingClientRect().width;
   let width=startWidth,moved=false;
   wrap.classList.add('frb-layout-resizing');
@@ -486,7 +338,10 @@ function bind(wrap,options={}){
    if(commit&&moved)emit({size:snapWidth(width,sizeDefinitions)});
    else apply(wrap,current);
    onResizeLive?.();
-   if(documentFlow&&commit&&!moved)onDocumentBoundary();
+   /* A plain click only focuses the handle (pointerdown above).
+    * It must not cross the boundary: Form has no prose object behind
+    * the component, so moving to the next field on click is a jump
+    * the user did not ask for. Boundary crossing is arrows only. */
   };
   const up=ev=>finish(ev,true),cancel=ev=>finish(ev,false);
   handle.addEventListener('pointermove',move);
@@ -496,7 +351,7 @@ function bind(wrap,options={}){
   handle.setPointerCapture(id);
  });
  return{get resolved(){return current;},
-  refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));if(!documentFlow){syncText();if(document.activeElement===handle)focusFormCursor({wrap,handle},handle.dataset.formCursorSide||'after');}return current;}};
+  refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));return current;}};
 }
 /* Document rows align Markdown's first line to the actual value area,
  * not a caption or the full frame. The component exposes its value
