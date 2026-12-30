@@ -191,7 +191,9 @@ test('field input is value editing, ArrowRight at end enters real document input
   editor.commitPendingEdits();assert.equal(cm.getValue(),initial);
 });
 test('empty boundary Delete clears break, Enter sets break, focus stays in document input',()=>{
-  const {cm,editor,sync}=makeEditor(body());sync();
+  const {cm,editor,sync}=makeEditor(body());sync();cm.operation=fn=>fn();
+  cm.indexFromPos=q=>cm.lines.slice(0,q.line).reduce((n,l)=>n+l.length+1,0)+q.ch;
+  cm.posFromIndex=i=>{let line=0;while(line<cm.lines.length&&i>cm.lines[line].length){i-=cm.lines[line].length+1;line++;}return{line,ch:i};};
   editor._openFlowMarkdown(editor._fieldComponentMarks[0]);
   send(editor._inlineEdit.host,'Delete');
   assert.doesNotMatch(cm.getValue(),/break_after/);
@@ -207,7 +209,9 @@ test('ordinary source paragraphs between field fences keep separate groups',()=>
   const [a,b]=editor._fieldComponentMarks;assert.notEqual(a.wrap.parentNode,b.wrap.parentNode);
 });
 test('single-line text creates an independent Markdown object and Enter starts a document row',()=>{
-  const {cm,editor,sync}=makeEditor(body());sync();
+  const {cm,editor,sync}=makeEditor(body());sync();cm.operation=fn=>fn();
+  cm.indexFromPos=q=>cm.lines.slice(0,q.line).reduce((n,l)=>n+l.length+1,0)+q.ch;
+  cm.posFromIndex=i=>{let line=0;while(line<cm.lines.length&&i>cm.lines[line].length){i-=cm.lines[line].length+1;line++;}return{line,ch:i};};
   editor._openFlowMarkdown(editor._fieldComponentMarks[0]);
   let child=editor._inlineEdit.editor;
   assert.equal(child.options.singleLine,true);
@@ -375,7 +379,9 @@ test('row alignment uses the provided value anchor, not the label',()=>{
   group.remove();
 });
 test('repeat Enter creates a deliberate empty row, not newline text attached to a field',()=>{
-  const {cm,editor,sync}=makeEditor(body());sync();
+  const {cm,editor,sync}=makeEditor(body());sync();cm.operation=fn=>fn();
+  cm.indexFromPos=q=>cm.lines.slice(0,q.line).reduce((n,l)=>n+l.length+1,0)+q.ch;
+  cm.posFromIndex=i=>{let line=0;while(line<cm.lines.length&&i>cm.lines[line].length){i-=cm.lines[line].length+1;line++;}return{line,ch:i};};
   editor._openFlowMarkdown(editor._fieldComponentMarks[0],null,'after-break');
   send(editor._inlineEdit.host,'Enter');
   const blank=editor._fieldComponentMarks[1];
@@ -498,7 +504,9 @@ test('first-object Delete and last-object Backspace retain surrounding normal Ma
   cm.undo();assert.equal(cm.getValue(),raw);
 });
 test('Ctrl+Z inside modified Markdown content remains native local text undo',()=>{
-  const {cm,editor,sync}=makeEditor(body());sync();
+  const {cm,editor,sync}=makeEditor(body());sync();cm.operation=fn=>fn();
+  cm.indexFromPos=q=>cm.lines.slice(0,q.line).reduce((n,l)=>n+l.length+1,0)+q.ch;
+  cm.posFromIndex=i=>{let line=0;while(line<cm.lines.length&&i>cm.lines[line].length){i-=cm.lines[line].length+1;line++;}return{line,ch:i};};
   editor._openFlowMarkdown(editor._fieldComponentMarks[0],null,'after');
   editor._inlineEdit.editor._raw='aaa';
   editor._inlineEdit.editor.cm.historySize=()=>({undo:1,redo:0});
@@ -971,4 +979,32 @@ test('prose text does not shift when the cursor enters (no host line padding lea
   assert.match(hostCss,/>\.CodeMirror>\.CodeMirror-scroll>\.CodeMirror-sizer>div>\.CodeMirror-lines\{padding-top:4px;\}/);
   const css=readFileSync(new URL('../markdown_editor.css',import.meta.url),'utf8');
   assert.match(css,/\.frb-markdown-editor \.frb-field-widget-group>\.frb-document-markdown-run>\.frb-markdown-compact>\.CodeMirror \.CodeMirror-lines\{padding:0\}/);
+});
+test('inserting a Box between components lands at the document caret, not the document head',()=>{
+  // Regression (2026-12-30): with the document caret between two
+  // controls, inserting an existing Markdown component (Box /
+  // Fieldset) went to the head of the text. insertComponent always
+  // appended at the last line and the context-menu target inside a
+  // component group resolved to the group mark start, so neither
+  // route knew the caret boundary between the controls.
+  globalThis.FRBLayoutCore={templates:{box:'<box>\n本文\n</box>',fieldset:'<fieldset>\n本文\n</fieldset>'}};
+  const {cm,editor,sync}=makeEditor(body());sync();cm.operation=fn=>fn();
+  cm.indexFromPos=q=>cm.lines.slice(0,q.line).reduce((n,l)=>n+l.length+1,0)+q.ch;
+  cm.posFromIndex=i=>{let line=0;while(line<cm.lines.length&&i>cm.lines[line].length){i-=cm.lines[line].length+1;line++;}return{line,ch:i};};
+  editor._openFlowMarkdown(editor._fieldComponentMarks[0],null,'after');
+  assert.equal(editor.insertComponent('box'),true);
+  const value=cm.getValue();
+  assert.ok(value.indexOf('<box>')>value.indexOf('"field": "age"'),'box after age');
+  assert.ok(value.indexOf('<box>')<value.indexOf('"field": "amount"'),'box before amount, not at head or end');
+  // Context-menu target inside the group: click geometry in the gap
+  // after age must resolve to that boundary, not the group start.
+  const {editor:e2,sync:s2}=makeEditor(body());s2();
+  const [a,b]=e2._fieldComponentMarks;
+  a.wrap.getBoundingClientRect=()=>({left:0,right:100,top:0,bottom:50,width:100,height:50});
+  b.wrap.getBoundingClientRect=()=>({left:200,right:300,top:0,bottom:50,width:100,height:50});
+  const container=a.wrap.parentNode;container.closest=sel=>sel==='.frb-field-widget-group'?container:null;
+  const at=e2._groupInsertionPoint({clientX:120,clientY:25,target:container});
+  assert.ok(at,'gap click resolves');
+  assert.equal(at.line,a.range().to.line,'insertion at end of age fence');
+  assert.equal(at.ch,a.range().to.ch);
 });
