@@ -103,25 +103,30 @@
   // One source range and one block type per line. Parse child blocks in the
   // coordinate system of their enclosing list, never as top-level indentation.
   function documentStructure(lines,{allowTables=true,properties=null}={}){
-    const fences=new Map(),tables=new Map(),notes=new Map(),html=new Map(),layouts=new Map(),comments=new Map();
+    const fences=new Map(),tables=new Map(),notes=new Map(),html=new Map(),layouts=new Map(),comments=new Map(),components=new Map();
     const ws=s=>/^[ \t]*/.exec(s)[0];
     const prefixAt=(s,base)=>{const w=ws(s);let n=0;while(n<w.length&&columns(w.slice(0,n))<base)n++;return n;};
     const recognize=(i,owner,base)=>{
       const first=lines[i].slice(prefixAt(lines[i],base)), head=first.replace(/^[ \t]*/, '');
-      const fence=/^(`{3,}|~{3,})(.*)$/.exec(head),isNote=/^:::note(?:[ \t]+(?:info|warn|alert))?[ \t]*$/.test(head),isHTML=/^<(?:details|dl|div|img)\b/i.test(head),isQuote=/^>/.test(head),isComment=head.startsWith('<!--');
+      const fence=/^(`{3,}|~{3,})(.*)$/.exec(head),isNote=/^:::note(?:[ \t]+(?:info|warn|alert))?[ \t]*$/.test(head),isHTML=/^<(?:details|dl|div|img)\b/i.test(head),isQuote=/^>/.test(head);
+      // Identification by marker (2026-12-30): '<!-- ' (space) is a real
+      // comment; '<!--name' (no space) is a component block -- a field
+      // component or a frb-markdown-flow prose object. The old fence
+      // forms (```textbox / ```frb-markdown-flow) are ordinary code now.
+      const isComment=head.startsWith('<!-- '),componentOpen=/^<!--([a-z][a-z0-9-]*)(?=[ \t\n]|-->|$)/.exec(head),isComponent=!!componentOpen;
       const isTable=allowTables&&i+1<lines.length&&first.includes('|')&&lines[i+1].includes('|')&&tableCells(lines[i+1])?.every(c=>/^:?-{2,}:?$/.test(c.text));
       const isLayout=/^<(?:box|row|column|fieldset|diagram)>/.test(head);
-      if(!fence&&!isNote&&!isHTML&&!isQuote&&!isTable&&!isLayout&&!isComment)return null;
+      if(!fence&&!isNote&&!isHTML&&!isQuote&&!isTable&&!isLayout&&!isComment&&!isComponent)return null;
       if(fence&&fence[1][0]==='`'&&fence[2].includes('`'))return null;
       let limit=i+1;const singleImage=/^<img\b[^<>]*\/?[ \t]*>[ \t]*$/i.test(head);
-      const commentClosed=isComment&&head.includes('-->');
+      const commentClosed=(isComment||isComponent)&&head.includes('-->');
       while(!singleImage&&!commentClosed&&limit<lines.length&&(!lines[limit].trim()||columns(ws(lines[limit]))>=base)){
         const line=lines[limit].slice(prefixAt(lines[limit],base));
         if(isTable&& !fence && (!line.includes('|')||!line.trim()))break;
         if(isQuote&&!/^[ \t]*>/.test(line))break;
         if(fence){const close=/^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);if(close&&close[1][0]===fence[1][0]&&close[1].length>=fence[1].length){limit++;break;}}
         if(isNote&&/^[ \t]*:::[ \t]*$/.test(line)){limit++;break;}
-        if(isComment&&line.includes('-->')){limit++;break;}
+        if((isComment||isComponent)&&line.includes('-->')){limit++;break;}
         limit++;
       }
       const sourceIndent=columns(ws(lines[i]));const local=lines.slice(i,limit).map(l=>l.slice(prefixAt(l,sourceIndent))),lf=fenceInfo(local);
@@ -129,12 +134,20 @@
       if(isQuote){type='quote';block={start:0,end:local.length-1};}
       else if(fence){
         if(allowTables&&(block=tableInfo(local,lf).get(0))?.rich)type='table';
-        else if(!base&&(block=global.FRBDiagramComponent?.fenceBlocks(local,lf)?.get(0)))type='layout';
+        else if(!base&&(block=global.FRBDiagramComponent?.fenceBlocks?.(local,lf)?.get(0)))type='layout';
         else {block=lf.get(0)?.block;if(!block)return null;type='fence';}
       }else if(isNote){block=noteInfo(local,lf).get(0)?.block;type='note';}
-      else if(isComment){block=global.FRBCommentComponent?.parse(local);type='comment';}
+      else if(isComment){block=global.FRBCommentComponent?.parse?.(local);type='comment';}
+      else if(isComponent){
+        // An unterminated component claim is ordinary text, like an
+        // unterminated comment: broken syntax stays visible/editable
+        // instead of swallowing the rest of the document.
+        const endLine=local.findIndex(l=>l.includes('-->'));
+        if(endLine<0)return null;
+        block={start:0,end:endLine,closed:true,name:componentOpen[1]};type='component';
+      }
       else if(isHTML){block=htmlBlocks(local,lf).get(0);type='html';}
-      else if(isLayout){block=global.FRBLayoutCore?.info(local,lf)?.get(0);type='layout';}
+      else if(isLayout){block=global.FRBLayoutCore?.info?.(local,lf)?.get(0);type='layout';}
       else if(isTable){block=tableInfo(local,lf).get(0);type='table';}
       if(!block||block.start!==0)return null;
       // Custom layout internals use absolute source offsets; retain their legacy
@@ -148,6 +161,12 @@
       for(let j=i;j<=end;j++){
         const n=j-i;
         if(type==='fence')fences.set(j,{block,fence:lf.get(n)?.fence||false});
+        // Component lines also sit in the fences map (fence:false) so
+        // every occupancy consumer -- paint, tables, notes, images --
+        // treats the range as claimed; the field/flow sync replaces
+        // the range with widgets when a host is present, and without
+        // one the source stays visible like a code block did.
+        else if(type==='component'){components.set(j,block);fences.set(j,{block,fence:false,component:true});}
         else if(type==='note')notes.set(j,{block,boundary:j===i||j===end});
         else if(type==='table')tables.set(j,block);
         else if(type==='html')html.set(j,block);
@@ -157,7 +176,7 @@
       return block;
     };
     const lists=listInfo(lines,new Map(),new Set(Array.from({length:properties?properties.end+1:0},(_,i)=>i)),recognize);
-    return {lists,fences,tables,notes,html,layouts,comments,prefixAt};
+    return {lists,fences,tables,notes,html,layouts,comments,components,prefixAt};
   }
   const indentBlock=(text,base)=>base?text.split('\n').map(l=>l?' '.repeat(base)+l:'').join('\n'):text;
   function appendSafeInline(parent,text){
@@ -166,35 +185,94 @@
       parent.append(document.createTextNode(text.slice(last,m.index)));const b=document.createElement('strong');b.textContent=m[1];parent.append(b);last=m.index+m[0].length;
     }parent.append(document.createTextNode(text.slice(last)));
   }
-  // An independent document Markdown run, never a field property. A
-  // variable-length fence safely contains Markdown code blocks unchanged.
-  const FLOW_FENCE='frb-markdown-flow';
+  // An independent document Markdown run, never a field property.
+  // Identification (2026-12-30): '<!--frb-markdown-flow break-after
+  // mode=single_line\n本文\n-->' -- metadata on the opening line, the
+  // prose inside, '-->' alone on the closing line. The old variable
+  // fence form is ordinary code now and is not read back.
+  const FLOW_NAME='frb-markdown-flow';
   const SINGLE_LINE='single_line',MULTI_LINE='multi_line';
-  // Old fences have no mode/size metadata. Infer once without losing text.
+  // Old runs may have no mode/size metadata. Infer once without losing text.
   const flowMode=text=>normalized(text).includes('\n')?MULTI_LINE:SINGLE_LINE;
+  // A literal --> in the prose would close the block early. It is
+  // written --&gt; in the source and decoded on read; a literal
+  // --&gt; (or &gt; / &amp;gt; chains) in the prose is amp-escaped
+  // first, so the round trip is exact in both directions.
+  const escapeFlowText=text=>text.replace(/&(?=(?:amp;)*gt;)/g,'&amp;').replaceAll('-->','--&gt;');
+  const unescapeFlowText=text=>text.replaceAll('--&gt;','-->').replace(/&amp;(?=(?:amp;)*gt;)/g,'&');
   function flowSource(value,breakAfter=false,settings={}){
     const text=normalized(value),mode=settings.mode||flowMode(text);
     if(![SINGLE_LINE,MULTI_LINE].includes(mode))throw Error('Markdown行モードが不正です');
     if(mode===SINGLE_LINE&&text.includes('\n'))throw Error('単一行Markdownに改行は保存できません');
-    let n=3;for(const m of text.matchAll(/`+/g))n=Math.max(n,m[0].length+1);
-    const fence='`'.repeat(n),tokens=[FLOW_FENCE];
+    const tokens=[FLOW_NAME];
     if(breakAfter)tokens.push('break-after');
     if(settings.mode)tokens.push('mode='+mode);
     if(settings.size)tokens.push('size='+settings.size);
-    return fence+tokens.join(' ')+'\n'+text+'\n'+fence;
+    return '<!--'+tokens.join(' ')+'\n'+escapeFlowText(text)+'\n-->';
   }
-  function flowRuns(lines,fences){
-    return [...fences].filter(([i,f])=>i===f.block.start&&f.block.closed&&!f.block.owner&&!f.block.sourceIndent)
-      .flatMap(([i,f])=>{
-        const m=/^`{3,}frb-markdown-flow((?:[ \t]+(?:break-after|mode=(?:single_line|multi_line)|size=(?:XS|S|M|L|FULL)))*)[ \t]*$/.exec(lines[i]);
-        if(!m)return [];
-        const tokens=m[1].trim().split(/\s+/),text=lines.slice(i+1,f.block.end).join('\n');
-        const declared=tokens.find(t=>t.startsWith('mode='))?.slice(5);
-        return [{block:f.block,raw:lines.slice(i,f.block.end+1).join('\n'),flow:true,text,
-          // A malformed old single-line declaration must not hide a multiline body.
-          mode:flowMode(text)===MULTI_LINE?MULTI_LINE:declared||SINGLE_LINE,
-          size:tokens.find(t=>t.startsWith('size='))?.slice(5),breakAfter:tokens.includes('break-after')||(!declared&&flowMode(text)===MULTI_LINE)}];
-      });
+  // Lines claimed by another block (real comment, layout, note, html,
+  // table) are content of that block, not top-level prose objects.
+  // Box is the one parent that may hold field/prose objects
+  // (2026-12-30, Box-only challenge): lines whose innermost layout
+  // is a box are not claimed, so scan/flowRuns see the objects and
+  // the box preview mounts them; _syncFieldComponents filters them
+  // out of the top level by layout range. Row / column / fieldset /
+  // diagram still claim their whole range, box nested inside them
+  // included. Keep this rule identical to field_registry.js.
+  function claimedLines(structure){
+    const claimed=new Set();
+    for(const map of [structure?.comments,structure?.html,structure?.notes,structure?.tables])
+      if(map)for(const i of map.keys())claimed.add(i);
+    const claimLayout=block=>{
+      if(!block||typeof block.start!=='number'||typeof block.end!=='number')return;
+      if(block.kind!=='box'){for(let i=block.start;i<=block.end;i++)claimed.add(i);return;}
+      claimed.add(block.start);claimed.add(block.end);
+      for(const child of block.children||[])claimLayout(child);
+    };
+    for(const block of new Set(structure?.layouts?.values()||[]))claimLayout(block);
+    return claimed;
+  }
+  function flowRuns(lines,structure){
+    // Accept a full document structure, a {fences} wrapper, or a bare
+    // fenceInfo map (legacy callers/tests); upgrade to the full
+    // structure so claimed ranges are honoured either way.
+    const full=structure?.comments?structure:documentStructure(lines,{});
+    const claimed=claimedLines(full),out=[];
+    let fenceOpen=null;
+    for(let i=0;i<lines.length;i++){
+      const line=lines[i];
+      const fenceMark=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if(fenceOpen){
+        if(fenceMark&&fenceMark[1][0]===fenceOpen.char&&fenceMark[1].length>=fenceOpen.length&&!fenceMark[2].trim())fenceOpen=null;
+        continue;
+      }
+      if(claimed.has(i))continue;
+      if(fenceMark&&!(fenceMark[1][0]==='`'&&fenceMark[2].includes('`'))){fenceOpen={char:fenceMark[1][0],length:fenceMark[1].length};continue;}
+      const isComment=line.startsWith('<!-- ');
+      const open=isComment?null:/^<!--([a-z][a-z0-9-]*)(?=[ \t\n]|-->|$)/.exec(line);
+      if(!isComment&&!open)continue;
+      let end=i;while(end<lines.length&&!lines[end].includes('-->'))end++;
+      if(end>=lines.length)break; // unterminated: ordinary text
+      if(open?.[1]===FLOW_NAME){
+        const m=/^<!--frb-markdown-flow((?:[ \t]+(?:break-after|mode=(?:single_line|multi_line)|size=(?:XS|S|M|L|FULL)))*)[ \t]*$/.exec(line);
+        // Metadata must be exactly the known tokens and --> must stand
+        // alone on the closing line; anything else stays visible as
+        // ordinary source instead of being guessed at.
+        if(m&&/^[ \t]*-->[ \t]*$/.test(lines[end])){
+          const tokens=m[1].trim()?m[1].trim().split(/\s+/):[];
+          const text=unescapeFlowText(lines.slice(i+1,end).join('\n'));
+          const declared=tokens.find(t=>t.startsWith('mode='))?.slice(5);
+          out.push({block:{start:i,end,closed:true,type:'component',name:FLOW_NAME},
+            raw:lines.slice(i,end+1).join('\n'),flow:true,text,
+            // A malformed old single-line declaration must not hide a multiline body.
+            mode:flowMode(text)===MULTI_LINE?MULTI_LINE:declared||SINGLE_LINE,
+            size:tokens.find(t=>t.startsWith('size='))?.slice(5),
+            breakAfter:tokens.includes('break-after')||(!declared&&flowMode(text)===MULTI_LINE)});
+        }
+      }
+      i=end;
+    }
+    return out;
   }
   // Document Cursor Manager: positions belong to the document, not to
   // component inputs. A hard break has a position on each side.
@@ -263,9 +341,9 @@
   });
   function flowMigrationPatches(raw,K=global.FRBFieldRegistry){
     if(!K||!raw.includes('text_after'))return [];
-    const lines=normalized(raw).split('\n'),fences=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(raw)}).fences;
+    const lines=normalized(raw).split('\n'),structure=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(raw)});
     const offsets=[];let at=0;for(const line of lines){offsets.push(at);at+=line.length+1;}
-    return K.scan(lines.join('\n'),{fences}).filter(c=>c.spec&&typeof c.spec.text_after==='string').map(({block,spec})=>{
+    return K.scan(lines.join('\n'),structure).filter(c=>c.spec&&typeof c.spec.text_after==='string').map(({block,spec})=>{
       const {text_after,break_after,...rest}=spec;
       const replacement=text_after!==''?K.source(rest)+'\n\n'+flowSource(text_after,break_after===true):
         K.source({...rest,...(break_after===undefined?{}:{break_after})});
@@ -283,7 +361,7 @@
   function exportStandardMarkdown(raw){
       let lines=normalized(raw).split('\n');const opts={properties:global.FRBDocumentProperties?.parse(raw)};
       let structure=documentStructure(lines,opts);
-      const flow=flowRuns(lines,structure.fences);
+      const flow=flowRuns(lines,structure);
       for(const item of flow.reverse())lines.splice(item.block.start,item.block.end-item.block.start+1,...normalized(exportStandardMarkdown(item.text)).split('\n'));
       if(flow.length)structure=documentStructure(lines,opts);
       const layoutBlocks=new Map([...structure.layouts].filter(([,b])=>!b.fenced));
@@ -298,8 +376,8 @@
     const add=(line,message)=>warnings.push({line,message});
     function inspect(text,offset=0,depth=0){
       if(depth>7)return;
-      const lines=normalized(text).split('\n'),{fences,tables,notes}=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(text)});
-      for(const run of flowRuns(lines,fences)){add(offset+run.block.start+1,'コンポーネント間のMarkdown配置は通常の文章になります。');inspect(run.text,offset+run.block.start+1,depth+1);}
+      const lines=normalized(text).split('\n'),structure=documentStructure(lines,{properties:global.FRBDocumentProperties?.parse(text)}),{fences,tables,notes}=structure;
+      for(const run of flowRuns(lines,structure)){add(offset+run.block.start+1,'コンポーネント間のMarkdown配置は通常の文章になります。');inspect(run.text,offset+run.block.start+1,depth+1);}
       for(const [i,t] of tables){if(i!==t.start||!t.rich)continue;
         const m=t.model,style=(r,c)=>({align:m.align[c],...m.styles?.table,...m.styles?.rows?.[r],...m.styles?.cells?.[r]?.[c]});
         if(m.sizes&&[...m.sizes.rows,...m.sizes.cols].some(x=>x!==null))add(offset+i+1,'テーブルの列幅・行高の指定が失われます。');
@@ -323,7 +401,7 @@
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
       this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
-      this._codeFences=new Map();this._detailsState=new Map();this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
+      this._codeFences=new Map();this._detailsState=new Map();this._boxFieldEntries=[];this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
       if(options.documentLayout!==undefined&&!this.depth){
         const original=typeof options.value==='string'?options.value:this._raw;
@@ -807,20 +885,204 @@
       };
       this._bindInlineTarget(node,canEdit,begin,identity);
     }
+    _disposeBoxFieldEntry(entry){
+      if(!entry||entry.disposed)return;entry.disposed=true;
+      entry.unsubscribe?.();entry.adapter?.destroy();
+      const all=this._boxFieldEntries||[],i=all.indexOf(entry);
+      if(i>=0)all.splice(i,1);
+    }
+    /* Box as a parent (2026-12-30, Box-only challenge): a box text
+     * segment may hold field components and prose objects beside
+     * ordinary Markdown prose. The box preview mounts them live --
+     * same host read/write/subscribe, settings, caption edit, source
+     * button and layout manager as a top-level component -- while
+     * prose chunks keep the click-to-edit segment editor. Source
+     * rewrites (caption/settings/layout/source) splice the segment
+     * back into the layout block; value writes go to the bound JSON
+     * through the host, never into the Markdown. Returns false when
+     * the segment holds no object, so plain box prose keeps the
+     * existing static preview exactly. */
+    _boxSegmentPreview(node,value,{canEdit,enter,replaceSegment,notify}){
+      const host=this.options.fieldComponentHost,K=global.FRBFieldRegistry;
+      const nested=this.options.nestedFieldComponents===true;
+      if(!host||!K||this._mode==='source'||((this.depth||this.options.compact)&&!nested))return false;
+      const segLines=value.split('\n'),structure=documentStructure(segLines,{});
+      const items=[...K.scan(value,structure),...flowRuns(segLines,structure)]
+        .sort((a,b)=>a.block.start-b.block.start);
+      if(!items.length)return false;
+      const readOnly=this._readonly||!this._enabled;
+      const container=document.createElement('div');
+      container.className=(global.FRBComponentLayoutManager?'frb-layout-flow ':'')+'frb-field-widget-group frb-box-field-group';
+      container.setAttribute('cm-ignore-events','true');
+      node.replaceChildren(container);
+      const entries=[];
+      const proseChunk=text=>{
+        if(!text.trim())return;
+        const chunk=document.createElement('div');chunk.className='frb-box-prose';
+        chunk.append(MarkdownEditor.renderCell(text,{listSymbols:this.options.listSymbols},this.depth+1));
+        container.append(chunk);
+        if(canEdit()&&this.depth<MAX_TABLE_DEPTH){
+          chunk.title='クリック / Enter で編集';
+          this._bindInlineTarget(chunk,canEdit,enter,'box-prose:'+text);
+        }
+      };
+      let cursor=0;
+      for(const item of items){
+        proseChunk(segLines.slice(cursor,item.block.start).join('\n'));
+        cursor=item.block.end+1;
+        if(item.flow){
+          const wrap=document.createElement('div');wrap.className='frb-document-markdown-run';
+          wrap.dataset.lineMode=item.mode;
+          const content=document.createElement('div');content.className='frb-flow-markdown-content';
+          content.append(MarkdownEditor.renderCell(item.text,{listSymbols:this.options.listSymbols},this.depth+1));
+          wrap.append(content);container.append(wrap);
+          const entry={flow:true,wrap,raw:item.raw,spec:null,readOnly};
+          entries.push(entry);(node._boxEntries??=[]).push(entry);
+          global.FRBComponentLayoutManager?.bind(wrap,{spec:{break_after:item.breakAfter},
+            autoWidth:true,resizable:{width:false,height:false},readOnly});
+          if(canEdit()&&this.depth<MAX_TABLE_DEPTH){
+            wrap.title='クリック / Enter で編集';
+            this._bindInlineTarget(wrap,canEdit,enter,'box-flow:'+item.text);
+          }
+          continue;
+        }
+        const {raw,spec,error}=item;
+        const wrap=document.createElement('div');
+        wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');
+        wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
+        container.append(wrap);
+        const entry={raw,wrap,adapter:null,invalid:!!error,spec,readOnly,flow:false,
+          specKey:spec?`${spec.dataPath??'$'}|${spec.field??''}|${spec.type??''}`:null};
+        entries.push(entry);(node._boxEntries??=[]).push(entry);
+        (this._boxFieldEntries??=[]).push(entry);
+        const replaceItem=nextRaw=>{
+          if(!canEdit()||nextRaw===raw)return false;
+          const next=[...segLines.slice(0,item.block.start),...nextRaw.split('\n'),...segLines.slice(item.block.end+1)].join('\n');
+          return replaceSegment(next);
+        };
+        entry.replace=replaceItem;
+        const title=K.get(spec?.type)?.label||'コンポーネント';
+        const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');
+        entry.edit=edit;edit.disabled=readOnly;
+        let controls,notice=error,path,value2='';
+        if(spec){
+          const strategy=K.requireType(spec.type);
+          entry.mode=strategy.layout?.lineMode||SINGLE_LINE;wrap.dataset.lineMode=entry.mode;
+          try{path=K.binding(spec);value2=host.read(path,strategy.valueKind);
+            if(value2===undefined)value2=strategy.emptyValue;strategy.validateValue(value2,spec);}
+          catch(e){notice=e.message;entry.invalid=true;}
+          entry.adapter=K.mount(wrap,{spec,value:value2,readOnly:readOnly||entry.invalid,
+            provider:host.provider,checkValue:host.checkValueFor?.(spec,path),
+            itemDefinition:host.itemDefinitionFor?.(spec,path),
+            formatDefinitions:host.formatDefinitions??null,enumDefinitions:host.enumDefinitions??null,
+            onError:host.onError,
+            onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
+            onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,
+              apply:next=>{host.check(K.binding(next),strategy.valueKind);replaceItem(K.source(next));},onError:host.onError}),
+            onCaptionEdit:(label,captionPort)=>{
+              if(!label||typeof captionPort?.render!=='function')return;
+              let bound=false;
+              const captionCanEdit=()=>{if(!bound){bound=true;return true;}return canEdit()&&!entry.invalid;};
+              this._inlineTextTarget(label,{value:captionPort.getCaption?.()??'',label:'キャプション',
+                identity:'box-caption:'+entry.specKey,canEdit:captionCanEdit,overlay:true,render:captionPort.render,
+                apply:next=>{
+                  const caption=String(next??'').trim();
+                  if(caption===''&&!('caption' in spec))return;
+                  if(caption!==''&&spec.caption===caption)return;
+                  const nextSpec={...spec};
+                  if(caption==='')delete nextSpec.caption;else nextSpec.caption=caption;
+                  replaceItem(K.source(nextSpec));
+                }});
+            },
+            sourceButtons:[edit]});
+          controls=entry.adapter.controls;
+          if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
+        }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
+        if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
+        this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replaceItem,label:title+' の原文',
+          validate:next=>{try{const parsed=K.parse(next);host.check(K.binding(parsed),K.requireType(parsed.type).valueKind);return true;}catch{return false;}},controls});
+        wrap.addEventListener('frb-diagram-resize',()=>notify?.());
+        if(spec&&global.FRBComponentLayoutManager){
+          const strategy=K.requireType(spec.type);
+          entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,
+            commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,
+            defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,
+            readOnly:readOnly||entry.invalid,
+            // Boundary arrows move to the neighbouring control inside
+            // the same box; there is no document caret inside a box
+            // yet (prose is edited by clicking it), so at the box edge
+            // the caret simply stays instead of escaping the parent.
+            onDocumentBoundary:direction=>{
+              const controls2=entries.filter(e=>!e.flow),i=controls2.indexOf(entry);
+              const target=controls2[i+(direction==='before'?-1:1)];
+              const input=target?.wrap.querySelector?.('input:not([type="checkbox"]):not([type="radio"]),select,textarea');
+              (input||target?.wrap.querySelector?.('.frb-layout-resize-handle'))?.focus?.({preventScroll:true});
+            },
+            onResizeLive:()=>notify?.(),
+            onLayout:patch=>{
+              if(Object.entries(patch).every(([k,v])=>v===null?!(k in spec):spec[k]===v))return;
+              const next={...spec};
+              for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
+              replaceItem(K.source(next));
+            }});
+        }
+      }
+      proseChunk(segLines.slice(cursor).join('\n'));
+      const align=()=>global.FRBComponentLayoutManager?.alignDocumentRows?.(container);
+      if(global.requestAnimationFrame)global.requestAnimationFrame(align);else align();
+      notify?.();
+      return true;
+    }
     _layoutPreview(block,lines){
       const wrap=document.createElement('span');wrap.className='frb-layout-widget frb-source-object';const cm=this.cm;
       const original=lines.slice(block.start,block.end+1).join('\n');const from=pos(block.start,0),to=pos(block.end,lines[block.end].length);
       const canEdit=()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original;
       wrap.append(global.FRBLayoutCore.render(block,lines,(value,range)=>{
-        const node=document.createElement('span');node.className='frb-layout-text';if(range.kind==='fieldset')node.classList.add('frb-fieldset-body');const preview=()=>{node.replaceChildren(MarkdownEditor.renderCell(value,{},this.depth));};preview();
+        const node=document.createElement('span');node.className='frb-layout-text';if(range.kind==='fieldset')node.classList.add('frb-fieldset-body');
+        // Splice a rewritten box segment back into the layout block.
+        // The segment value is trimmed by layout_core; leading/trailing
+        // blank lines of the raw segment are preserved exactly.
+        const replaceSegment=nextValue=>{
+          if(!canEdit()||nextValue===value)return false;
+          const leading=range.raw.match(/^\n*/)[0],trailing=range.raw.slice(leading.length).match(/\n*$/)[0];
+          const raw=leading+nextValue+trailing;
+          const all=lines.slice(block.start,block.end+1);
+          all.splice(range.start-block.start,range.end-range.start,...raw.split('\n'));
+          cm.replaceRange(all.join('\n'),from,to,'frb-layout');
+          return true;
+        };
+        let boxItems=false;
+        const preview=()=>{
+          for(const entry of node._boxEntries||[])this._disposeBoxFieldEntry(entry);
+          node._boxEntries=[];
+          boxItems=range.kind==='box'&&(range.ancestors||['box']).every(kind=>kind==='box')&&this._boxSegmentPreview(node,value,{canEdit,enter,replaceSegment,notify:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});
+          if(!boxItems)node.replaceChildren(MarkdownEditor.renderCell(value,{},this.depth));
+        };
+        const enter=e=>{if(e.type==='keydown'&&(e.key!=='Enter'||e.target!==node))return;if(!canEdit()||this._inlineEdit||e.ctrlKey)return;e.preventDefault();e.stopPropagation();
+          this._gridFocusIntent=true;const rect=node.getBoundingClientRect();const oldStyle=node.getAttribute('style');Object.assign(node.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',position:'relative'});
+          for(const entry of node._boxEntries||[])this._disposeBoxFieldEntry(entry);node._boxEntries=[];
+          node.replaceChildren();
+          // Box only: the segment editor is a field-component surface,
+          // so a pasted <!--textbox ...--> becomes a live control
+          // inside the box while editing, exactly as at the top level.
+          // Row/column/fieldset prose keeps no host and stays prose.
+          const boxHost=range.kind==='box'&&(range.ancestors||['box']).every(kind=>kind==='box')&&this.options.fieldComponentHost?{fieldComponentHost:this.options.fieldComponentHost,nestedFieldComponents:true}:{};
+          const editor=new MarkdownEditor({value,theme:this._theme,compact:true,depth:this.depth+1,label:'レイアウト内の文章',...boxHost});editor.mount(node);editor.root.classList.add('frb-layout-fixed-editor');const nestedResize=()=>{editor.resize();wrap.dispatchEvent(new Event('frb-diagram-resize'));};const expansion=this._sourceExpansion(editor.cm.getInputField(),{frame:node,multiline:true,measure:()=>{const x=editor.cm.getScrollInfo();return x.height>x.clientHeight+1||x.width>x.clientWidth+1;},observe:editor.cm.getScrollerElement(),notify:nestedResize});const unsub=editor.on('change',()=>queueMicrotask(expansion.refresh));
+          const session=this._startInline(node,editor,()=>{const next=editor.getValue();if(next===value)return;return ()=>replaceSegment(next);},()=>{unsub();expansion.dispose();if(oldStyle===null)node.removeAttribute('style');else node.setAttribute('style',oldStyle);preview();wrap.dispatchEvent(new Event('frb-diagram-resize'));},()=>{editor.resize();editor.focus();if(e.type==='click')editor.cm.setCursor(editor.cm.coordsChar({left:e.clientX,top:e.clientY},'window'));});session.onDispose=()=>{unsub();expansion.dispose();};expansion.refresh();
+          this._gridFocusIntent=false;wrap.dispatchEvent(new Event('frb-diagram-resize'));
+        };
+        preview();
         if(this.depth>=MAX_TABLE_DEPTH||!canEdit())return node;
         node.tabIndex=0;node.title='クリック / Enter で編集';
-        const enter=e=>{if(e.type==='keydown'&&(e.key!=='Enter'||e.target!==node))return;if(!canEdit()||this._inlineEdit||e.ctrlKey)return;e.preventDefault();e.stopPropagation();
-          this._gridFocusIntent=true;const rect=node.getBoundingClientRect();const oldStyle=node.getAttribute('style');Object.assign(node.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',position:'relative'});node.replaceChildren();const editor=new MarkdownEditor({value,theme:this._theme,compact:true,depth:this.depth+1,label:'レイアウト内の文章'});editor.mount(node);editor.root.classList.add('frb-layout-fixed-editor');const nestedResize=()=>{editor.resize();wrap.dispatchEvent(new Event('frb-diagram-resize'));};const expansion=this._sourceExpansion(editor.cm.getInputField(),{frame:node,multiline:true,measure:()=>{const x=editor.cm.getScrollInfo();return x.height>x.clientHeight+1||x.width>x.clientWidth+1;},observe:editor.cm.getScrollerElement(),notify:nestedResize});const unsub=editor.on('change',()=>queueMicrotask(expansion.refresh));
-          const originalRaw=range.raw;const leading=originalRaw.match(/^\n*/)[0],trailing=originalRaw.slice(leading.length).match(/\n*$/)[0];
-          const session=this._startInline(node,editor,()=>{const next=editor.getValue();if(!canEdit()||next===value)return;const raw=leading+next+trailing;const all=lines.slice(block.start,block.end+1);all.splice(range.start-block.start,range.end-range.start,...raw.split('\n'));return ()=>cm.replaceRange(all.join('\n'),from,to,'frb-layout');},()=>{unsub();expansion.dispose();if(oldStyle===null)node.removeAttribute('style');else node.setAttribute('style',oldStyle);preview();wrap.dispatchEvent(new Event('frb-diagram-resize'));},()=>{editor.resize();editor.focus();if(e.type==='click')editor.cm.setCursor(editor.cm.coordsChar({left:e.clientX,top:e.clientY},'window'));});session.onDispose=()=>{unsub();expansion.dispose();};expansion.refresh();
-          this._gridFocusIntent=false;wrap.dispatchEvent(new Event('frb-diagram-resize'));
-        };this._bindInlineTarget(node,canEdit,enter,'layout:'+range.kind+':'+value);return node;
+        if(boxItems){
+          // Controls own their clicks; only the empty segment surface
+          // (and the prose chunks, bound in the preview) opens the
+          // segment editor. Binding the whole node would preventDefault
+          // the control's own focus/selection.
+          node.addEventListener('click',e=>{if(e.target===node||e.target.classList?.contains('frb-box-field-group'))enter(e);});
+          node.addEventListener('keydown',enter);
+        }else this._bindInlineTarget(node,canEdit,enter,'layout:'+range.kind+':'+value);
+        return node;
       },legend=>{
         const label=document.createElement('span');label.className='frb-fieldset-legend';label.textContent=legend.value||' ';
         if(!canEdit())return label;label.tabIndex=0;label.title='クリック / Enter でタイトル編集';
@@ -1184,11 +1446,16 @@
     destroy(){if(this.cm){this._inlineEdit?.dispose();document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
     _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
     _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}}this._fieldComponentMarks=[];}
-    _syncFieldComponents(lines,fences){
+    _syncFieldComponents(lines,structure){
       const cm=this.cm,host=this.options.fieldComponentHost,K=global.FRBFieldRegistry,used=new Set();
-      if(!host||!K||this.depth||this.options.compact||this._mode==='source'){this._clearFieldComponents();return used;}
+      // A Box body segment editor is compact and nested, but it is a
+      // field-component surface in its own right (Box-only challenge,
+      // 2026-12-30): the parent passes nestedFieldComponents only for
+      // a box segment, never for row/column/fieldset prose.
+      const nested=this.options.nestedFieldComponents===true;
+      if(!host||!K||this._mode==='source'||((this.depth||this.options.compact)&&!nested)){this._clearFieldComponents();return used;}
       const readOnly=this._readonly||!this._enabled;
-      /* Consecutive field fences separated only by blank lines form one
+      /* Consecutive field components separated only by blank lines form one
        * layout flow, exactly like the Form side: components line up at
        * their initial size with no break, and break_after (Enter /
        * Delete behind the component) decides the line. Before this,
@@ -1198,7 +1465,17 @@
        * the blank Markdown line between the fences was the real break
        * and no layout patch touched it. The blank lines stay in the
        * source; they are inside the group's replaced range. */
-      const scanned=[...K.scan(lines.join('\n'),{fences}),...flowRuns(lines,fences)].sort((a,b)=>a.block.start-b.block.start);
+      // Full structure from paint; a bare fenceInfo map from legacy
+      // callers/tests is wrapped for the registry and upgraded by
+      // flowRuns itself.
+      const scanArg=structure?.comments?structure:{fences:structure};
+      // Objects inside a layout belong to that layout's preview (a
+      // box mounts its own children); mounting them here too would
+      // duplicate the control at the top level. Scan still returns
+      // box-internal objects so declarations/save checks see them.
+      const layoutBlocks=structure?.layouts?[...new Set(structure.layouts.values())]:[];
+      const inLayout=item=>layoutBlocks.some(b=>item.block.start>b.start&&item.block.end<b.end);
+      const scanned=[...K.scan(lines.join('\n'),scanArg),...flowRuns(lines,structure)].filter(item=>!inLayout(item)).sort((a,b)=>a.block.start-b.block.start);
       const groups=[];
       for(const c of scanned){
         const prev=groups.at(-1),last=prev?.items.at(-1);
@@ -1218,7 +1495,7 @@
         if(!byMark.has(entry.mark))byMark.set(entry.mark,[]);
         byMark.get(entry.mark).push(entry);
       }
-      /* A layout patch rewrites the fence source, which rebuilds the
+      /* A layout patch rewrites the component source, which rebuilds the
        * group; remember where focus was so Enter/Delete behind a
        * component keeps the cursor there instead of dropping it. */
       let focusRestore=null;
@@ -1758,8 +2035,8 @@
        * this group; the anchor is the caret boundary, the head moves
        * one object per press, opposite direction shrinks. Delete /
        * Backspace remove the selected objects (source only, never
-       * the bound JSON value), Ctrl+C copies their source fences,
-       * Ctrl+X cuts. Pasting such fences back at a document caret
+       * the bound JSON value), Ctrl+C copies their component source,
+       * Ctrl+X cuts. Pasting such blocks back at a document caret
        * inserts them as objects again (paste handler below). */
       let objectSelection=null;
       const groupEntries=()=>entries.filter(e=>e.mark===entry.mark);
@@ -1948,18 +2225,20 @@
       };
       host.addEventListener('keydown',key,true);
       /* Pasting copied document objects back: when the clipboard is
-       * only field/prose fences (what Ctrl+C on an object selection
-       * puts there), insert them as objects at the caret boundary
-       * instead of as literal fence text inside a prose draft.
-       * Ordinary text paste is left to the child editor untouched. */
+       * only field/prose component blocks (what Ctrl+C on an object
+       * selection puts there), insert them as objects at the caret
+       * boundary instead of as literal marker text inside a prose
+       * draft. Ordinary text paste -- including real comments
+       * ('<!-- ... -->') and broken/unregistered component claims --
+       * is left to the child editor untouched. */
       const paste=event=>{
         if(!isDraft||editor.getValue()!==''||this._readonly||!this._enabled)return;
         const text=event.clipboardData?.getData?.('text/plain')||'';
-        if(!text.includes('```'))return;
+        if(!text.includes('<!--'))return;
         const lines=normalized(text.trim()).split('\n');
         const fences=fenceInfo(lines);
         const scanned=[...(global.FRBFieldRegistry?.scan(lines.join('\n'),{fences})||[]),...flowRuns(lines,fences)];
-        if(!scanned.length)return;
+        if(!scanned.length||scanned.some(item=>item.error))return;
         const covered=new Set();
         for(const item of scanned)for(let i=item.block.start;i<=item.block.end;i++)covered.add(i);
         if(lines.some((line,i)=>line.trim()&&!covered.has(i)))return;
@@ -2012,7 +2291,7 @@
           const prev=entries[index-1];
           if(prev?.canEdit()&&prev.mark===entry.mark){
             const end=entry.range().to,start=prev.range().from;
-            const replacement=prev.flow?flowSource(prev.text,true,{mode:prev.mode,size:prev.size||'S'}):global.FRBFieldRegistry.source({...prev.spec,break_after:true});
+            const replacement=prev.flow?flowSource(prev.text,true,{mode:prev.mode}):global.FRBFieldRegistry.source({...prev.spec,break_after:true});
             return ()=>cm.replaceRange(replacement,start,end,'frb-markdown-flow');
           }
           // Keep a deliberately empty row boundary if there is no field to transfer it to.
@@ -2117,7 +2396,8 @@
         const up=ev=>finish(ev,true),cancel=ev=>finish(ev,false),abort=()=>finish(null,false);entry.cancelDrag=abort;wrap.classList.add('frb-component-resizing');grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);grip.addEventListener('lostpointercapture',cancel);global.addEventListener('blur',abort);grip.setPointerCapture(id);
       });entry.updateLayout();
     }
-    _clearPaint(){this.root?.querySelectorAll('.frb-doc-properties').forEach(x=>x.disposePropertyCombo?.());this._propertyPopup?.destroy();this._propertyPopup=null;this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];this._findWidgets=[];}
+    _clearPaint(){for(const entry of this._boxFieldEntries||[]){entry.unsubscribe?.();entry.adapter?.destroy();}this._boxFieldEntries=[];
+      this.root?.querySelectorAll('.frb-doc-properties').forEach(x=>x.disposePropertyCombo?.());this._propertyPopup?.destroy();this._propertyPopup=null;this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];this._findWidgets=[];}
     _line(i,cls){const name='frb-'+cls;const h=this.cm.addLineClass(i,'text',name);this._classes.push([h,name]);}
     _mark(i,a,b,options){if(a>=b)return;this._marks.push(this.cm.markText(pos(i,a),pos(i,b),options));}
     _syntax(i,a,b,active,replacement,listPrefix=null){
@@ -2314,7 +2594,7 @@
         this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();this._clearFieldComponents();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
         const parseStarted=startupMetrics?global.performance.now():0;
         const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
-        const {lists,fences,tables,notes,html,layouts,comments,prefixAt}=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,fences))logosLines.add(i);this._syncCommentCount(new Set(comments.values()).size);
+        const structure=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),{lists,fences,tables,notes,html,layouts,comments,prefixAt}=structure,blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,structure))logosLines.add(i);this._syncCommentCount(new Set(comments.values()).size);
         if(startupMetrics)startupMetrics.markdown_parse_ms=(startupMetrics.markdown_parse_ms||0)+global.performance.now()-parseStarted;
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,
@@ -2337,7 +2617,7 @@
           if((before?.kind==='item'||before?.kind==='continuation')&&after?.kind==='item')for(let j=start;j<i;j++)listGaps.add(j);
         }
         const codeTokens=new Map();
-        if(!this.options.compact)for(const [i,f] of fences){if(i!==f.block.start||logosLines.has(i)||tables.has(i)||layouts.has(i)||html.has(i))continue;
+        if(!this.options.compact)for(const [i,f] of fences){if(i!==f.block.start||f.component||logosLines.has(i)||tables.has(i)||layouts.has(i)||html.has(i))continue;
           const language=f.block.local[0].replace(/^[ \t]*(?:`{3,}|~{3,})[ \t]*/, '').trim().split(/\s+/)[0];
           const end=f.block.closed?f.block.end:f.block.end+1,body=lines.slice(i+1,end),raw=body.join('\n');
           let row=i+1,offset=0;

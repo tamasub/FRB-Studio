@@ -1,7 +1,12 @@
 (function(g){'use strict';
 // Registered field strategies are code assets; definitions contain only data.
-// No strategy selection branches: type and fence both resolve by registry key.
-const byType=new Map(),byFence=new Map();
+// No strategy selection branches: type and component name both resolve by
+// registry key. Component identification (2026-12-30): a field component
+// in a document is a comment-marker block '<!--textbox\n{JSON spec}\n-->'
+// (the name right after <!--, no space). A real comment is '<!-- text -->'
+// with a space and is never a component. The old ```textbox fence form is
+// no longer read (past JSON is ignored by policy); it stays ordinary code.
+const byType=new Map(),byName=new Map();
 const fail=message=>{throw Error(message);};
 const requireThat=(condition,message)=>condition||fail(message);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -10,7 +15,8 @@ const reserved=['view_def','view_def_id','view_defs','body','document_layout','i
 const overlaps=(a,b)=>a===b||a.startsWith(b+'.')||b.startsWith(a+'.');
 const get=type=>byType.get(type);
 const requireType=type=>get(type)||fail('未登録のコンポーネント: '+type);
-const fence=name=>byFence.get(name);
+const fence=name=>byName.get(name); // legacy lookup name; the key is the component name
+const byComponentName=name=>byName.get(name);
 const list=()=>Array.from(byType.values());
 const identity=v=>v;
 const noOp=()=>{};
@@ -44,8 +50,12 @@ const commonProperties=spec=>[{key:'caption',label:'ラベル',value:spec.captio
  * object, never a component attribute. */
 const commonConfigKeys=['caption','size','break_after'];
 function register(def){
- requireThat(parts(def.type.replaceAll('-','_'))&&/^[a-z][a-z0-9-]*$/.test(def.fence),'コンポーネント識別子が不正です');
- requireThat(!byType.has(def.type)&&!byFence.has(def.fence),'コンポーネント識別子が重複しています');
+ // The registration key was called 'fence' when identification was a
+ // code fence; 'name' is the current word, 'fence' still accepted so
+ // existing component registrations keep working unchanged.
+ const name=def.name??def.fence;
+ requireThat(parts(def.type.replaceAll('-','_'))&&/^[a-z][a-z0-9-]*$/.test(name),'コンポーネント識別子が不正です');
+ requireThat(!byType.has(def.type)&&!byName.has(name),'コンポーネント識別子が重複しています');
  // One declaration per ordinary property: grid row, allowed patch key, validation
  // and application are derived from it. Complex legacy properties supply a strategy.
  const schema=def.propertyDefinitions||[];
@@ -56,9 +66,9 @@ function register(def){
 // Strategies without a declared Validation Type fall back to the plain
 // string asset, matching the previous string-only default check.
  const derivedValidateValue=v=>assertItemValue(def.defaultValidationType??'studio.string.multi_line',v,def.defaultConstraintOverrides);
- const strategy=Object.freeze({valuePolicy:'literal',emptyValue:'',validateValue:derivedValidateValue,properties,applyProperties,validateConfig,...def,configKeys:Object.freeze([...commonConfigKeys,...schema.map(p=>p.key),...(def.configKeys||[])])});
+ const strategy=Object.freeze({valuePolicy:'literal',emptyValue:'',validateValue:derivedValidateValue,properties,applyProperties,validateConfig,...def,name,fence:name,configKeys:Object.freeze([...commonConfigKeys,...schema.map(p=>p.key),...(def.configKeys||[])])});
  requireThat(typeof strategy.mount==='function','mount が必要です');
- byType.set(strategy.type,strategy);byFence.set(strategy.fence,strategy);return strategy;
+ byType.set(strategy.type,strategy);byName.set(name,strategy);return strategy;
 }
 function binding(spec){
  requireThat(object(spec)&&parts(spec.field)&&(spec.dataPath==='$'||(typeof spec.dataPath==='string'&&spec.dataPath.startsWith('$.')&&parts(spec.dataPath.slice(2)))),'データソースのパスを確認してください');
@@ -77,19 +87,80 @@ function validateConfig(spec){
  requireThat(spec.constraint_overrides===undefined||object(spec.constraint_overrides),'constraint_overrides はオブジェクトです');
  requireType(spec.type).validateConfig(spec);return spec;
 }
+const COMPONENT_OPEN=/^<!--([a-z][a-z0-9-]*)(?=[ \t\n]|-->|$)/;
+const FLOW_NAME='frb-markdown-flow'; // prose object; owned by the Markdown editor, not a field
 function parse(raw){
- const lines=raw.split('\n'),open=/^(`{3,})([a-z][a-z0-9-]*)[ \t]*$/.exec(lines[0]);
- requireThat(open&&/^`{3,}[ \t]*$/.test(lines.at(-1))&&lines.at(-1).trim().length>=open[1].length,'コンポーネントのフェンスを確認してください');
- const strategy=fence(open[2])||fail('未登録のコンポーネント: '+open[2]);
- const spec=JSON.parse(lines.slice(1,-1).join('\n'));
+ const open=COMPONENT_OPEN.exec(raw);
+ requireThat(open,'コンポーネントの識別記号を確認してください（<!--部品名 形式）');
+ const close=raw.indexOf('-->',open[0].length);
+ requireThat(close>=0&&!raw.slice(close+3).trim(),'コンポーネントの終了記号 --> を確認してください');
+ const strategy=byName.get(open[1])||fail('未登録のコンポーネント: '+open[1]);
+ const spec=JSON.parse(raw.slice(open[0].length,close).trim());
  requireThat(spec?.type===strategy.type,'type は '+strategy.type+' を指定してください');
  binding(spec);return validateConfig(spec);
 }
-function source(spec){return '```'+requireType(spec.type).fence+'\n'+JSON.stringify(spec,null,2)+'\n```';}
+function source(spec){
+ // A literal --> inside the JSON (e.g. in a caption) would close the
+ // block early; \u003e is the same character to JSON.parse, so the
+ // spec round-trips exactly and the source stays one block.
+ return '<!--'+requireType(spec.type).name+'\n'+JSON.stringify(spec,null,2).replaceAll('-->','--\\u003e')+'\n-->';
+}
+// Lines already claimed by another block (real comment, layout, note,
+// html, table) are not scanned: a component-looking line inside one of
+// those is its content, not a top-level field. Box is the one parent
+// that may hold field components (2026-12-30, Box-only challenge): a
+// component whose innermost layout is a box is scanned, so binding
+// declarations and save checks see it; the Markdown editor mounts it
+// inside the box preview instead of at the top level. Every other
+// layout (row / column / fieldset / diagram) still claims its whole
+// range, including a box nested inside one of them.
+function claimedLines(structure){
+ const claimed=new Set();
+ for(const map of [structure?.comments,structure?.html,structure?.notes,structure?.tables])
+  if(map)for(const i of map.keys())claimed.add(i);
+ const claimLayout=block=>{
+  if(!block||typeof block.start!=='number'||typeof block.end!=='number')return;
+  if(block.kind!=='box'){for(let i=block.start;i<=block.end;i++)claimed.add(i);return;}
+  claimed.add(block.start);claimed.add(block.end);
+  for(const child of block.children||[])claimLayout(child);
+ };
+ for(const block of new Set(structure?.layouts?.values()||[]))claimLayout(block);
+ return claimed;
+}
 function scan(body,structure){
- const text=typeof body==='string'?body:'',lines=text.split('\n'),fences=structure?.fences||g.FRBMarkdownDocumentStructure(lines,{properties:g.FRBDocumentProperties?.parse(text)}).fences;
- return [...fences].filter(([i,f])=>i===f.block.start&&f.block.closed&&!f.block.owner&&!f.block.sourceIndent&&fence(/^`{3,}([a-z][a-z0-9-]*)[ \t]*$/.exec(lines[i])?.[1]))
- .map(([i,f])=>{const block=f.block,raw=lines.slice(i,block.end+1).join('\n');try{return {block,raw,spec:parse(raw)};}catch(e){return {block,raw,error:e.message};}});
+ const text=typeof body==='string'?body:'',lines=text.split('\n');
+ // A full document structure knows the claimed ranges; a fences-only
+ // argument (legacy callers) is upgraded when the editor is loaded.
+ const full=structure?.comments?structure:(g.FRBMarkdownDocumentStructure?g.FRBMarkdownDocumentStructure(lines,{properties:g.FRBDocumentProperties?.parse(text)}):structure);
+ const claimed=claimedLines(full),out=[];
+ let fenceOpen=null;
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i];
+  // Ordinary code fences claim their content: a component marker inside
+  // a code block is example text, never a field.
+  const fenceMark=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  if(fenceOpen){
+   if(fenceMark&&fenceMark[1][0]===fenceOpen.char&&fenceMark[1].length>=fenceOpen.length&&!fenceMark[2].trim())fenceOpen=null;
+   continue;
+  }
+  if(claimed.has(i))continue;
+  if(fenceMark&&!(fenceMark[1][0]==='`'&&fenceMark[2].includes('`'))){fenceOpen={char:fenceMark[1][0],length:fenceMark[1].length};continue;}
+  // A real comment ('<!-- ' with a space) claims its range too, so a
+  // component marker quoted inside a comment is not picked up even
+  // when no document structure is available.
+  const isComment=line.startsWith('<!-- '),open=isComment?null:COMPONENT_OPEN.exec(line);
+  if(!isComment&&!open)continue;
+  let end=i;while(end<lines.length&&!lines[end].includes('-->'))end++;
+  if(end>=lines.length)break; // unterminated: ordinary text, not a component
+  if(!isComment&&open[1]!==FLOW_NAME){
+   const block={start:i,end,closed:true,type:'component',name:open[1]},raw=lines.slice(i,end+1).join('\n');
+   // Unregistered names and broken JSON are loud error entries, never
+   // silently ordinary text: '<!--name' is a component claim.
+   try{out.push({block,raw,spec:parse(raw)});}catch(e){out.push({block,raw,error:e.message});}
+  }
+  i=end;
+ }
+ return out;
 }
 // Path-binding catalog: string, Boolean, number and string-array leaves.
 // Each registered
@@ -147,5 +218,5 @@ function settings(spec,{scope,form=false,path,readOnly=false,apply,onError,itemD
  return g.FRBPropertyGrid.dialog(strategy.label+' — プロパティ'+(readOnly?'（参照のみ）':''),fields,readOnly?noOp:publish,{canAdd:false,readOnly});
 }
 const mount=(host,options)=>requireType(options.spec.type).mount(host,options);
-g.FRBFieldRegistry={register,get,requireType,fence,list,validateConfig,binding,parse,source,scan,catalog,assertTarget,overlaps,declarations,settings,mount,requireThat,validateItemValue};
+g.FRBFieldRegistry={register,get,requireType,fence,byComponentName,list,validateConfig,binding,parse,source,scan,catalog,assertTarget,overlaps,declarations,settings,mount,requireThat,validateItemValue};
 })(globalThis);

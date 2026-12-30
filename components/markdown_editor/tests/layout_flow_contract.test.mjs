@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {createRequire} from 'node:module';
 
-/* Markdown field fences in one layout flow.
+/* Markdown field components in one layout flow.
  * Regression (2026-12-20, real Trial document): 年齢（Markdown） and
- * 金額（Markdown） are fences separated by a blank Markdown line.
- * Each fence was its own CodeMirror block widget, so Delete behind
+ * 金額（Markdown） are components separated by a blank Markdown line.
+ * Each component was its own CodeMirror block widget, so Delete behind
  * 年齢 could never join 金額 onto the line -- the blank line was the
  * real break and no break_after patch touched it. Consecutive field
- * fences now form one frb-layout-flow group; break_after decides. */
+ * components now form one frb-layout-flow group; break_after decides.
+ * Identification (2026-12-30): '<!--number-box\n{JSON}\n-->' and
+ * '<!--frb-markdown-flow ...\n本文\n-->'; a real comment is
+ * '<!-- text -->' with a space after <!--. */
 
 class El {
   constructor(tag) {
@@ -37,8 +40,11 @@ class El {
   remove() { const p = this.parentNode; if (p) p.children.splice(p.children.indexOf(this), 1); this.parentNode = null; }
   setAttribute(k, v) { this.attrs[k] = v; }
   getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(name, fn, capture) { (this.listeners[name] ??= []).push({ fn, capture: !!capture }); }
+  dispatchEvent(ev) { for (const l of this.listeners[ev.type] || []) l.fn(ev); return true; }
   contains(el) { return el === this || this.children.some(c => c.contains?.(el)); }
+  querySelectorAll(sel) { const hit=this.querySelector(sel); return hit?[hit]:[]; }
   querySelector(sel) {
     const match = el => sel.startsWith('.') ? el._classes.has(sel.slice(1))
       : el.tagName === sel.split(':')[0].toUpperCase();
@@ -46,12 +52,13 @@ class El {
     return null;
   }
   focus() { document.activeElement = this; }
+  getBoundingClientRect() { return {left:0,right:300,top:0,bottom:100,width:300,height:100}; }
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
 }
 
 globalThis.document = { createElement: tag => new El(tag), activeElement: null, body: new El('body'),addEventListener(){},removeEventListener(){} };
 globalThis.requestAnimationFrame = fn => fn();
-globalThis.document.documentElement={};globalThis.window=globalThis;
+globalThis.document.documentElement={};globalThis.window=globalThis;globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};
 const CodeMirror=createRequire(import.meta.url)('../vendor/codemirror/codemirror.js');
 
 new Function(readFileSync(new URL('../../component_layout_manager/component_layout_manager.js', import.meta.url), 'utf8'))();
@@ -62,15 +69,29 @@ Object.assign(globalThis.FRBMarkdownCore,{
   componentControls:(...els)=>{const d=new El('div');d.append(...els);return d;}
 });
 
-const fence = spec => '```number-box\n' + JSON.stringify(spec, null, 2) + '\n```';
+const fence = spec => '<!--number-box\n' + JSON.stringify(spec, null, 2).replaceAll('-->', '--\\u003e') + '\n-->';
 globalThis.FRBFieldRegistry = {
-  scan(text,{fences=globalThis.FRBMarkdownCore.fenceInfo(text.split('\n'))}={}) {
+  scan(text, structure) {
+    // Mock of the real registry scan: comment-marker blocks at column
+    // 0, never inside an ordinary code fence or a real comment.
     const lines = text.split('\n'), out = [];
+    let fenceOpen = null;
     for (let i = 0; i < lines.length; i++) {
-      if (lines[i] !== '```number-box'||fences.get(i)?.block.start!==i) continue;
-      let end = i + 1; while (end < lines.length && lines[end] !== '```') end++;
-      const raw = lines.slice(i, end + 1).join('\n');
-      out.push({ block: { start: i, end }, raw, spec: JSON.parse(lines.slice(i + 1, end).join('\n')), error: null });
+      const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+      if (fenceOpen) {
+        if (mark && mark[1][0] === fenceOpen.char && mark[1].length >= fenceOpen.length && !mark[2].trim()) fenceOpen = null;
+        continue;
+      }
+      if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) { fenceOpen = {char: mark[1][0], length: mark[1].length}; continue; }
+      const isComment = lines[i].startsWith('<!-- ');
+      if (!isComment && lines[i] !== '<!--number-box') continue;
+      let end = i; while (end < lines.length && !lines[end].includes('-->')) end++;
+      if (end >= lines.length) break;
+      if (!isComment) {
+        const raw = lines.slice(i, end + 1).join('\n');
+        out.push({ block: { start: i, end, closed: true, type: 'component', name: 'number-box' }, raw,
+          spec: JSON.parse(lines.slice(i + 1, end).join('\n')), error: null });
+      }
       i = end;
     }
     return out;
@@ -80,9 +101,10 @@ globalThis.FRBFieldRegistry = {
     layout: { lineMode: 'single_line', defaultSize: 'M', resizable: { width: true, height: false } } }),
   binding: spec => spec.field,
   source: fence,
-  parse: raw => JSON.parse(raw.split('\n').slice(1, -1).join('\n')),
+  parse: raw => JSON.parse(raw.slice(raw.indexOf('\n') + 1, raw.lastIndexOf('-->')).trim()),
   settings: () => {},
-  mount(wrap, { spec, value }) {
+  mount(wrap, options) {
+    const { spec, value } = options; wrap._mountOptions = options;
     const input = new El('input'); input.type = 'text'; input.value = String(value);
     input.selectionStart = input.selectionEnd = input.value.length;
     const controls = new El('div'); wrap.append(input, controls);
@@ -90,6 +112,10 @@ globalThis.FRBFieldRegistry = {
   },
 };
 
+new Function(readFileSync(new URL('../../comment_component/comment_component.js', import.meta.url), 'utf8'))();
+new Function(readFileSync(new URL('../../layout_core/layout_core.js', import.meta.url), 'utf8'))();
+new Function(readFileSync(new URL('../../box_component/box_component.js', import.meta.url), 'utf8'))();
+const RealLayoutCore = globalThis.FRBLayoutCore;
 new Function(readFileSync(new URL('../markdown_editor.js', import.meta.url), 'utf8'))();
 const MarkdownEditor = globalThis.FRBMarkdownEditor;
 const Flow=globalThis.FRBDocumentMarkdownFlow;
@@ -103,8 +129,12 @@ MarkdownEditor.prototype.mount=function(host){
   const lines=()=>this._raw.split('\n');
   this.cm={getValue:()=>this._raw,getInputField:()=>input,
     lastLine:()=>lines().length-1,getLine:i=>lines()[i],
-    getCursor:()=>this._cursor||{line:lines().length-1,ch:lines().at(-1).length},
-    historySize:()=>({undo:0,redo:0}),somethingSelected:()=>false,setCursor:(line,ch)=>{this._cursor=typeof line==='object'?line:{line,ch};},coordsChar:()=>({line:0,ch:0}),focus:()=>input.focus()};
+    getCursor:()=>this._cursor||{line:lines().length-1,ch:lines().at(-1).length},getScrollerElement:()=>input,getScrollInfo:()=>({height:0,clientHeight:100,width:0,clientWidth:100,left:0,top:0}),
+    historySize:()=>({undo:0,redo:0}),somethingSelected:()=>false,setCursor:(line,ch)=>{this._cursor=typeof line==='object'?line:{line,ch};},coordsChar:()=>({line:0,ch:0}),focus:()=>input.focus(),
+    markText:(from,to,opts)=>{const mark={from,to,replacedWith:opts.replacedWith,cleared:false,
+      find:()=>mark.cleared?null:{from:mark.from,to:mark.to},clear:()=>{mark.cleared=true;mark.replacedWith.remove();},changed(){}};
+      this.root.append(mark.replacedWith);return mark;},
+    getRange:(from,to)=>lines().slice(from.line,to.line+1).join('\n')};
 };
 MarkdownEditor.prototype.resize=function(){};
 MarkdownEditor.prototype.destroy=function(){this.root?.remove();this.cm=null;};
@@ -160,7 +190,7 @@ function keydown(entry, key) {
   for (const l of entry.wrap.listeners.keydown || []) l.fn(ev);
 }
 
-test('consecutive Markdown fences form one layout flow, break_after wraps', () => {
+test('consecutive Markdown components form one layout flow, break_after wraps', () => {
   const { editor, sync } = makeEditor(body());
   sync();
   const [ageEntry, amountEntry] = editor._fieldComponentMarks;
@@ -203,7 +233,7 @@ test('empty boundary Delete clears break, Enter sets break, focus stays in docum
   assert.equal(document.activeElement,editor._inlineEdit.editor.cm.getInputField());
   editor.commitPendingEdits();assert.doesNotMatch(cm.getValue(),/frb-markdown-flow/);
 });
-test('ordinary source paragraphs between field fences keep separate groups',()=>{
+test('ordinary source paragraphs between field components keep separate groups',()=>{
   const lines=[...fence(age).split('\n'),'','文章','',...fence(amount).split('\n')];
   const {editor,sync}=makeEditor(lines);sync();
   const [a,b]=editor._fieldComponentMarks;assert.notEqual(a.wrap.parentNode,b.wrap.parentNode);
@@ -242,7 +272,7 @@ test('prose between controls is single-line fixed; existing newline text is not 
   editor.commitPendingEdits();
   const next=editor._fieldComponentMarks[2];
   assert.equal(next.mode,'single_line');assert.equal(next.text,'あいう');
-  assert.ok(cm.getValue().includes('```frb-markdown-flow mode=single_line\nあいう'));
+  assert.ok(cm.getValue().includes('<!--frb-markdown-flow mode=single_line\nあいう\n-->'));
   // Enter in the single-line prose moves to the next document row.
   editor._openFlowMarkdown(next,null,'text-end');
   send(editor._inlineEdit.host,'Enter');
@@ -876,23 +906,23 @@ test('Shift+Arrow selects objects; Delete/Backspace remove, Ctrl+C copies, paste
     assert.equal(c.wrap.classList.contains('frb-document-object-selected'),true);
     send(editor._inlineEdit.host,'ArrowLeft',{shiftKey:true});
     assert.deepEqual(editor._inlineEdit.documentObjectSelection,{from:1,to:2});
-    // Ctrl+C copies the object source fence; selection survives.
+    // Ctrl+C copies the object component source; selection survives.
     send(editor._inlineEdit.host,'c',{ctrlKey:true});
     await Promise.resolve();
-    assert.match(copied,/```number-box/);
+    assert.match(copied,/<!--number-box/);
     assert.match(copied,/"field": "amount"/);
     assert.deepEqual(editor._inlineEdit.documentObjectSelection,{from:1,to:2});
     // Escape clears the selection, caret stays.
     send(editor._inlineEdit.host,'Escape');
     assert.equal(editor._inlineEdit.documentObjectSelection,null);
     assert.equal(b.wrap.classList.contains('frb-document-object-selected'),false);
-    // Select b again and Delete it: only the fence goes, a and c stay.
+    // Select b again and Delete it: only the component goes, a and c stay.
     send(editor._inlineEdit.host,'ArrowRight',{shiftKey:true});
     send(editor._inlineEdit.host,'Delete');
     assert.doesNotMatch(cm.getValue(),/"field": "amount"/);
     assert.match(cm.getValue(),/"field": "age"/);
     assert.match(cm.getValue(),/"field": "other"/);
-    // Paste the copied fence at the caret: it returns as an object.
+    // Paste the copied component at the caret: it returns as an object.
     const host=editor._inlineEdit.host;
     const pasteEvent={clipboardData:{getData:()=>copied},preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}};
     for(const l of [...(host.listeners.paste||[])])if(l.capture)l.fn(pasteEvent);
@@ -1005,6 +1035,131 @@ test('inserting a Box between components lands at the document caret, not the do
   const container=a.wrap.parentNode;container.closest=sel=>sel==='.frb-field-widget-group'?container:null;
   const at=e2._groupInsertionPoint({clientX:120,clientY:25,target:container});
   assert.ok(at,'gap click resolves');
-  assert.equal(at.line,a.range().to.line,'insertion at end of age fence');
+  assert.equal(at.line,a.range().to.line,'insertion at end of age component');
   assert.equal(at.ch,a.range().to.ch);
+});
+
+test('comment-marker identification: space is a comment, name is a component, old fences are code',()=>{
+  const lines=['<!-- 本物のコメント -->','',...fence(age).split('\n'),'',
+    ...Flow.source('cccc',true,{mode:'single_line'}).split('\n'),'',
+    '```number-box','{}','```','','```frb-markdown-flow break-after','old','```'];
+  const structure=globalThis.FRBMarkdownDocumentStructure(lines,{});
+  assert.equal(new Set(structure.comments.values()).size,1);
+  assert.deepEqual([...new Set(structure.components.values())].map(b=>b.name),['number-box','frb-markdown-flow']);
+  // Old fence forms are ordinary code blocks, not objects.
+  const {editor,sync}=makeEditor(lines);sync();
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.flow?'flow':e.spec.field),['age','flow']);
+  assert.equal(Flow.scan(lines,globalThis.FRBMarkdownCore.fenceInfo(lines)).length,1);
+});
+test('flow text containing --> round-trips through source, scan and export',()=>{
+  for(const text of ['a --> b','--&gt; そのまま','&gt; と &amp;gt;','-->']){
+    const raw=Flow.source(text,true,{mode:'single_line'});
+    assert.ok(!raw.split('\n').slice(1,-1).join('\n').includes('-->'),'source body must not close the block: '+raw);
+    const runs=Flow.scan(raw.split('\n'),globalThis.FRBMarkdownCore.fenceInfo(raw.split('\n')));
+    assert.equal(runs.length,1);assert.equal(runs[0].text,text);assert.equal(runs[0].breakAfter,true);
+    assert.equal(globalThis.FRBMarkdownExport.exportStandardMarkdown(raw),text);
+  }
+  // Existing size= metadata still parses; new prose writes no size.
+  const sized='<!--frb-markdown-flow break-after mode=single_line size=L\ncccc\n-->';
+  const run=Flow.scan(sized.split('\n'),globalThis.FRBMarkdownCore.fenceInfo(sized.split('\n')))[0];
+  assert.equal(run.size,'L');assert.equal(run.text,'cccc');
+  assert.doesNotMatch(Flow.source('cccc',true,{mode:'single_line'}),/size=/);
+});
+test('component markers inside code fences and real comments are not objects',()=>{
+  const raw=['```text',fence(age),Flow.source('cccc',false,{mode:'single_line'}),'```','',
+    '<!-- 引用','<!--number-box','{}','-->','-->','',fence(amount)].join('\n');
+  const lines=raw.split('\n');
+  assert.deepEqual(Flow.scan(lines,globalThis.FRBMarkdownCore.fenceInfo(lines)),[]);
+  const {editor,sync}=makeEditor(lines);sync();
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['amount']);
+});
+
+/* Box as a parent (2026-12-30, Box-only challenge): pasting a
+ * component tag inside <box>...</box> did nothing -- scan claimed
+ * layout lines and the box preview was static prose. Now the box
+ * preview mounts the control live, the segment editor is a field
+ * surface, and the top level does not mount a second copy. */
+test('box preview mounts a field component inside the box, prose beside it',()=>{
+  globalThis.FRBLayoutCore=RealLayoutCore;
+  const inBox={type:'number',dataPath:'$.data',field:'box_age',caption:'Box内年齢',size:'M'};
+  const lines=['<box>','## 見出し','',...fence(inBox).split('\n'),'','あとの文章','</box>','',...fence(amount).split('\n')];
+  const {cm,editor}=makeEditor(lines);
+  const writes=[];editor.options.fieldComponentHost.write=(path,v,kind)=>writes.push([path,v,kind]);
+  editor._marks=[];editor._classes=[];editor._grids=[];editor._boxFieldEntries=[];
+  const structure=globalThis.FRBMarkdownDocumentStructure(cm.lines,{});
+  const block=[...new Set(structure.layouts.values())][0];
+  assert.equal(block.kind,'box');
+  editor._layoutPreview(block,cm.lines);
+  assert.equal(editor._boxFieldEntries.length,1,'one live control inside the box');
+  const entry=editor._boxFieldEntries[0];
+  assert.equal(entry.spec.field,'box_age');
+  const input=entry.wrap.querySelector('input');
+  assert.ok(input,'control input rendered in preview, not after a click');
+  assert.equal(input.value,'111','host value shown');
+  // Prose chunks flank the control in the same segment flow.
+  const group=entry.wrap.parentNode;
+  assert.equal(group.classList.contains('frb-box-field-group'),true);
+  assert.deepEqual(group.children.map(c=>c.className.includes('frb-box-prose')?'prose':c.className.includes('frb-field-widget')?'control':'other'),
+    ['prose','control','prose']);
+  // Value write goes to the bound JSON through the host, source intact.
+  entry.wrap._mountOptions.onChange(222);
+  assert.deepEqual(writes,[['box_age',222,'number']]);
+  assert.match(cm.getValue(),/<box>/);
+  // Top-level sync must not mount a second copy of the box control.
+  editor._findWidgets=[];
+  editor._syncFieldComponents(cm.lines,structure);
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['amount']);
+  // Layout patch (bar double-click = break toggle) splices the spec
+  // inside the box, tags and prose preserved.
+  const handle=entry.wrap.querySelector('.frb-layout-resize-handle');
+  assert.ok(handle,'layout bar inside box');
+  for(const l of handle.listeners.dblclick||[])l.fn({preventDefault(){},stopPropagation(){}});
+  const next=cm.getValue();
+  assert.match(next,/<box>[\s\S]*"field": "box_age"[\s\S]*"break_after": true[\s\S]*<\/box>/);
+  assert.match(next,/あとの文章/);
+  // Disposal on repaint: subscriptions/adapters do not leak.
+  let destroyed=0;entry.adapter.destroy=()=>destroyed++;
+  editor._clearPaint();
+  assert.equal(destroyed,1);
+  assert.equal(editor._boxFieldEntries.length,0);
+});
+
+test('box segment editor is a field surface; fieldset segment is not',()=>{
+  globalThis.FRBLayoutCore=RealLayoutCore;
+  const inBox={type:'number',dataPath:'$.data',field:'box_age',caption:'Box内年齢',size:'M'};
+  const lines=['<box>','まえの文章','',...fence(inBox).split('\n'),'</box>'];
+  const {cm,editor}=makeEditor(lines);
+  editor._marks=[];editor._classes=[];editor._grids=[];editor._boxFieldEntries=[];
+  const structure=globalThis.FRBMarkdownDocumentStructure(cm.lines,{});
+  editor._layoutPreview([...new Set(structure.layouts.values())][0],cm.lines);
+  const entry=editor._boxFieldEntries[0];
+  const prose=entry.wrap.parentNode.children.find(c=>c.classList.contains('frb-box-prose'));
+  assert.ok(prose,'prose chunk is the segment-edit entrance');
+  const click=prose.listeners.click?.[0]?.fn;
+  assert.ok(click,'prose chunk bound to segment editor');
+  click({type:'click',button:0,ctrlKey:false,metaKey:false,clientX:10,clientY:10,target:prose,
+    preventDefault(){},stopPropagation(){}});
+  const child=editor._inlineEdit?.editor;
+  assert.ok(child,'segment editor opened');
+  assert.equal(child.options.nestedFieldComponents,true,'box segment editor mounts field components');
+  assert.equal(child.options.fieldComponentHost,editor.options.fieldComponentHost);
+  // The child sync itself accepts the nested surface: the pasted tag
+  // is already a live entry there, not literal marker text.
+  child._findWidgets=[];child._fieldComponentMarks=[];
+  const childLines=child._raw.split('\n');
+  child._syncFieldComponents(childLines,globalThis.FRBMarkdownDocumentStructure(childLines,{}));
+  assert.deepEqual(child._fieldComponentMarks.map(e=>e.spec?.field),['box_age']);
+  editor.commitPendingEdits();
+});
+
+test('box inside row does not mount controls (box-only parent)',()=>{
+  globalThis.FRBLayoutCore=RealLayoutCore;
+  const inBox={type:'number',dataPath:'$.data',field:'box_age',caption:'Box内年齢',size:'M'};
+  globalThis.FRBRowComponent={render(children){const n=document.createElement('span');n.append(...children);return n;}};
+  const lines=['<row>','<box>',...fence(inBox).split('\n'),'</box>','</row>'];
+  const {cm,editor}=makeEditor(lines);
+  editor._marks=[];editor._classes=[];editor._grids=[];editor._boxFieldEntries=[];
+  const structure=globalThis.FRBMarkdownDocumentStructure(cm.lines,{});
+  editor._layoutPreview([...new Set(structure.layouts.values())][0],cm.lines);
+  assert.equal(editor._boxFieldEntries.length,0);
 });

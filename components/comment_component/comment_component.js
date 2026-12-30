@@ -1,8 +1,12 @@
-/* FRB Comment Component (2026-12-19).
+/* FRB Comment Component (2026-12-19; identification rule 2026-12-30).
    A comment is ordinary Markdown data: a standalone HTML comment block
-   (<!-- ... -->) inside the document string. This component owns only the
-   parsing of one comment block and its rendered marker / toggle icon.
-   It knows nothing about the editor toolbar, persistence, or the document. */
+   inside the document string. Since 2026-12-30 the marker itself carries
+   the identification: '<!-- ' (a space right after <!--) is a real
+   comment, while '<!--name' with no space is a component block owned by
+   the field registry / document flow, never a comment. This component
+   owns only the parsing of one comment block and its rendered marker /
+   toggle icon. It knows nothing about the editor toolbar, persistence,
+   or the document. */
 (function (g) {
   'use strict';
 
@@ -13,7 +17,8 @@
   function parse(lines) {
     if (!Array.isArray(lines) || !lines.length) return null;
     const head = lines[0].replace(/^[ \t]*/, '');
-    if (!head.startsWith('<!--')) return null;
+    // Real comments only: '<!--name' is a component, not a comment.
+    if (!head.startsWith('<!-- ')) return null;
     for (let end = 0; end < lines.length; end++) {
       const close = lines[end].indexOf('-->', end === 0 ? lines[end].indexOf('<!--') + 4 : 0);
       if (close < 0) continue;
@@ -66,10 +71,12 @@
   }
 
   // Canonical source form for edited comment text. The editor owns where
-  // this lands in the document; the comment form itself lives here.
+  // this lands in the document; the comment form itself lives here. The
+  // space after <!-- is the comment identification, so the multi-line
+  // form keeps it too ('<!-- \n...\n-->') and round-trips through parse.
   function serialize(text) {
     const body = String(text).trim();
-    return body.includes('\n') ? '<!--\n' + body + '\n-->' : '<!-- ' + body + ' -->';
+    return body.includes('\n') ? '<!-- \n' + body + '\n-->' : '<!-- ' + body + ' -->';
   }
 
   g.FRBCommentComponent = {parse, render, toggleButton, serialize};

@@ -31,6 +31,18 @@ test('parses a multi-line block comment and folds the summary', () => {
   const block = parse(['<!-- 一行目', '二行目', '-->']);
   assert.equal(block.end, 2);
   assert.equal(block.summary, '一行目 …');
+  const serialized = parse(['<!-- ', '一行目', '二行目', '-->']);
+  assert.equal(serialized.text, '一行目\n二行目');
+});
+
+test('space after <!-- is the comment identification; a name is a component', () => {
+  // 2026-12-30: '<!--name' is a field/flow component block, never a
+  // comment; the old '<!--\n' opening without a space is not either.
+  assert.equal(parse(['<!--textbox', '{}', '-->']), null);
+  assert.equal(parse(['<!--frb-markdown-flow break-after', '本文', '-->']), null);
+  assert.equal(parse(['<!--', '本文', '-->']), null);
+  assert.equal(parse(['<!--todo-->']), null);
+  assert.equal(parse(['<!-- コメント -->']).text, 'コメント');
 });
 
 test('unterminated or trailing-text comments are not comments', () => {
@@ -40,8 +52,9 @@ test('unterminated or trailing-text comments are not comments', () => {
 });
 
 test('document structure recognises comment blocks', () => {
-  assert.match(editorJs, /isComment=head\.startsWith\('<!--'\)/);
-  assert.match(editorJs, /block=global\.FRBCommentComponent\?\.parse\(local\);type='comment'/);
+  assert.match(editorJs, /isComment=head\.startsWith\('<!-- '\)/);
+  assert.match(editorJs, /componentOpen=\/\^<!--\(\[a-z\]\[a-z0-9-\]\*\)/);
+  assert.match(editorJs, /block=global\.FRBCommentComponent\?\.parse\?\.\(local\);type='comment'/);
   assert.match(editorJs, /else if\(type==='comment'\)comments\.set\(j,block\)/);
 });
 
@@ -73,7 +86,9 @@ test('insertion menu offers a comment beside Details', () => {
 
 test('serialize round-trips edited comment text', () => {
   assert.equal(serialize('合図'), '<!-- 合図 -->');
+  assert.equal(serialize('一行目\n二行目'), '<!-- \n一行目\n二行目\n-->');
   assert.equal(parse(serialize('一行目\n二行目').split('\n')).text, '一行目\n二行目');
+  assert.equal(parse(serialize('').split('\n')).text, '');
 });
 
 test('preview band offers inline editing of the comment body only', () => {

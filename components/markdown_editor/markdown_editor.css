@@ -391,6 +391,11 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 /* Independent Markdown runs in the field flow. The actual CodeMirror
    input/caret is used while editing; the rest is a rendered preview. */
 .frb-field-widget-group{position:relative;width:100%;white-space:normal}
+/* Box as a parent (2026-12-30): ordinary prose inside a box segment
+   is a full-width chunk of the segment flow; field components and
+   prose objects sit in the same flow at their own size/break. */
+.frb-box-field-group>.frb-box-prose{flex:0 0 100%;min-width:0;white-space:normal;cursor:text}
+
 .CodeMirror-widget:has(>.frb-field-widget-group){display:block;width:100%}
 /* Prose between controls (2026-12-30): no frame, no settings
    button, single-line, and the width stretches to the right end
