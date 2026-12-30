@@ -231,15 +231,29 @@
       if(this.hasBreak(entries[index]))return {kind:'break',index};
       return next<entries.length?{kind:'object',index:next}:null;
     },
-    vertical(entries,host,direction){
+    /* Row movement keeps the goal column (2026-12-30): land directly
+     * above/below the caret x on the adjacent visual row. Inside a
+     * component object there is no caret position, so land at the
+     * object's head ('before'); inside a prose object, land at the
+     * column itself (point for coordsChar). Past the row end is
+     * after the last object (text end for prose), before the row
+     * start is the first object's head. */
+    vertical(entries,host,direction,point){
       if(!host.getBoundingClientRect)return null;
-      const r=host.getBoundingClientRect(),x=r.left,y=r.top-Number(host.dataset.flowValueOffset||0);
-      const points=entries.flatMap((e,index)=>{
-        const b=e.wrap.getBoundingClientRect?.();if(!b)return [];
-        return [{entryIndex:index,side:e.flow?'text-start':'after',x:b.right,y:b.top-Number(e.wrap.dataset.flowValueOffset||0)}];
+      const r=host.getBoundingClientRect();
+      const x=point?.x??r.left,y=point?.y??(r.top-Number(host.dataset.flowValueOffset||0));
+      const rects=entries.map(e=>{
+        const b=e.wrap.getBoundingClientRect?.();if(!b)return null;
+        const offset=Number(e.wrap.dataset.flowValueOffset||0);
+        return {left:b.left,right:b.right,top:b.top-offset,bottom:b.bottom-offset};
       });
-      const target=global.FRBComponentLayoutManager?.nearestRowPosition(points,{x,y},direction);
-      return target?{index:target.entryIndex,side:target.side}:null;
+      const target=global.FRBComponentLayoutManager?.verticalRowTarget?.(rects,{x,y},direction);
+      if(!target)return null;
+      const entry=entries[target.index],rect=rects[target.index];
+      if(target.inside&&entry.flow)return {index:target.index,side:'text-start',point:{x,y:rect.top+Number(entry.wrap.dataset.flowValueOffset||0)+10}};
+      if(target.side==='before'&&entry.flow)return {index:target.index,side:'text-start'};
+      if(target.side==='after'&&entry.flow&&target.atRowEnd)return {index:target.index,side:'text-end'};
+      return {index:target.index,side:target.side};
     }
   });
   function flowMigrationPatches(raw,K=global.FRBFieldRegistry){
@@ -605,7 +619,7 @@
     insertComponent(kind){const template=global.FRBLayoutCore?.templates[kind];if(!template||!this.cm||this._readonly||!this._enabled)return false;this.commitPendingEdits();const cm=this.cm,end=cm.lastLine(),ch=cm.getLine(end).length;cm.operation(()=>{cm.replaceRange((cm.getValue()?'\n\n':'')+template+'\n',pos(end,ch),pos(end,ch),'+input');cm.setCursor(cm.lastLine(),0);});cm.focus();return true;}
     insertTable(){if(!this.cm||this._readonly||!this._enabled||this.options.allowTables===false||this.depth>=MAX_TABLE_DEPTH)return;this.commitPendingEdits();const cm=this.cm,end=cm.lastLine(),ch=cm.getLine(end).length;cm.operation(()=>{cm.replaceRange((cm.getValue()?'\n\n':'')+'|  |  |\n| --- | --- |\n|  |  |\n',pos(end,ch),pos(end,ch),'+input');cm.setCursor(cm.lastLine(),0);});cm.focus();}
     ownsFocus(node){return !!node&&(this._inlineEdit?.editor?.ownsFocus(node)||this.root?.contains(node)||this._contextPopup?.layer.contains(node)||this._grids.some(g=>g.menu?.contains(node)||g.editing?.component?.ownsFocus?.(node)));}
-    commitPendingEdits(){if(this._inlineEdit)this._inlineEdit.finish(true);for(const grid of [...this._grids])if(grid.editing)grid.finish(true,null,false);}
+    commitPendingEdits(){this._verticalGoalX=null;if(this._inlineEdit)this._inlineEdit.finish(true);for(const grid of [...this._grids])if(grid.editing)grid.finish(true,null,false);}
     static renderCell(value,options={},depth=1){
       const lines=normalized(value).split('\n'),structure=documentStructure(lines,{allowTables:depth<MAX_TABLE_DEPTH}),{tables,layouts}=structure;
       const blocks=new Map([...tables,...layouts]);
@@ -1135,6 +1149,7 @@
         const container=document.createElement('div');
         container.className=(global.FRBComponentLayoutManager?'frb-layout-flow ':'')+'frb-field-widget-group';
         container.setAttribute('cm-ignore-events','true');
+        this._bindDocumentRowEmptyClick(container);
         const mark=cm.markText(pos(group.start,0),pos(group.end,lines[group.end].length),{replacedWith:container,clearOnEnter:false});
         if(global.ResizeObserver){
           let previousWidth=-1;
@@ -1196,6 +1211,7 @@
             const strategy=K.requireType(spec.type);
             entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:readOnly||entry.invalid,
               onDocumentBoundary:direction=>this._fieldBoundary(entry,direction),
+              onDocumentVertical:(direction,goalX)=>this._fieldVertical(entry,direction,goalX),
               onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
               onResizeLive:()=>{if(mark.find())mark.changed();},
               onLayout:patch=>this._applyFlowLayout(entry,patch)});
@@ -1284,6 +1300,41 @@
       const next={...spec};for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
       target.replace(global.FRBFieldRegistry.source(next));
     }
+    /* Clicking the empty part of a document row (2026-12-30): the
+     * area to the right of the row's objects belongs to no object, so
+     * no click landed anywhere and the caret stayed wherever it was.
+     * The empty area is the row container itself (the break spacer is
+     * zero-height); a plain left click there puts the document caret
+     * at the right end of that visual row -- after its rightmost
+     * object, blinking there, ready to type prose on the same row.
+     * The handler resolves entries at click time, so a retained
+     * container never acts on stale entries after a repaint. */
+    _bindDocumentRowEmptyClick(container){
+      container.addEventListener('mousedown',e=>{
+        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview'||this.depth||this.options.compact)return;
+        if(e.target!==container&&!e.target.classList?.contains('frb-layout-break'))return;
+        if(this._inlineEdit)this.commitPendingEdits();
+        const items=(this._fieldComponentMarks||[])
+          .filter(entry=>entry.wrap.parentNode===container)
+          .map(entry=>({entry,rect:entry.wrap.getBoundingClientRect?.()}))
+          .filter(item=>item.rect&&item.rect.width>=0&&item.rect.height>=0);
+        if(!items.length)return;
+        const rows=[];
+        for(const item of items){
+          const top=item.rect.top-Number(item.entry.wrap.dataset.flowValueOffset||0);
+          let row=rows.find(r=>Math.abs(r.top-top)<12);
+          if(!row){row={top,bottom:item.rect.bottom,items:[]};rows.push(row);}
+          row.bottom=Math.max(row.bottom,item.rect.bottom);row.items.push(item);
+        }
+        const y=e.clientY;
+        const row=rows.find(r=>y>=r.top&&y<=r.bottom)
+          ||rows.slice().sort((a,b)=>Math.min(Math.abs(y-a.top),Math.abs(y-a.bottom))-Math.min(Math.abs(y-b.top),Math.abs(y-b.bottom)))[0];
+        const target=row.items.slice().sort((a,b)=>b.rect.right-a.rect.right)[0]?.entry;
+        if(!target?.canEdit?.()||target.invalid)return;
+        e.preventDefault();e.stopPropagation();
+        this._openFlowMarkdown(target,null,target.flow?'text-end':'after');
+      });
+    }
     _fieldBoundary(entry,direction){
       // Crossing forward over an existing break lands after the break
       // (the next document row), not in a draft before it: Enter on an
@@ -1296,11 +1347,28 @@
       if(prev?.mark===entry.mark)this._openFlowMarkdown(prev,null,DocumentCursorManager.hasBreak(prev)?'after-break':'after');
       else this._openFlowMarkdown(entry,null,'before');
     }
+    /* Up/Down at a component's layout bar: move to the adjacent
+     * document row at the bar's goal column, exactly like the
+     * document caret. No adjacent row leaves the group to the
+     * surrounding Markdown, as an empty caret does. */
+    _fieldVertical(entry,direction,goalX){
+      const all=this._fieldComponentMarks||[],index=all.indexOf(entry);
+      if(index<0||!entry.canEdit?.())return;
+      const sameGroup=all.filter(e=>e.mark===entry.mark),base=index-sameGroup.indexOf(entry);
+      /* The bar is a fresh caret placement: its column is the goal. */
+      const goal=goalX;this._verticalGoalX=goal;
+      const r=entry.wrap.getBoundingClientRect?.();
+      const target=DocumentCursorManager.vertical(sameGroup,entry.wrap,direction,
+        {x:goal,y:(r?.top??0)-Number(entry.wrap.dataset.flowValueOffset||0)+1});
+      if(target)this._openFlowMarkdown(all[base+target.index],target.point||null,target.side,'',true);
+      else this._gotoDocumentPosition(index,direction<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after',direction,null,true);
+    }
     _bindMarkdownRunLayout(entry){
       const manager=global.FRBComponentLayoutManager;if(!manager)return;
       entry.layout=manager.bind(entry.wrap,{spec:{size:entry.size,break_after:entry.breakAfter},
         sizeDefinitions:this.options.fieldComponentHost?.sizeDefinitions,defaultSize:'S',readOnly:entry.readOnly,
         resizable:{width:true,height:false},onDocumentBoundary:()=>this._openFlowMarkdown(entry,null,'after'),
+        onDocumentVertical:(direction,goalX)=>this._fieldVertical(entry,direction,goalX),
         onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
         onResizeLive:()=>{manager.alignDocumentRows?.(entry.wrap.parentNode);entry.mark.changed();},
         onLayout:patch=>{if(entry.canEdit()&&patch.size)entry.replace(flowSource(entry.text,entry.breakAfter,{mode:entry.mode,size:patch.size}));}});
@@ -1331,16 +1399,16 @@
         else if(last?.canEdit())this._openFlowMarkdown(last,null,DocumentCursorManager.hasBreak(last)?'after-break':'after');
       });
     }
-    _gotoDocumentPosition(index,side,outside=0){
+    _gotoDocumentPosition(index,side,outside=0,point=null,keepGoal=false){
       const all=this._fieldComponentMarks||[];
       // Mark identity can change during a source commit. The global ordinal
       // is what survives that rewrite; never focus a neighbouring value.
       const entry=all[index];
-      if(!outside&&entry?.canEdit()){this._openFlowMarkdown(entry,null,side);return;}
+      if(!outside&&entry?.canEdit()){this._openFlowMarkdown(entry,point,side,'',keepGoal);return;}
       const cm=this.cm,r=entry?.range();if(!r||!cm)return;
       const groupRange=entry.mark.find()||r;const line=outside<0?groupRange.from.line-1:groupRange.to.line+1;
       if(line>=0&&line<cm.lineCount()){cm.setCursor(line,outside<0?cm.getLine(line).length:0);cm.focus();}
-      else this._openFlowMarkdown(entry,null,outside<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after');
+      else this._openFlowMarkdown(entry,null,outside<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after','',keepGoal);
     }
     _deleteAtomicAtCursor(p,key){
       if(this.depth||this.options.compact||!['Backspace','Delete'].includes(key))return false;
@@ -1411,19 +1479,22 @@
     }
     // A draft is a real Markdown Editor at a document position. It is
     // only persisted on content or an explicit row operation.
-    _openFlowMarkdown(entry,point,side=entry?.flow?'text-end':'after',initialText=''){
+    _openFlowMarkdown(entry,point,side=entry?.flow?'text-end':'after',initialText='',keepGoal=false){
       if(!entry?.canEdit?.()||entry.invalid||!this._enabled||this._readonly)return;
+      /* The vertical goal column survives only vertical movement;
+       * a click or any other caret placement starts a new column. */
+      if(!keepGoal)this._verticalGoalX=null;
       const oldEntries=this._fieldComponentMarks||[],ordinal=oldEntries.indexOf(entry);
       if(typeof entry.spec?.text_after==='string'&&entry.spec.text_after!==''){
         const {text_after,break_after,...rest}=entry.spec;
         entry.replace(global.FRBFieldRegistry.source(rest)+'\n\n'+flowSource(text_after,break_after===true));
         const migrated=(this._fieldComponentMarks||[])[ordinal+1];
-        if(migrated?.flow)this._openFlowMarkdown(migrated,point,'text-end',initialText);
+        if(migrated?.flow)this._openFlowMarkdown(migrated,point,'text-end',initialText,keepGoal);
         return;
       }
       if(this._inlineEdit){
         if(this._inlineEdit.flowEntry===entry&&this._inlineEdit.flowSide===side){this._inlineEdit.editor.focus();if(initialText)this._inlineEdit.editor.cm?.replaceSelection(initialText,'end','+input');return;}
-        this.commitPendingEdits();
+        const goal=this._verticalGoalX;this.commitPendingEdits();if(keepGoal)this._verticalGoalX=goal;
         if(!entry.canEdit()){entry=(this._fieldComponentMarks||[])[ordinal];if(!entry?.canEdit?.())return;}
       }
       const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),cm=this.cm,wrap=entry.wrap;
@@ -1459,17 +1530,25 @@
       };
       const unsub=editor.on('change',syncRunBreak);
       let operation=null;
-      const nav=(target)=>{
-        const value=editor.getValue(),delta=isDraft&&value!==''?1:!isDraft&&value===''?-1:0;
+      const nav=(target,keepGoal=false)=>{
+        /* Index correction for the commit below: a draft with text
+         * inserts one object (+1); prose emptied in this session is
+         * removed on commit, so later indices shift up (-1). Prose
+         * that was empty from the start and is unchanged commits
+         * nothing and stays (the blank row left after deleting
+         * cccc), so it must not shift -- otherwise Down from that
+         * blank row lands back on itself (2026-12-30). */
+        const value=editor.getValue(),delta=isDraft&&value!==''?1:!isDraft&&value===''&&original!==''?-1:0;
         session.finish(true);
         if(!target)return;
         const newIndex=target.index??index;
         const shifted=newIndex>index||(before&&newIndex===index)?newIndex+delta:newIndex;
-        this._gotoDocumentPosition(shifted,target.side,target.outside);
+        this._gotoDocumentPosition(shifted,target.side,target.outside,target.point||null,keepGoal);
       };
       const consume=e=>{e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();};
       const key=event=>{
         if(event.isComposing||event.keyCode===229||editor._composing)return;
+        if(event.key!=='ArrowUp'&&event.key!=='ArrowDown')this._verticalGoalX=null;
         const value=editor.getValue(),child=editor.cm,k=event.key.toLowerCase();
         if((event.ctrlKey||event.metaKey)&&!event.altKey&&(k==='z'||k==='y')){
           const redo=k==='y'||event.shiftKey,local=child.historySize?.();
@@ -1538,9 +1617,15 @@
         }
         if((event.key==='ArrowUp'&&p.line===0||event.key==='ArrowDown'&&p.line===child.lastLine())&&!selected){
           const sameGroup=entries.filter(e=>e.mark===entry.mark),base=index-sameGroup.indexOf(entry);
-          const target=DocumentCursorManager.vertical(sameGroup,host,event.key==='ArrowUp'?-1:1);
-          if(target){consume(event);nav({...target,index:base+target.index});}
-          else if(value===''){consume(event);nav({index,outside:event.key==='ArrowUp'?-1:1});}
+          const coords=child.cursorCoords?.(p,'window'),hostRect=host.getBoundingClientRect?.();
+          const caretX=coords?.left??hostRect?.left??0;
+          const caretY=coords?.top??((hostRect?.top??0)-Number(host.dataset.flowValueOffset||0));
+          /* Goal column: repeated Up/Down through a short row
+           * returns to the original column, as in a text editor. */
+          const goalX=this._verticalGoalX??caretX;this._verticalGoalX=goalX;
+          const target=DocumentCursorManager.vertical(sameGroup,host,event.key==='ArrowUp'?-1:1,{x:goalX,y:caretY});
+          if(target){consume(event);nav({...target,index:base+target.index},true);}
+          else if(value===''){consume(event);nav({index,outside:event.key==='ArrowUp'?-1:1},true);}
         }
       };
       host.addEventListener('keydown',key,true);
@@ -1551,6 +1636,13 @@
         if(!entry.canEdit())throw Error('編集中の文書が変わりました。文章を確定できません。');
         const originalWithBreak=broken=>this._sourceWithDocumentBreak(entry,broken);
         if(operation?.kind==='break'){
+          /* Enter after deleting the run's text (select + Delete,
+           * still uncommitted in the child) must commit the deletion
+           * together with the break. Returning null when the break
+           * already existed, or rewriting the original source,
+           * resurrects the deleted text (zombie cccc, 2026-12-30).
+           * The emptied run stays as the blank row Enter moved past. */
+          if(!isDraft&&value===''&&original!=='')return ()=>entry.replace(source('',operation.value));
           if(operation.value===hadBreak)return null;
           if(!operation.value&&entry.flow&&entry.text==='')return ()=>entry.replace('');
           return ()=>entry.replace(originalWithBreak(operation.value));

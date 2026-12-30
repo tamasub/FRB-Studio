@@ -520,3 +520,215 @@ test('Form arrows step adjacent handles, Shift+arrows resize, text selection rem
   assert.equal(fields[0].patches.length,0);
   flow.remove();
 });
+
+test('clicking empty area of a document row puts the caret at that row right end',()=>{
+  const third={type:'number',dataPath:'$.data',field:'other',caption:'その他',size:'M'};
+  const lines=[...fence({...age,break_after:false}).split('\n'),'',
+    ...fence({...amount,break_after:true}).split('\n'),'',
+    ...fence(third).split('\n')];
+  const {cm,editor,sync}=makeEditor(lines);sync();
+  const [a,b,c]=editor._fieldComponentMarks;
+  const container=a.wrap.parentNode;
+  assert.equal(b.wrap.parentNode,container);assert.equal(c.wrap.parentNode,container);
+  const rect=(top,left,right)=>()=>({top,bottom:top+50,left,right,width:right-left,height:50});
+  a.wrap.getBoundingClientRect=rect(0,0,220);
+  b.wrap.getBoundingClientRect=rect(0,232,452);
+  c.wrap.getBoundingClientRect=rect(60,0,220);
+  const click=(target,clientY)=>{
+    let prevented=false;
+    const ev={button:0,target,clientX:800,clientY,preventDefault(){prevented=true;},stopPropagation(){}};
+    for(const l of [...(container.listeners.mousedown||[])])l.fn(ev);
+    return prevented;
+  };
+  const initial=cm.getValue();
+  // Empty area to the right of row 1: caret after its rightmost object.
+  assert.equal(click(container,25),true);
+  assert.equal(editor._inlineEdit.flowEntry,b);
+  assert.equal(editor._inlineEdit.flowSide,'after');
+  assert.equal(editor._inlineEdit.host.classList.contains('frb-flow-caret-overlay'),true);
+  assert.equal(document.activeElement,editor._inlineEdit.editor.cm.getInputField());
+  assert.equal(cm.getValue(),initial,'empty caret persists nothing');
+  editor.commitPendingEdits();
+  // Empty area of row 2 lands after that row's object, not row 1's.
+  assert.equal(click(container,85),true);
+  assert.equal(editor._inlineEdit.flowEntry,c);
+  assert.equal(editor._inlineEdit.flowSide,'after');
+  editor.commitPendingEdits();
+  // A click on an object itself is not the empty-area gesture.
+  assert.equal(click(b.wrap,25),false);
+  assert.equal(editor._inlineEdit,null);
+  // Retained container after a repaint still resolves current entries.
+  sync();
+  const retained=editor._fieldComponentMarks;
+  retained[0].wrap.getBoundingClientRect=rect(0,0,220);
+  retained[1].wrap.getBoundingClientRect=rect(0,232,452);
+  retained[2].wrap.getBoundingClientRect=rect(60,0,220);
+  assert.equal(click(retained[0].wrap.parentNode,25),true);
+  assert.equal(editor._inlineEdit.flowEntry,retained[1]);
+  editor.commitPendingEdits();assert.equal(cm.getValue(),initial);
+});
+
+test('vertical row target keeps goal column, object interior lands at its head',()=>{
+  const L=globalThis.FRBComponentLayoutManager;
+  const rects=[
+    {left:0,right:220,top:0,bottom:50},{left:232,right:452,top:0,bottom:50},
+    {left:0,right:220,top:60,bottom:110},
+    {left:0,right:220,top:120,bottom:170},{left:232,right:452,top:120,bottom:170},
+  ];
+  // Directly below x=100 is inside the row-2 object: its head, not its right end.
+  assert.deepEqual(L.verticalRowTarget(rects,{x:100,y:0},1),{index:2,side:'before',inside:true});
+  // Past the short row's end: after its last object.
+  assert.deepEqual(L.verticalRowTarget(rects,{x:800,y:0},1),{index:2,side:'after',inside:false,atRowEnd:true});
+  // In the gap, the nearer edge wins.
+  assert.deepEqual(L.verticalRowTarget(rects,{x:226,y:60},1),{index:3,side:'after',inside:false});
+  assert.deepEqual(L.verticalRowTarget(rects,{x:230,y:60},1),{index:4,side:'before',inside:false});
+  // Before the row start / no row in that direction.
+  assert.deepEqual(L.verticalRowTarget(rects,{x:-10,y:60},-1),{index:0,side:'before',inside:false,atRowStart:true});
+  assert.equal(L.verticalRowTarget(rects,{x:100,y:0},-1),null);
+  assert.equal(L.verticalRowTarget(rects,{x:100,y:120},1),null);
+  // Regression (2026-12-30, real Trial document): a tall component
+  // row (caption + input, 72px) sits 4px above a short prose row
+  // (cccc, 24px), then another tall row, then prose (ffff). The
+  // tall row's bottom tolerance reached the prose caret, so the
+  // current row was read as the component row above: Down from
+  // cccc landed back on cccc, Up from ffff skipped the component
+  // row and landed on cccc. Both must land on the component row
+  // between them (index 3, its head).
+  const trial=[
+    {left:0,right:220,top:0,bottom:72},{left:232,right:300,top:0,bottom:24},
+    {left:0,right:60,top:76,bottom:100},
+    {left:0,right:380,top:104,bottom:176},{left:392,right:430,top:104,bottom:128},
+    {left:0,right:60,top:180,bottom:204},
+  ];
+  assert.deepEqual(L.verticalRowTarget(trial,{x:10,y:78},1),{index:3,side:'before',inside:true});
+  assert.deepEqual(L.verticalRowTarget(trial,{x:10,y:182},-1),{index:3,side:'before',inside:true});
+  assert.deepEqual(L.verticalRowTarget(trial,{x:10,y:78},-1),{index:0,side:'before',inside:true});
+  assert.equal(L.verticalRowTarget(trial,{x:10,y:182},1),null);
+  // Prose interior keeps the column as a point; component interior is the head.
+  const host=new El('div');host.getBoundingClientRect=()=>({left:100,top:0,right:100,bottom:24});
+  const mk=(flow,left,right,top)=>({flow,wrap:Object.assign(new El('div'),{getBoundingClientRect:()=>({left,right,top,bottom:top+50})})});
+  const entries=[mk(false,0,220,0),mk(true,0,220,60),mk(false,232,452,60)];
+  assert.deepEqual(Cursor.vertical(entries,host,1,{x:100,y:0}),
+    {index:1,side:'text-start',point:{x:100,y:70}});
+  assert.deepEqual(Cursor.vertical(entries,host,1,{x:300,y:0}),{index:2,side:'before'});
+});
+
+test('ArrowUp/Down move between document rows at the goal column',()=>{
+  const third={type:'number',dataPath:'$.data',field:'other',caption:'その他',size:'M',break_after:true};
+  const fourth={type:'number',dataPath:'$.data',field:'fourth',caption:'四つ目',size:'M'};
+  const lines=[...fence({...age,break_after:false}).split('\n'),'',
+    ...fence({...amount,break_after:true}).split('\n'),'',
+    ...fence(third).split('\n'),'',
+    ...fence(fourth).split('\n')];
+  const {cm,editor,sync}=makeEditor(lines);sync();
+  const [a,b,c,d]=editor._fieldComponentMarks;
+  const rect=(top,left,right)=>()=>({top,bottom:top+50,left,right,width:right-left,height:50});
+  a.wrap.getBoundingClientRect=rect(0,0,220);
+  b.wrap.getBoundingClientRect=rect(0,232,452);
+  c.wrap.getBoundingClientRect=rect(60,0,220);
+  d.wrap.getBoundingClientRect=rect(120,0,220);
+  const initial=cm.getValue();
+  const setHostRect=(top,left)=>{editor._inlineEdit.host.getBoundingClientRect=rect(top,left,left);};
+  // Caret at x=100 on row 1; directly below is inside c, so land at c's head.
+  editor._openFlowMarkdown(a,null,'after');setHostRect(0,100);
+  send(editor._inlineEdit.host,'ArrowDown');
+  assert.equal(editor._inlineEdit.flowEntry,c);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  // Goal column survives the short row: next Down is inside d, at its head.
+  setHostRect(60,0);
+  send(editor._inlineEdit.host,'ArrowDown');
+  assert.equal(editor._inlineEdit.flowEntry,d);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  // And back up the same column.
+  setHostRect(120,0);
+  send(editor._inlineEdit.host,'ArrowUp');
+  assert.equal(editor._inlineEdit.flowEntry,c);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  setHostRect(60,0);
+  send(editor._inlineEdit.host,'ArrowUp');
+  assert.equal(editor._inlineEdit.flowEntry,a);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  editor.commitPendingEdits();
+  assert.equal(cm.getValue(),initial,'vertical movement persists nothing');
+  // Layout bar Up/Down is row movement too, at the bar's column (b's right end).
+  const handle=b.wrap.querySelector('.frb-layout-resize-handle');
+  send(b.wrap,'ArrowDown',{target:handle});
+  assert.equal(editor._inlineEdit.flowEntry,c);
+  assert.equal(editor._inlineEdit.flowSide,'after');
+  editor.commitPendingEdits();
+  assert.equal(cm.getValue(),initial);
+});
+
+test('select-delete then Enter does not resurrect deleted prose (zombie cccc)',()=>{
+  for(const breakAfter of [true,false]){
+    const raw=[fence(amount),Flow.source('cccc',breakAfter,{mode:'single_line',size:'S'}),fence(age)].join('\n\n');
+    const {cm,editor,sync}=makeEditor(raw.split('\n'));sync();
+    const run=editor._fieldComponentMarks[1];
+    assert.equal(run.text,'cccc');assert.equal(run.breakAfter,breakAfter);
+    editor._openFlowMarkdown(run,null,'text-end');
+    // Select-all + Delete inside the child editor: value empties,
+    // but nothing is committed to the document source yet.
+    editor._inlineEdit.editor._raw='';
+    editor._inlineEdit.editor.cm.setCursor(0,0);
+    send(editor._inlineEdit.host,'Enter',{target:editor._inlineEdit.editor.cm.getInputField()});
+    assert.doesNotMatch(cm.getValue(),/cccc/,`breakAfter=${breakAfter}: deleted text must stay deleted after Enter`);
+    const blank=editor._fieldComponentMarks[1];
+    assert.equal(blank.flow,true);assert.equal(blank.text,'');assert.equal(blank.breakAfter,true);
+    assert.equal(editor._inlineEdit.flowSide,'after-break');
+    editor.commitPendingEdits();
+    assert.doesNotMatch(cm.getValue(),/cccc/);
+  }
+});
+
+test('ArrowDown leaves an originally-empty prose row; deleted-in-session still shifts',()=>{
+  // Regression (2026-12-30, real Trial document): bbbb -> Down lands
+  // on the blank row left after deleting cccc, but a second Down
+  // stayed there. nav() applied the -1 index correction for "the
+  // emptied object disappears on commit" even when the prose object
+  // was empty from the start and unchanged, so commit rewrote
+  // nothing yet the landing index was pulled back onto the blank
+  // row itself. The correction must apply only when text was
+  // actually deleted in this session (value==='' && original!=='').
+  const rect=(top,left,right)=>()=>({top,bottom:top+50,left,right,width:right-left,height:50});
+  {
+    const raw=[Flow.source('bbbb',true,{mode:'single_line',size:'S'}),
+      Flow.source('',true,{mode:'single_line',size:'S'}),fence(age)].join('\n\n');
+    const {cm,editor,sync}=makeEditor(raw.split('\n'));sync();
+    const [bbbb,blank,next]=editor._fieldComponentMarks;
+    assert.equal(blank.flow,true);assert.equal(blank.text,'');
+    bbbb.wrap.getBoundingClientRect=rect(0,232,300);
+    blank.wrap.getBoundingClientRect=rect(60,0,60);
+    next.wrap.getBoundingClientRect=rect(120,0,380);
+    const initial=cm.getValue();
+    editor._openFlowMarkdown(bbbb,null,'text-end');
+    editor._inlineEdit.host.getBoundingClientRect=rect(0,10,10);
+    send(editor._inlineEdit.host,'ArrowDown',{target:editor._inlineEdit.editor.cm.getInputField()});
+    assert.equal(editor._inlineEdit.flowEntry,blank,'first Down lands on the blank row');
+    editor._inlineEdit.host.getBoundingClientRect=rect(60,10,10);
+    send(editor._inlineEdit.host,'ArrowDown',{target:editor._inlineEdit.editor.cm.getInputField()});
+    assert.equal(editor._inlineEdit.flowEntry,next,'second Down leaves the blank row for the next component');
+    assert.equal(editor._inlineEdit.flowSide,'before');
+    editor.commitPendingEdits();
+    assert.equal(cm.getValue(),initial,'vertical movement persists nothing');
+  }
+  {
+    // Guard the other side: text deleted inside this session does
+    // remove the object on commit, so the -1 correction is still
+    // required or Down would overshoot the next component.
+    const raw=[Flow.source('bbbb',true,{mode:'single_line',size:'S'}),
+      Flow.source('cccc',true,{mode:'single_line',size:'S'}),fence(age)].join('\n\n');
+    const {cm,editor,sync}=makeEditor(raw.split('\n'));sync();
+    const [bbbb,cccc,next]=editor._fieldComponentMarks;
+    bbbb.wrap.getBoundingClientRect=rect(0,232,300);
+    cccc.wrap.getBoundingClientRect=rect(60,0,60);
+    next.wrap.getBoundingClientRect=rect(120,0,380);
+    editor._openFlowMarkdown(cccc,null,'text-end');
+    editor._inlineEdit.editor._raw='';
+    editor._inlineEdit.editor.cm.setCursor(0,0);
+    editor._inlineEdit.host.getBoundingClientRect=rect(60,10,10);
+    send(editor._inlineEdit.host,'ArrowDown',{target:editor._inlineEdit.editor.cm.getInputField()});
+    assert.doesNotMatch(cm.getValue(),/cccc/,'deleted text stays deleted');
+    assert.equal(editor._inlineEdit.flowEntry.spec?.field,'age','Down lands on the next component, not past it');
+    editor.commitPendingEdits();
+  }
+});

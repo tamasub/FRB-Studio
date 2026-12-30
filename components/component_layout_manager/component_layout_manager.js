@@ -56,6 +56,53 @@ function nearestRowPosition(items,{x,y},direction){
   .filter(item=>item.dy>=3).sort((a,b)=>a.dy-b.dy||a.dx-b.dx);
  const first=candidates[0];return first?candidates.filter(c=>c.dy<=first.dy+12).sort((a,b)=>a.dx-b.dx)[0]:null;
 }
+/* Vertical movement like a text editor (2026-12-30): keep the goal
+ * column x and land directly above/below it on the adjacent visual
+ * row. Items are object rectangles {left,right,top,bottom}. When the
+ * goal column falls inside an object, a caret cannot sit smoothly
+ * there, so the landing is that object's head ('before', inside:true
+ * so a prose host may instead place the caret at the column inside
+ * its text). In a gap, the nearer object edge wins; past the row end
+ * is 'after' the last object, before the row start is 'before' the
+ * first. Comparing right edges only (the old nearestRowPosition use)
+ * sent a caret above an object to that object's right end instead. */
+function verticalRowTarget(items,{x,y},direction){
+ const rects=items.map((item,index)=>({...item,index})).filter(item=>[item.left,item.right,item.top].every(Number.isFinite));
+ if(!rects.length)return null;
+ const rows=[];
+ for(const item of rects.slice().sort((a,b)=>a.top-b.top||a.left-b.left)){
+  let row=rows.find(r=>Math.abs(r.top-item.top)<12);
+  if(!row){row={top:item.top,bottom:item.bottom??item.top,items:[]};rows.push(row);}
+  row.bottom=Math.max(row.bottom,item.bottom??item.top);row.items.push(item);
+ }
+ rows.sort((a,b)=>a.top-b.top);
+ /* The current row is the LAST row containing y, not the first
+  * (2026-12-30, real Trial document): a component row is tall
+  * (caption + input), so its bottom+6 tolerance reaches into the
+  * short prose row right below it. First-match then read the prose
+  * caret (cccc) as still on the component row above -- Down landed
+  * back on cccc itself, and Up from the prose below the next
+  * component row (ffff) skipped that row and landed on cccc. */
+ let current=-1;
+ rows.forEach((r,i)=>{if(y>=r.top-6&&y<=r.bottom+6)current=i;});
+ let row=null;
+ if(current>=0)row=rows[current+direction]||null;
+ else if(direction>0)row=rows.find(r=>r.top>y+6)||null;
+ else row=rows.filter(r=>r.bottom<y-6).at(-1)||null;
+ if(!row)return null;
+ const sorted=row.items.slice().sort((a,b)=>a.left-b.left);
+ for(let i=0;i<sorted.length;i++){
+  const item=sorted[i];
+  if(x<=item.left){
+   if(i===0)return{index:item.index,side:'before',inside:false,atRowStart:true};
+   const prev=sorted[i-1];
+   return x-prev.right<=item.left-x?{index:prev.index,side:'after',inside:false}:{index:item.index,side:'before',inside:false};
+  }
+  if(x<item.right)return{index:item.index,side:'before',inside:true};
+  if(x===item.right)return{index:item.index,side:'after',inside:false};
+ }
+ return{index:sorted.at(-1).index,side:'after',inside:false,atRowEnd:true};
+}
 function formCursorEntries(wrap){
  const parent=wrap?.parentNode;if(!parent?.classList?.contains('frb-layout-flow'))return [];
  return [...parent.children].flatMap(el=>{
@@ -78,9 +125,9 @@ function formCursorTarget(entries,index,side,direction){
  if(direction==='ArrowRight')return side==='before'?{index,side:'after'}:index+1<entries.length?{index:index+1,side:'after'}:null;
  if(direction==='ArrowLeft')return side==='before'?null:index>0?{index:index-1,side:'after'}:{index,side:'before'};
  const current=entries[index].wrap.getBoundingClientRect?.();if(!current)return null;
- const points=entries.map(({wrap})=>{const r=wrap.getBoundingClientRect();return {x:r.right,y:r.top};});
- const dest=nearestRowPosition(points,{x:side==='before'?current.left:current.right,y:current.top},direction==='ArrowUp'?-1:1);
- return dest?{index:dest.index,side:'after'}:null;
+ const rects=entries.map(({wrap})=>wrap.getBoundingClientRect());
+ const dest=verticalRowTarget(rects,{x:side==='before'?current.left:current.right,y:current.top},direction==='ArrowUp'?-1:1);
+ return dest?{index:dest.index,side:dest.side}:null;
 }
 /* The smallest width a drag may reach: the XS class itself. Dragging
  * below XS used to render at the CSS floor (60px), narrower than any
@@ -217,7 +264,7 @@ function apply(wrap,resolved){
  * break_after (true, or null to clear). The caller persists. */
 function bind(wrap,options={}){
  const {spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='M',
-  resizable={width:true,height:false},readOnly=false,onLayout,onResizeLive,onDocumentBoundary,onDocumentText}=options;
+  resizable={width:true,height:false},readOnly=false,onLayout,onResizeLive,onDocumentBoundary,onDocumentText,onDocumentVertical}=options;
  /* One model for every host (2026-12-29): no host switch,
   * no text_after. onDocumentBoundary is only the host's navigation
   * port at the component boundary (Markdown: into the document
@@ -268,7 +315,15 @@ function bind(wrap,options={}){
    }
    if(atBoundary){
     e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();
-    if(onDocumentBoundary)onDocumentBoundary(boundary);
+    /* Up/Down at the bar is row movement, not a boundary crossing:
+     * the host that owns document rows (Markdown) receives the
+     * direction and the bar's goal column. Hosts without the port
+     * keep the Form handle movement computed above. */
+    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&onDocumentVertical){
+     const r=wrap.getBoundingClientRect?.();
+     onDocumentVertical(e.key==='ArrowUp'?-1:1,handle.dataset.formCursorSide==='before'?r?.left:r?.right);
+    }
+    else if(onDocumentBoundary)onDocumentBoundary(boundary);
     else if(dest)focusFormCursor(entries[dest.index],dest.side);
     return;
    }
@@ -407,5 +462,5 @@ function positionDocumentCaret(host,wrap,side){
  host.style.left=Math.round(x-frame.left)+'px';host.style.top=Math.round(y-frame.top)+'px';
  host.dataset.flowValueOffset=String(Math.round(y-bounds.top+Number(target.dataset.flowValueOffset||0)));
 }
-g.FRBComponentLayoutManager=Object.freeze({SIZE_CLASSES,STANDARD_EDITOR_SIZES,SINGLE_LINE_INPUT_TYPES,isSize,editorSizes,resolve,snapWidth,stepSize,dragFloor,layoutKeyAction,keyTargetKind,caretAtEnd,apply,bind,syncBreakSpacer,alignDocumentRows,positionDocumentCaret,nearestRowPosition,formCursorTarget});
+g.FRBComponentLayoutManager=Object.freeze({SIZE_CLASSES,STANDARD_EDITOR_SIZES,SINGLE_LINE_INPUT_TYPES,isSize,editorSizes,resolve,snapWidth,stepSize,dragFloor,layoutKeyAction,keyTargetKind,caretAtEnd,apply,bind,syncBreakSpacer,alignDocumentRows,positionDocumentCaret,nearestRowPosition,verticalRowTarget,formCursorTarget});
 })(globalThis);
