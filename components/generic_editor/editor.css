@@ -77,7 +77,12 @@ footer{flex-wrap:wrap}button[hidden]{display:none}
 :root[data-editor-mode="document"] .heading h2{flex:1;min-width:0;overflow-wrap:anywhere;}
 :root[data-editor-mode="document"] .heading .ge-markdown-bar{padding:0;background:transparent;}
 :root[data-editor-mode="document"] .explain{margin:4px 0 5px;}
-.forge-document-body .ge-markdown-content>.frb-markdown-editor>.CodeMirror .CodeMirror-lines{padding-top:4px;}
+/* Outer document lines only, by child chain: a descendant selector
+   here also matched every nested compact editor inside the document
+   (prose runs between controls, grid cells), pushing their text 4px
+   down the moment the cursor entered and the child editor mounted
+   (2026-12-30, measured dy=+4px preview -> editing). */
+.forge-document-body .ge-markdown-content>.frb-markdown-editor>.CodeMirror>.CodeMirror-scroll>.CodeMirror-sizer>div>.CodeMirror-lines{padding-top:4px;}
 
 /* Document mode: bound the shell to the viewport, never scroll the footer away.
    Only the field area can scroll for arbitrary ViewDefs. For the standard title /

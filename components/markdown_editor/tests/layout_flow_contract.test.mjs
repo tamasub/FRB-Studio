@@ -228,21 +228,28 @@ test('single-line text creates an independent Markdown object and Enter starts a
   assert.equal(Flow.scan(cm.lines,globalThis.FRBMarkdownCore.fenceInfo(cm.lines)).length,2);
   assert.ok(cm.getValue().includes('changed'));
 });
-test('multiline mode inherits from the preceding object, persists and is independently editable',()=>{
+test('prose between controls is single-line fixed; existing newline text is not lost',()=>{
   const {cm,editor,sync}=makeEditor((fence(amount)+'\n\n'+Flow.source('既存',false,{mode:'multi_line',size:'M'})).split('\n'));sync();
-  let run=editor._fieldComponentMarks[1];
-  assert.equal(run.mode,'multi_line');assert.equal(run.size,'M');
+  const run=editor._fieldComponentMarks[1];
+  // A new draft after even a multi_line-declared run is single-line.
   editor._openFlowMarkdown(run,null,'after');
-  assert.equal(editor._inlineEdit.editor.options.singleLine,false);
-  editor._inlineEdit.editor._raw='あいう\n次の行';
+  assert.equal(editor._inlineEdit.editor.options.singleLine,true);
+  editor._inlineEdit.editor._raw='あいう';
   editor.commitPendingEdits();
   const next=editor._fieldComponentMarks[2];
-  assert.equal(next.mode,'multi_line');assert.equal(next.text,'あいう\n次の行');
-  assert.equal(next.breakAfter,false);
-  assert.ok(cm.getValue().includes('mode=multi_line size=S'));
-  editor._openFlowMarkdown(next,null,'text-end');editor._inlineEdit.editor._raw='';
+  assert.equal(next.mode,'single_line');assert.equal(next.text,'あいう');
+  assert.ok(cm.getValue().includes('```frb-markdown-flow mode=single_line\nあいう'));
+  // Enter in the single-line prose moves to the next document row.
+  editor._openFlowMarkdown(next,null,'text-end');
+  send(editor._inlineEdit.host,'Enter');
+  assert.equal(editor._inlineEdit.flowSide,'after-break');
   editor.commitPendingEdits();
-  assert.equal(editor._fieldComponentMarks.length,2);
+  // An existing run whose text really contains newlines still edits
+  // as multi_line so nothing is lost, but no new multi_line is made.
+  const m=makeEditor((fence(amount)+'\n\n'+Flow.source('一行目\n二行目',false,{mode:'multi_line'})).split('\n'));m.sync();
+  m.editor._openFlowMarkdown(m.editor._fieldComponentMarks[1],null,'text-end');
+  assert.equal(m.editor._inlineEdit.editor.options.singleLine,false);
+  m.editor.commitPendingEdits();
 });
 test('arrow navigation walks document gaps, not field inputs, without creating empty Markdown objects',()=>{
   const {cm,editor,sync}=makeEditor(body());sync();const initial=cm.getValue();
@@ -268,11 +275,11 @@ test('single-line Enter at an interior cursor splits text without losing content
   editor._inlineEdit.editor.cm.setCursor(0,3);
   send(editor._inlineEdit.host,'Enter');
   const runs=Flow.scan(cm.lines,globalThis.FRBMarkdownCore.fenceInfo(cm.lines));
-  assert.deepEqual(runs.map(r=>[r.text,r.mode,r.size,r.breakAfter]),[['abc','single_line','L',true],['XYZ','single_line','L',false]]);
+  assert.deepEqual(runs.map(r=>[r.text,r.mode,r.size,r.breakAfter]),[['abc','single_line',undefined,true],['XYZ','single_line',undefined,false]]);
   assert.equal(editor._inlineEdit.editor.getValue(),'XYZ');
   editor.commitPendingEdits();
 });
-test('mode and width are properties of the run and retain legacy export',()=>{
+test('legacy mode/size tokens still parse, but new prose is single-line with no size',()=>{
   const raw=Flow.source('a',false,{mode:'multi_line',size:'L'});
   const lines=raw.split('\n'),runs=Flow.scan(lines,globalThis.FRBMarkdownCore.fenceInfo(lines));
   assert.equal(runs[0].mode,'multi_line');assert.equal(runs[0].size,'L');
@@ -280,7 +287,7 @@ test('mode and width are properties of the run and retain legacy export',()=>{
   assert.throws(()=>Flow.source('a\nb',false,{mode:'single_line'}),/単一行/);
   const old=Flow.source('a\nb'),oldLines=old.split('\n');
   assert.equal(Flow.scan(oldLines,globalThis.FRBMarkdownCore.fenceInfo(oldLines))[0].mode,'multi_line');
-  assert.equal(Cursor.inheritedMode({mode:'multi_line'}),'multi_line');
+  assert.equal(Cursor.inheritedMode({mode:'multi_line'}),'single_line');
   assert.equal(Cursor.inheritedMode({mode:'single_line'}),'single_line');
 });
 test('legacy migration retains all characters, break and CRLF, unwrapping exports Markdown',()=>{
@@ -299,7 +306,7 @@ test('legacy migration retains all characters, break and CRLF, unwrapping export
 test('read-only run is non-editable and no focusable resize button is created',()=>{
   const {editor,sync}=makeEditor(body());editor._readonly=true;sync();
   assert.equal(editor._fieldComponentMarks[0].wrap.querySelector('.frb-layout-resize-handle'),null);
-  editor._openFlowMarkdown(editor._fieldComponentMarks[0]);assert.equal(editor._inlineEdit,undefined);
+  editor._openFlowMarkdown(editor._fieldComponentMarks[0]);assert.equal(editor._inlineEdit??null,null);
 });
 
 test('initial legacy migration remaps unrelated document layout ranges',()=>{
@@ -325,22 +332,30 @@ test('clicking passive Markdown preview edits the existing run rather than creat
   assert.ok(cm.getValue().includes('改訂'));
 });
 
-test('Markdown run uses shared property grid and refuses lossy multiline to single-line conversion',()=>{
-  const {cm,editor,sync}=makeEditor((fence(amount)+'\n\n'+Flow.source('a',false,{mode:'single_line',size:'M'})).split('\n'));sync();
-  let fields,apply,error;
-  globalThis.FRBPropertyGrid={dialog:(title,f,fn)=>{fields=f;apply=fn;}};
-  editor.options.fieldComponentHost.onError=message=>{error=message;};
-  editor._flowSettings(editor._fieldComponentMarks[1]);
-  assert.equal(fields[0].value,'single_line');
-  apply({mode:'multi_line'});
-  assert.equal(editor._fieldComponentMarks[1].mode,'multi_line');
-  assert.equal(editor._fieldComponentMarks[1].size,'M');
-  editor._openFlowMarkdown(editor._fieldComponentMarks[1],null,'text-end');
-  editor._inlineEdit.editor._raw='a\nb';editor.commitPendingEdits();
-  const initial=cm.getValue();
-  editor._flowSettings(editor._fieldComponentMarks[1]);apply({mode:'single_line'});
-  assert.match(error,/改行/);assert.equal(cm.getValue(),initial);
-  delete globalThis.FRBPropertyGrid;
+test('prose run has no frame, no settings button, and auto width to the row end',()=>{
+  const {editor,sync}=makeEditor((fence(amount)+'\n\n'+Flow.source('cccc',true,{mode:'single_line',size:'S'})+'\n\n'+fence(age)).split('\n'));sync();
+  const run=editor._fieldComponentMarks[1];
+  assert.equal(run.flow,true);
+  /* Regression (2026-12-30 real machine): the frame remained
+   * because the prose wrap carried frb-source-object, whose hover
+   * outline outranked the prose no-frame CSS rule. Prose is plain
+   * text, not a source object with hover controls. */
+  assert.equal(run.wrap.classList.contains('frb-source-object'),false);
+  assert.equal(run.wrap.classList.contains('frb-component-hover-host'),false);
+  assert.equal(run.wrap.querySelector('button'),null);
+  assert.equal(run.wrap.querySelector('.frb-component-controls'),null);
+  assert.equal(run.wrap.querySelector('.frb-layout-resize-handle'),null);
+  assert.equal(editor._flowSettings,undefined);
+  assert.equal(run.wrap.style.flex,'1 1 120px');
+  assert.equal(run.wrap.style.width,'auto');
+  assert.equal(run.wrap.dataset.layoutSize,'AUTO');
+  assert.equal(run.wrap.nextElementSibling.classList.contains('frb-layout-break'),true);
+  const css=readFileSync(new URL('../markdown_editor.css',import.meta.url),'utf8');
+  assert.match(css,/\.frb-document-markdown-run\{[^}]*flex:1 1 120px;[^}]*border:0;outline:none/);
+  assert.match(css,/\.frb-document-markdown-run\.frb-flow-draft-has-text\{flex:1 1 120px\}/);
+  assert.match(css,/\.frb-markdown-editor \.frb-document-markdown-run:not\(\.frb-document-object-selected\):is\(:hover,:focus-within\)\{outline:none;border:0;box-shadow:none\}/);
+  assert.doesNotMatch(css,/\.frb-document-markdown-run:hover\{outline:1px/);
+  assert.doesNotMatch(css,/frb-document-markdown-run>\.frb-component-controls/);
 });
 test('row alignment uses the provided value anchor, not the label',()=>{
   const group=new El('div');document.body.append(group);
@@ -407,8 +422,22 @@ test('overlay uses value anchor and avoids changing other fields position or wid
   const host=editor._inlineEdit.host;
   assert.equal(host.style.left,'223px');assert.equal(host.style.top,'24px');
   assert.equal(a.wrap.style.width,sizeA);assert.equal(b.wrap.style.width,sizeB);
+  // Before-caret of a row-head object stands OUTSIDE the control:
+  // 2px line at bounds.left-5, the same 3px gap as after-caret's
+  // bounds.right+3. Clamping it inside the group put the line inside
+  // the textbox/combobox frame (2026-12-30).
   send(host,'ArrowRight');assert.equal(editor._inlineEdit.host.style.left,'-5px');
   assert.equal(editor._inlineEdit.host.style.top,'74px');
+  // Same outside rule after a full-width object: no clamp back
+  // inside the frame at the group's right edge either.
+  const full=new El('div');full.style={};full.dataset={};
+  full.getBoundingClientRect=()=>rect(100,150,500,50);
+  full.querySelector=()=>null;full.parentNode=group;
+  const caretHost=new El('div');caretHost.style={};caretHost.dataset={};
+  globalThis.FRBComponentLayoutManager.positionDocumentCaret(caretHost,full,'after');
+  assert.equal(caretHost.style.left,'503px');
+  globalThis.FRBComponentLayoutManager.positionDocumentCaret(caretHost,full,'before');
+  assert.equal(caretHost.style.left,'-5px');
   editor.commitPendingEdits();
 });
 test('deletion rule distinguishes object from break on each side',()=>{
@@ -731,4 +760,215 @@ test('ArrowDown leaves an originally-empty prose row; deleted-in-session still s
     assert.equal(editor._inlineEdit.flowEntry.spec?.field,'age','Down lands on the next component, not past it');
     editor.commitPendingEdits();
   }
+});
+
+function mousedown(container,event){
+  const e={button:0,preventDefault(){},stopPropagation(){},...event};
+  for(const l of [...(container.listeners.mousedown||[])])if(l.capture)l.fn(e);
+  return e;
+}
+
+test('left margin click puts the caret before the control',()=>{
+  const lines=[...fence({...age,break_after:false}).split('\n'),'',...fence(amount).split('\n')];
+  const {cm,editor,sync}=makeEditor(lines);sync();
+  const [a,b]=editor._fieldComponentMarks;
+  const container=a.wrap.parentNode;
+  const rect=(left,right)=>()=>({top:0,bottom:72,left,right,width:right-left,height:72});
+  a.wrap.getBoundingClientRect=rect(10,230);
+  b.wrap.getBoundingClientRect=rect(242,462);
+  const initial=cm.getValue();
+  // Gap right half: the left margin of the right control.
+  mousedown(container,{target:container,clientX:240,clientY:36});
+  assert.equal(editor._inlineEdit.flowEntry,b);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  editor.commitPendingEdits();
+  // Gap left half: after the left control.
+  mousedown(container,{target:container,clientX:232,clientY:36});
+  assert.equal(editor._inlineEdit.flowEntry,a);
+  assert.equal(editor._inlineEdit.flowSide,'after');
+  editor.commitPendingEdits();
+  // Left of the row-head control.
+  mousedown(container,{target:container,clientX:2,clientY:36});
+  assert.equal(editor._inlineEdit.flowEntry,a);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  editor.commitPendingEdits();
+  // Frame inner left edge (caption edge) of the second control.
+  const label=new El('label');b.wrap.append(label);
+  mousedown(container,{target:label,clientX:246,clientY:10});
+  assert.equal(editor._inlineEdit.flowEntry,b);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  editor.commitPendingEdits();
+  // Caption body keeps caption direct edit: no document caret.
+  mousedown(container,{target:label,clientX:290,clientY:10});
+  assert.equal(editor._inlineEdit??null,null);
+  // The input itself keeps its own click even at the left edge.
+  const input=b.wrap.querySelector('input');
+  mousedown(container,{target:input,clientX:244,clientY:50});
+  assert.equal(editor._inlineEdit??null,null);
+  assert.equal(cm.getValue(),initial,'margin clicks persist nothing');
+});
+
+test('left margin outside the row container puts the caret before the row-head control',()=>{
+  // Real-machine regression (2026-12-30): the visible indent left of
+  // a row-head control belongs to CodeMirror's line area, not the
+  // row container, so the container-only handler never saw the
+  // click and the caret never came before the control.
+  const lines=[...fence({...age,break_after:false}).split('\n'),'',...fence(amount).split('\n')];
+  const {cm,editor,sync}=makeEditor(lines);sync();
+  const [a,b]=editor._fieldComponentMarks;
+  const rect=(left,right)=>()=>({top:100,bottom:172,left,right,width:right-left,height:72});
+  a.wrap.getBoundingClientRect=rect(60,280);
+  b.wrap.getBoundingClientRect=rect(292,512);
+  editor._bindDocumentRowMarginClick();
+  const lineArea={tagName:'PRE',closest:sel=>sel==='.frb-markdown-editor'?editor.root:null};
+  const initial=cm.getValue();
+  // Indent click left of the row-head control, at caption height and
+  // at control height: both land before it.
+  mousedown(editor.root,{target:lineArea,clientX:30,clientY:110});
+  assert.equal(editor._inlineEdit.flowEntry,a);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  editor.commitPendingEdits();
+  mousedown(editor.root,{target:lineArea,clientX:55,clientY:150});
+  assert.equal(editor._inlineEdit.flowEntry,a);
+  assert.equal(editor._inlineEdit.flowSide,'before');
+  editor.commitPendingEdits();
+  // Right of the last object, outside the container: after it.
+  mousedown(editor.root,{target:lineArea,clientX:600,clientY:150});
+  assert.equal(editor._inlineEdit.flowEntry,b);
+  assert.equal(editor._inlineEdit.flowSide,'after');
+  editor.commitPendingEdits();
+  // A click at a height with no object row is ordinary text: no caret.
+  mousedown(editor.root,{target:lineArea,clientX:30,clientY:300});
+  assert.equal(editor._inlineEdit??null,null);
+  // A click far left of the row (gutter) does not grab the boundary.
+  mousedown(editor.root,{target:lineArea,clientX:-200,clientY:150});
+  assert.equal(editor._inlineEdit??null,null);
+  assert.equal(cm.getValue(),initial,'margin clicks persist nothing');
+});
+
+test('Shift+Arrow selects objects; Delete/Backspace remove, Ctrl+C copies, paste inserts back',async()=>{
+  const third={type:'number',dataPath:'$.data',field:'other',caption:'その他',size:'M'};
+  const lines=[...fence({...age,break_after:false}).split('\n'),'',...fence(amount).split('\n'),'',...fence(third).split('\n')];
+  const {cm,editor,sync}=makeEditor(lines);sync();
+  const [a,b,c]=editor._fieldComponentMarks;
+  const initial=cm.getValue();
+  let copied=null;
+  const navigatorDescriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async text=>{copied=text;}}}});
+  try{
+    // Caret before b, Shift+Right selects b as one unit.
+    editor._openFlowMarkdown(b,null,'before');
+    send(editor._inlineEdit.host,'ArrowRight',{shiftKey:true});
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection,{from:1,to:2});
+    assert.equal(b.wrap.classList.contains('frb-document-object-selected'),true);
+    assert.equal(a.wrap.classList.contains('frb-document-object-selected'),false);
+    // Extend to c, shrink back to b.
+    send(editor._inlineEdit.host,'ArrowRight',{shiftKey:true});
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection,{from:1,to:3});
+    assert.equal(c.wrap.classList.contains('frb-document-object-selected'),true);
+    send(editor._inlineEdit.host,'ArrowLeft',{shiftKey:true});
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection,{from:1,to:2});
+    // Ctrl+C copies the object source fence; selection survives.
+    send(editor._inlineEdit.host,'c',{ctrlKey:true});
+    await Promise.resolve();
+    assert.match(copied,/```number-box/);
+    assert.match(copied,/"field": "amount"/);
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection,{from:1,to:2});
+    // Escape clears the selection, caret stays.
+    send(editor._inlineEdit.host,'Escape');
+    assert.equal(editor._inlineEdit.documentObjectSelection,null);
+    assert.equal(b.wrap.classList.contains('frb-document-object-selected'),false);
+    // Select b again and Delete it: only the fence goes, a and c stay.
+    send(editor._inlineEdit.host,'ArrowRight',{shiftKey:true});
+    send(editor._inlineEdit.host,'Delete');
+    assert.doesNotMatch(cm.getValue(),/"field": "amount"/);
+    assert.match(cm.getValue(),/"field": "age"/);
+    assert.match(cm.getValue(),/"field": "other"/);
+    // Paste the copied fence at the caret: it returns as an object.
+    const host=editor._inlineEdit.host;
+    const pasteEvent={clipboardData:{getData:()=>copied},preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}};
+    for(const l of [...(host.listeners.paste||[])])if(l.capture)l.fn(pasteEvent);
+    assert.match(cm.getValue(),/"field": "amount"/);
+    assert.equal(editor._fieldComponentMarks.length,3);
+    editor.commitPendingEdits();
+    // Backspace with a selection removes it too (select from after).
+    const last=editor._fieldComponentMarks.at(-1);
+    editor._openFlowMarkdown(last,null,'after');
+    send(editor._inlineEdit.host,'ArrowLeft',{shiftKey:true});
+    assert.equal(last.wrap.classList.contains('frb-document-object-selected'),true);
+    send(editor._inlineEdit.host,'Backspace');
+    assert.doesNotMatch(cm.getValue(),/"field": "other"/);
+    editor.commitPendingEdits();
+    // Multi-object selection deletes in one transaction.
+    const first=editor._fieldComponentMarks[0];
+    editor._openFlowMarkdown(first,null,'before');
+    send(editor._inlineEdit.host,'ArrowRight',{shiftKey:true});
+    send(editor._inlineEdit.host,'ArrowRight',{shiftKey:true});
+    send(editor._inlineEdit.host,'Delete');
+    assert.equal(editor._fieldComponentMarks.length,0);
+    editor.commitPendingEdits();
+  }finally{
+    if(navigatorDescriptor)Object.defineProperty(globalThis,'navigator',navigatorDescriptor);
+    else delete globalThis.navigator;
+  }
+});
+
+test('blank row Delete removes the row and lands before the next control; Backspace at its head removes it too',()=>{
+  // Regression (2026-12-30, real Trial document): deleting a blank
+  // row with Delete left the caret at the far end of the next row's
+  // control instead of before it, and Backspace at the head of the
+  // blank row could not delete the row at all (the empty prose
+  // editor had no Backspace/Delete handling of its own: Delete only
+  // cleared its break, Backspace fell through to the child editor).
+  const raw=[fence(age),Flow.source('',true,{mode:'single_line',size:'S'}),fence(amount)].join('\n\n');
+  {
+    const {cm,editor,sync}=makeEditor(raw.split('\n'));sync();
+    const blank=editor._fieldComponentMarks[1];
+    assert.equal(blank.flow,true);assert.equal(blank.text,'');
+    editor._openFlowMarkdown(blank,null,'text-start');
+    send(editor._inlineEdit.host,'Delete');
+    assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['age','amount'],'blank row object is gone');
+    assert.equal(editor._inlineEdit.flowEntry.spec.field,'amount');
+    assert.equal(editor._inlineEdit.flowSide,'before','caret stands before the next control, not at its end');
+    assert.match(cm.getValue(),/"break_after": true/,'previous row boundary survives');
+    editor.commitPendingEdits();
+  }
+  {
+    const {editor,sync}=makeEditor(raw.split('\n'));sync();
+    const blank=editor._fieldComponentMarks[1];
+    editor._openFlowMarkdown(blank,null,'text-start');
+    send(editor._inlineEdit.host,'Backspace');
+    assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['age','amount'],'Backspace at the blank head deletes the row');
+    assert.equal(editor._inlineEdit.flowEntry.spec.field,'age');
+    assert.equal(editor._inlineEdit.flowSide,'after','caret returns to the end of the previous row');
+    editor.commitPendingEdits();
+  }
+  {
+    // Same landing from the empty document caret behind the blank row:
+    // Delete there removes the blank object, so the caret must also
+    // land before the next control, not after-break of the previous.
+    const {editor,sync}=makeEditor(raw.split('\n'));sync();
+    const blank=editor._fieldComponentMarks[1];
+    editor._openFlowMarkdown(blank,null,'after');
+    send(editor._inlineEdit.host,'Delete');
+    assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['age','amount']);
+    assert.equal(editor._inlineEdit.flowEntry.spec.field,'amount');
+    assert.equal(editor._inlineEdit.flowSide,'before');
+    editor.commitPendingEdits();
+  }
+});
+test('prose text does not shift when the cursor enters (no host line padding leak)',()=>{
+  /* Regression (2026-12-30, real machine): the plain prose textbox's
+   * text shifted slightly down when the cursor came into it. Cause:
+   * generic_editor/editor.css padded the outer document's lines with
+   * a descendant selector (.forge-document-body ... >.CodeMirror
+   * .CodeMirror-lines{padding-top:4px}), which also matched the
+   * nested compact child editor inside the prose run and outranked
+   * the compact padding:0 rule -- measured dy=+4px, preview ->
+   * editing, in a headless reproduction with the real CSS + CM. */
+  const hostCss=readFileSync(new URL('../../generic_editor/editor.css',import.meta.url),'utf8');
+  assert.doesNotMatch(hostCss,/>\.CodeMirror \.CodeMirror-lines\{padding-top/);
+  assert.match(hostCss,/>\.CodeMirror>\.CodeMirror-scroll>\.CodeMirror-sizer>div>\.CodeMirror-lines\{padding-top:4px;\}/);
+  const css=readFileSync(new URL('../markdown_editor.css',import.meta.url),'utf8');
+  assert.match(css,/\.frb-markdown-editor \.frb-field-widget-group>\.frb-document-markdown-run>\.frb-markdown-compact>\.CodeMirror \.CodeMirror-lines\{padding:0\}/);
 });

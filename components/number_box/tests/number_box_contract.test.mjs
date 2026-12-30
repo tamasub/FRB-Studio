@@ -195,7 +195,7 @@ test('host supplies format definitions; asset manifest loads value_formatter for
 function fakeElement(tag){
  return {tagName:tag.toUpperCase(),children:[],dataset:{},style:{},
   classList:{add(){},toggle(){},contains:()=>false},
-  setAttribute(){},getAttribute:()=>null,addEventListener(){},
+  setAttribute(k,v){this[k]=v;},getAttribute:()=>null,addEventListener(){},
   append(...nodes){this.children.push(...nodes);},
   get childElementCount(){return this.children.length;},
   textContent:'',value:'',title:'',disabled:false,readOnly:false,hidden:false};
@@ -245,4 +245,13 @@ test('NumberBox without caption port still mounts (Form host)',()=>{
   spec:{type:'number',field:'age',caption:'年齢'},value:36});
  assert.equal(adapter.getValue(),36);
  adapter.destroy();
+});
+
+/* Value anchor (2026-12-30): the document caret aligns to the
+ * control row, not the caption. Same declaration as string_field. */
+test('NumberBox declares the value anchor on its control row',()=>{
+ const ctx=captionContext(),host=fakeHost();
+ ctx.FRBNumberBox.mount(host,{spec:{type:'number',field:'age'},value:36});
+ const row=host.children[1];
+ assert.equal(row['data-frb-flow-value-anchor'],'true');
 });

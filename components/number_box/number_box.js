@@ -39,7 +39,7 @@ function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,so
  host.classList.add('frb-string-field','frb-number-field','frb-component-hover-host');
  host.setAttribute('cm-ignore-events','true');host.setAttribute('data-frb-editor-enter','true');
  const label=make('label'),row=make('div'),input=make('input'),unit=make('span');
- row.className='frb-string-field-row';unit.className='frb-number-unit';
+ row.className='frb-string-field-row';row.setAttribute('data-frb-flow-value-anchor','true');unit.className='frb-number-unit';
  input.type='text';input.inputMode='decimal';input.autocomplete='off';input.spellcheck=false;
  label.htmlFor=input.id=id??'';
  row.append(input,unit);host.append(label,row);

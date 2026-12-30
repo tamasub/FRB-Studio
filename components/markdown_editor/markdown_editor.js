@@ -199,7 +199,12 @@
   // Document Cursor Manager: positions belong to the document, not to
   // component inputs. A hard break has a position on each side.
   const DocumentCursorManager=Object.freeze({
-    inheritedMode(entry){return entry?.mode===MULTI_LINE?MULTI_LINE:SINGLE_LINE;},
+    /* Prose between controls is a single-line type, fixed
+     * (2026-12-30): a new draft never inherits multi_line, and
+     * there is no settings button to change it. An existing run
+     * whose text already contains newlines keeps multi_line only
+     * so its text is not lost; see _openFlowMarkdown. */
+    inheritedMode(){return SINGLE_LINE;},
     hasBreak(entry){return entry?.flow?!!entry.breakAfter:entry?.spec?.break_after===true;},
     step(entries,index,side,direction){
       if(direction>0){
@@ -439,6 +444,7 @@
       // Capture before CodeMirror turns a Ctrl-click into a cursor/selection change.
       const external=e=>e.ctrlKey&&e.button===0&&e.target.closest('[data-frb-link]');
       this.root.addEventListener('mousedown',e=>{if(external(e)){e.preventDefault();e.stopPropagation();}},true);
+      this._bindDocumentRowMarginClick();
       // Keep the rendered geometry stable throughout CM's mouse-selection gesture.
       // Otherwise a repaint under the pointer can turn a click into a range and
       // CM scrolls to the unintended selection head. Do not interfere with widgets.
@@ -1175,17 +1181,21 @@
           entry.range=range;entry.canEdit=canEdit;entry.replace=replace;
           if(item.flow){
             entry.text=item.text;entry.breakAfter=item.breakAfter;entry.mode=item.mode;entry.size=item.size;
-            wrap.className='frb-document-markdown-run frb-source-object frb-component-hover-host';
+            /* No frame, no settings button (2026-12-30): prose that
+             * appears between controls is plain text on the row, not
+             * a boxed component. Clicking it edits it in place.
+             * It must NOT carry frb-source-object /
+             * frb-component-hover-host: those classes paint the
+             * component hover outline (.frb-markdown-editor
+             * .frb-source-object:hover), which outranked the prose
+             * no-frame rule and left a full textbox-like frame
+             * around cccc on the real machine. */
+            wrap.className='frb-document-markdown-run';
             wrap.dataset.lineMode=entry.mode;
             const preview=()=>{
               const content=document.createElement('div');content.className='frb-flow-markdown-content';
               content.append(MarkdownEditor.renderCell(entry.text,{listSymbols:this.options.listSymbols},1));
               wrap.replaceChildren(content);
-              if(readOnly)return;
-              const gear=document.createElement('button');gear.type='button';gear.textContent='⚙';gear.title='Markdown Editor — プロパティ';gear.setAttribute('aria-label',gear.title);
-              gear.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
-              gear.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();this._flowSettings(entry);});
-              wrap.append(global.FRBMarkdownCore.componentControls(gear));
             };
             entry.preview=preview;preview();
             this._bindMarkdownRunLayout(entry);
@@ -1301,24 +1311,98 @@
       target.replace(global.FRBFieldRegistry.source(next));
     }
     /* Clicking the empty part of a document row (2026-12-30): the
-     * area to the right of the row's objects belongs to no object, so
-     * no click landed anywhere and the caret stayed wherever it was.
-     * The empty area is the row container itself (the break spacer is
+     * area around a row's objects belongs to no object, so no click
+     * landed anywhere and the caret stayed wherever it was. The
+     * empty area is the row container itself (the break spacer is
      * zero-height); a plain left click there puts the document caret
-     * at the right end of that visual row -- after its rightmost
-     * object, blinking there, ready to type prose on the same row.
-     * The handler resolves entries at click time, so a retained
-     * container never acts on stale entries after a repaint. */
+     * at the boundary the click x points to, as in a text editor:
+     * left of the first object is before it, a gap between objects
+     * splits at its midpoint (left half after the left object, right
+     * half before the right one), and right of the last object is
+     * after it. The row-head object has no left margin of its own,
+     * so the first few px inside its frame (caption edge, frame
+     * padding -- never an input, button or handle) are the same
+     * "left margin" click and land before it. The handler resolves
+     * entries at click time, so a retained container never acts on
+     * stale entries after a repaint. Capture phase: the caption's
+     * own mousedown (direct edit) must not win the left-edge strip. */
+    /* Open the document caret at an object's boundary from a click.
+     * Commit may rebuild the group (and replace the container);
+     * re-resolve the same object by identity key + occurrence
+     * so a stale entry is never opened. */
+    _openDocumentBoundary(target,side,e){
+      if(!target?.canEdit?.()||target.invalid)return false;
+      const keyOf=entry=>entry.specKey||('flow:'+(entry.text??''));
+      const key=keyOf(target);
+      const occurrence=(this._fieldComponentMarks||[]).filter(entry=>keyOf(entry)===key).indexOf(target);
+      if(this._inlineEdit)this.commitPendingEdits();
+      const current=(this._fieldComponentMarks||[]).filter(entry=>keyOf(entry)===key)[occurrence];
+      if(!current?.canEdit?.()||current.invalid)return false;
+      e.preventDefault();e.stopPropagation();
+      this._openFlowMarkdown(current,null,side);
+      return true;
+    }
+    /* The visible left margin of a row-head control is mostly NOT
+     * inside the row container: the container starts at the first
+     * object's left edge, and the empty indent beside it belongs to
+     * CodeMirror's line area (2026-12-30, real-machine report: the
+     * container-only handler left the click feeling unchanged --
+     * its before-zones were a 6px gap half and an 8px caption
+     * strip). So the margin click is also caught at the editor
+     * root: a plain left click outside every row container, at a
+     * document row's height and left of its first object (or right
+     * of its last), lands the caret at that boundary. Clicks inside
+     * a container stay with the container handler; operating
+     * surfaces and ordinary text rows (no object row at that
+     * height) are untouched. */
+    _bindDocumentRowMarginClick(){
+      if(!this.root||this._rowMarginBound)return;this._rowMarginBound=true;
+      this.root.addEventListener('mousedown',e=>{
+        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview'||this.depth||this.options.compact)return;
+        if(e.target.closest?.('.frb-markdown-editor')!==this.root)return;
+        if(e.target.closest?.('.frb-field-widget-group'))return;
+        if(e.target.closest?.('input,textarea,select,button,.frb-layout-resize-handle,.frb-component-controls,.frb-flow-caret-overlay,.frb-doc-properties,.frb-inline-target'))return;
+        const items=(this._fieldComponentMarks||[])
+          .map(entry=>({entry,rect:entry.wrap.getBoundingClientRect?.()}))
+          .filter(item=>item.rect&&item.rect.width>0&&item.rect.height>0);
+        if(!items.length)return;
+        const rows=[];
+        for(const item of items){
+          const top=item.rect.top-Number(item.entry.wrap.dataset.flowValueOffset||0);
+          let row=rows.find(r=>r.container===item.entry.wrap.parentNode&&Math.abs(r.top-top)<12);
+          if(!row){row={container:item.entry.wrap.parentNode,top,bottom:item.rect.bottom,items:[]};rows.push(row);}
+          row.bottom=Math.max(row.bottom,item.rect.bottom);row.items.push(item);
+        }
+        const row=rows.find(r=>e.clientY>=r.top&&e.clientY<=r.bottom);
+        if(!row)return;
+        const sorted=row.items.slice().sort((a,b)=>a.rect.left-b.rect.left);
+        if(e.clientX<sorted[0].rect.left&&sorted[0].rect.left-e.clientX<=160)
+          this._openDocumentBoundary(sorted[0].entry,'before',e);
+        else if(e.clientX>sorted.at(-1).rect.right)
+          this._openDocumentBoundary(sorted.at(-1).entry,sorted.at(-1).entry.flow?'text-end':'after',e);
+      },true);
+    }
     _bindDocumentRowEmptyClick(container){
       container.addEventListener('mousedown',e=>{
         if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview'||this.depth||this.options.compact)return;
-        if(e.target!==container&&!e.target.classList?.contains('frb-layout-break'))return;
-        if(this._inlineEdit)this.commitPendingEdits();
         const items=(this._fieldComponentMarks||[])
           .filter(entry=>entry.wrap.parentNode===container)
           .map(entry=>({entry,rect:entry.wrap.getBoundingClientRect?.()}))
           .filter(item=>item.rect&&item.rect.width>=0&&item.rect.height>=0);
         if(!items.length)return;
+        const open=(target,side)=>this._openDocumentBoundary(target,side,e);
+        if(e.target!==container&&!e.target.classList?.contains('frb-layout-break')){
+          // Frame inner left edge: only non-operating surface counts.
+          // Inputs (checkbox/toggle sit at the left edge), buttons,
+          // the layout handle and controls keep their own clicks.
+          if(/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName||'')||e.target.classList?.contains('frb-layout-resize-handle')||e.target.closest?.('input,textarea,select,button,.frb-layout-resize-handle,.frb-component-controls,.frb-flow-caret-overlay'))return;
+          const hit=items.find(item=>item.entry.wrap.contains?.(e.target));
+          if(!hit)return;
+          const dx=e.clientX-hit.rect.left;
+          if(dx<0||dx>8||e.clientY<hit.rect.top||e.clientY>hit.rect.bottom)return;
+          open(hit.entry,'before');
+          return;
+        }
         const rows=[];
         for(const item of items){
           const top=item.rect.top-Number(item.entry.wrap.dataset.flowValueOffset||0);
@@ -1329,11 +1413,32 @@
         const y=e.clientY;
         const row=rows.find(r=>y>=r.top&&y<=r.bottom)
           ||rows.slice().sort((a,b)=>Math.min(Math.abs(y-a.top),Math.abs(y-a.bottom))-Math.min(Math.abs(y-b.top),Math.abs(y-b.bottom)))[0];
-        const target=row.items.slice().sort((a,b)=>b.rect.right-a.rect.right)[0]?.entry;
-        if(!target?.canEdit?.()||target.invalid)return;
-        e.preventDefault();e.stopPropagation();
-        this._openFlowMarkdown(target,null,target.flow?'text-end':'after');
-      });
+        const sorted=row.items.slice().sort((a,b)=>a.rect.left-b.rect.left);
+        const x=e.clientX;
+        let target,side;
+        if(x<sorted[0].rect.left){target=sorted[0].entry;side='before';}
+        else if(x>sorted.at(-1).rect.right){target=sorted.at(-1).entry;side=target.flow?'text-end':'after';}
+        else{
+          // Gap (or empty area beside a short object): the midpoint
+          // decides which boundary the click means.
+          let placed=false;
+          for(let i=0;i<sorted.length;i++){
+            const item=sorted[i],next=sorted[i+1];
+            if(x>=item.rect.left&&x<=item.rect.right){
+              const mid=(item.rect.left+item.rect.right)/2;
+              target=item.entry;side=x<mid?'before':(target.flow?'text-end':'after');placed=true;break;
+            }
+            if(next&&x>item.rect.right&&x<next.rect.left){
+              const mid=(item.rect.right+next.rect.left)/2;
+              if(x<mid){target=item.entry;side=target.flow?'text-end':'after';}
+              else{target=next.entry;side='before';}
+              placed=true;break;
+            }
+          }
+          if(!placed)return;
+        }
+        open(target,side);
+      },true);
     }
     _fieldBoundary(entry,direction){
       // Crossing forward over an existing break lands after the break
@@ -1365,25 +1470,12 @@
     }
     _bindMarkdownRunLayout(entry){
       const manager=global.FRBComponentLayoutManager;if(!manager)return;
-      entry.layout=manager.bind(entry.wrap,{spec:{size:entry.size,break_after:entry.breakAfter},
-        sizeDefinitions:this.options.fieldComponentHost?.sizeDefinitions,defaultSize:'S',readOnly:entry.readOnly,
-        resizable:{width:true,height:false},onDocumentBoundary:()=>this._openFlowMarkdown(entry,null,'after'),
-        onDocumentVertical:(direction,goalX)=>this._fieldVertical(entry,direction,goalX),
-        onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
-        onResizeLive:()=>{manager.alignDocumentRows?.(entry.wrap.parentNode);entry.mark.changed();},
-        onLayout:patch=>{if(entry.canEdit()&&patch.size)entry.replace(flowSource(entry.text,entry.breakAfter,{mode:entry.mode,size:patch.size}));}});
-    }
-    _flowSettings(entry){
-      if(!entry.canEdit())return;
-      // Common Property Grid, not a separate custom settings editor.
-      global.FRBPropertyGrid?.dialog('Markdown Editor — プロパティ',[
-        {key:'mode',label:'行モード',value:entry.mode,options:[[SINGLE_LINE,'単一行'],[MULTI_LINE,'複数行']]}
-      ],values=>{
-        if(!entry.canEdit())return;
-        const mode=values.mode;
-        if(mode===SINGLE_LINE&&entry.text.includes('\n')){this.options.fieldComponentHost?.onError?.('複数行の文章を単一行に変更するには、先に改行を除いてください。');return;}
-        if([SINGLE_LINE,MULTI_LINE].includes(mode)&&mode!==entry.mode)entry.replace(flowSource(entry.text,entry.breakAfter,{mode,size:entry.size||'S'}));
-      },{canAdd:false});
+      /* Auto width (2026-12-30): prose stretches to the right end
+       * of its row segment instead of carrying a size class, so
+       * there is no resize handle and no size to persist. The bind
+       * only keeps the break-after spacer in sync. */
+      entry.layout=manager.bind(entry.wrap,{spec:{break_after:entry.breakAfter},
+        autoWidth:true,resizable:{width:false,height:false},readOnly:entry.readOnly});
     }
     _queueDocumentBoundary(){
       if(!this.options.fieldComponentHost||this.depth||this._mode!=='live-preview'||this._readonly||!this._enabled||this._inlineEdit||this._boundaryQueued)return;
@@ -1424,7 +1516,7 @@
       return false;
     }
     _sourceWithDocumentBreak(entry,broken){
-      if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode,size:entry.size||'S'});
+      if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode});
       const spec={...entry.spec};if(broken)spec.break_after=true;else delete spec.break_after;
       return global.FRBFieldRegistry.source(spec);
     }
@@ -1435,7 +1527,7 @@
       this.cm.replaceRange(replacement,from,to,'frb-document-component-delete');
       return true;
     }
-    _deleteDocumentUnit(action,groupOffset){
+    _deleteDocumentUnit(action,groupOffset,landing=null){
       const all=this._fieldComponentMarks||[],index=groupOffset+action.index,entry=all[index];
       if(!entry?.canEdit?.())return;
       const range=entry.range(),prev=all[index-1],next=all[index+1],
@@ -1460,11 +1552,50 @@
       else if(previous?.canEdit())from=previous.range().to;
       this._replaceDocumentObjectRange(from,to,replacement);
       const retained=this._fieldComponentMarks||[];
-      if(previous&&retained[index-1]?.canEdit()){
+      /* Explicit landing for blank-row deletion (2026-12-30): Delete
+       * on a blank row must stand BEFORE the next control, not at
+       * its far end and not in the previous object's after-break
+       * position (typing/Enter mean different things there);
+       * Backspace at the blank head returns to the previous row's
+       * end, like Backspace at the start of a blank text line. */
+      if(landing==='following'&&following&&retained[index]?.canEdit()){
+        const target=retained[index];this._openFlowMarkdown(target,null,target.flow?'text-start':'before');
+      }else if(landing==='previous'&&previous&&retained[index-1]?.canEdit()){
+        const anchor=retained[index-1];this._openFlowMarkdown(anchor,null,anchor.flow?'text-end':'after');
+      }else if(previous&&retained[index-1]?.canEdit()){
         const anchor=retained[index-1];this._openFlowMarkdown(anchor,null,DocumentCursorManager.hasBreak(anchor)?'after-break':'after');
       }else if(following&&retained[index]?.canEdit())this._openFlowMarkdown(retained[index],null,'before');
       else {
         // Last object in a group: return to ordinary document text.
+        const cm=this.cm,line=Math.min(from.line,cm.lastLine?.()??from.line);
+        cm.setCursor?.(line,Math.min(from.ch,cm.getLine?.(line)?.length??0));cm.focus?.();
+      }
+    }
+    // Delete a selected run of document objects in one source
+    // transaction (one Undo), with the same row-boundary rules as
+    // _deleteDocumentUnit: a break carried by the last deleted
+    // object transfers to the surviving previous object, otherwise
+    // the gap on the surviving side is eaten so no blank Markdown
+    // lines are left behind. Bound JSON values are never touched.
+    _deleteDocumentObjects(selected){
+      const all=this._fieldComponentMarks||[],first=selected[0],last=selected.at(-1);
+      const index=all.indexOf(first);
+      if(index<0||!selected.every(e=>e.canEdit?.()))return;
+      const prev=all[index-1],next=all[index+selected.length];
+      const previous=prev?.mark===first.mark?prev:null;
+      const following=next?.mark===last.mark?next:null;
+      let from=first.range().from,to=last.range().to,replacement='';
+      const transfer=DocumentCursorManager.hasBreak(last)&&previous?.canEdit()&&(previous.flow||previous.spec)&&!DocumentCursorManager.hasBreak(previous);
+      if(transfer){from=previous.range().from;replacement=this._sourceWithDocumentBreak(previous,true);}
+      else if(following?.canEdit())to=following.range().from;
+      else if(previous?.canEdit())from=previous.range().to;
+      this._replaceDocumentObjectRange(from,to,replacement);
+      const retained=this._fieldComponentMarks||[];
+      if(previous&&retained[index-1]?.canEdit()){
+        const anchor=retained[index-1];
+        this._openFlowMarkdown(anchor,null,DocumentCursorManager.hasBreak(anchor)?'after-break':'after');
+      }else if(following&&retained[index]?.canEdit())this._openFlowMarkdown(retained[index],null,'before');
+      else{
         const cm=this.cm,line=Math.min(from.line,cm.lastLine?.()??from.line);
         cm.setCursor?.(line,Math.min(from.ch,cm.getLine?.(line)?.length??0));cm.focus?.();
       }
@@ -1499,13 +1630,13 @@
       }
       const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),cm=this.cm,wrap=entry.wrap;
       const isDraft=!side.startsWith('text'),before=side==='before',afterBreak=side==='after-break';
-      const mode=DocumentCursorManager.inheritedMode(before?null:entry),original=isDraft?'':entry.text,initialValue=isDraft?initialText:entry.text+initialText;
+      const mode=isDraft?DocumentCursorManager.inheritedMode():entry.text.includes('\n')?MULTI_LINE:SINGLE_LINE,original=isDraft?'':entry.text,initialValue=isDraft?initialText:entry.text+initialText;
       const hadBreak=DocumentCursorManager.hasBreak(entry);
-      let runBreak=isDraft?!before&&!afterBreak&&hadBreak:hadBreak,size=entry.flow&&!isDraft?entry.size||'S':'S';
+      let runBreak=isDraft?!before&&!afterBreak&&hadBreak:hadBreak;
       const host=isDraft?document.createElement('div'):wrap,manager=global.FRBComponentLayoutManager;
       if(isDraft){
         host.className='frb-document-markdown-run frb-document-markdown-draft frb-flow-caret-overlay';
-        host.dataset.lineMode=mode;const draftWidth=manager?.editorSizes(this.options.fieldComponentHost?.sizeDefinitions)?.S;if(typeof draftWidth==='number')host.style.setProperty?.('--frb-draft-width',draftWidth+'px');host.setAttribute('cm-ignore-events','true');
+        host.dataset.lineMode=mode;host.setAttribute('cm-ignore-events','true');
         const spacer=wrap.nextElementSibling?.classList?.contains('frb-layout-break')?wrap.nextElementSibling:null;
         wrap.parentNode.insertBefore(host,before?wrap:(afterBreak&&spacer?spacer:wrap).nextSibling);
       }
@@ -1530,6 +1661,52 @@
       };
       const unsub=editor.on('change',syncRunBreak);
       let operation=null;
+      /* Document object selection (2026-12-30): from an empty
+       * document caret, Shift+Arrow selects whole objects (component
+       * or prose) as units, exactly like Shift+Arrow over characters
+       * in a text editor. The selection is a boundary range inside
+       * this group; the anchor is the caret boundary, the head moves
+       * one object per press, opposite direction shrinks. Delete /
+       * Backspace remove the selected objects (source only, never
+       * the bound JSON value), Ctrl+C copies their source fences,
+       * Ctrl+X cuts. Pasting such fences back at a document caret
+       * inserts them as objects again (paste handler below). */
+      let objectSelection=null;
+      const groupEntries=()=>entries.filter(e=>e.mark===entry.mark);
+      const selectionRange=()=>objectSelection?{lo:Math.min(objectSelection.anchor,objectSelection.head),hi:Math.max(objectSelection.anchor,objectSelection.head)}:null;
+      const paintObjectSelection=()=>{
+        const range=selectionRange();
+        groupEntries().forEach((e,i)=>e.wrap.classList.toggle('frb-document-object-selected',!!range&&i>=range.lo&&i<range.hi));
+        session.documentObjectSelection=range&&range.hi>range.lo?{from:range.lo,to:range.hi}:null;
+      };
+      const clearObjectSelection=()=>{if(!objectSelection)return;objectSelection=null;paintObjectSelection();};
+      const selectedObjects=()=>{const range=selectionRange();return range?groupEntries().slice(range.lo,range.hi):[];};
+      const fallbackCopyText=text=>{
+        try{
+          const area=document.createElement('textarea');area.value=text;
+          area.style.position='fixed';area.style.opacity='0';
+          document.body.append(area);area.select?.();
+          document.execCommand?.('copy');area.remove();
+        }catch{}
+        editor.focus();
+      };
+      const copyObjectSelection=()=>{
+        const objects=selectedObjects();if(!objects.length)return false;
+        const text=objects.map(e=>e.raw).join('\n\n');
+        const clipboard=global.navigator?.clipboard;
+        if(clipboard?.writeText)clipboard.writeText(text).catch(()=>fallbackCopyText(text));
+        else fallbackCopyText(text);
+        return true;
+      };
+      const deleteObjectSelection=()=>{
+        const range=selectionRange();if(!range||range.hi<=range.lo)return false;
+        const group=groupEntries(),base=index-group.indexOf(entry);
+        const objects=group.slice(range.lo,range.hi);
+        session.finish(true);
+        if(objects.length===1)this._deleteDocumentUnit({kind:'object',index:range.lo},base);
+        else this._deleteDocumentObjects(objects);
+        return true;
+      };
       const nav=(target,keepGoal=false)=>{
         /* Index correction for the commit below: a draft with text
          * inserts one object (+1); prose emptied in this session is
@@ -1556,6 +1733,38 @@
           // child history, Ctrl+Z must reach the parent document history.
           if((redo?local?.redo:local?.undo)||value!==original)return;
           consume(event);this._undoDocumentFromInline(session,redo);return;
+        }
+        if(isDraft&&value===''){
+          if(event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&(event.key==='ArrowRight'||event.key==='ArrowLeft')){
+            consume(event);
+            const group=groupEntries(),local=group.indexOf(entry);
+            if(!objectSelection){const boundary=before?local:local+1;objectSelection={anchor:boundary,head:boundary};}
+            objectSelection.head=Math.max(0,Math.min(group.length,objectSelection.head+(event.key==='ArrowRight'?1:-1)));
+            if(objectSelection.head===objectSelection.anchor)objectSelection=null;
+            paintObjectSelection();return;
+          }
+          if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&(k==='c'||k==='x')&&objectSelection){
+            consume(event);copyObjectSelection();
+            if(k==='x')deleteObjectSelection();
+            return;
+          }
+          if(objectSelection&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+            if(event.key==='Delete'||event.key==='Backspace'){consume(event);deleteObjectSelection();return;}
+            if(event.key==='Escape'){consume(event);clearObjectSelection();return;}
+            if(!event.shiftKey&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
+              // Collapse to the selection edge, text-editor style.
+              consume(event);
+              const range=selectionRange(),group=groupEntries(),base=index-group.indexOf(entry);
+              clearObjectSelection();
+              if(event.key==='ArrowLeft')this._gotoDocumentPosition(base+range.lo,'before');
+              else if(range.hi<group.length)this._gotoDocumentPosition(base+range.hi,'before');
+              else this._gotoDocumentPosition(base+range.hi-1,'after');
+              return;
+            }
+            // Typing / Enter starts prose at the caret; the objects
+            // stay, only the selection paint goes away.
+            if(event.key.length===1||event.key==='Enter')clearObjectSelection();
+          }
         }
         if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
         const p=child.getCursor?.()||{line:0,ch:value.length};
@@ -1587,6 +1796,21 @@
             else if(all[at])this._openFlowMarkdown(all[at],null,'after-break');
           }return;
         }
+        if(!isDraft&&value===''&&original===''&&((event.key==='Backspace'&&atStart)||(event.key==='Delete'&&atEnd))){
+          /* A blank row is an empty prose object. Backspace at its
+           * head and Delete at its end delete the row itself
+           * (2026-12-30): before this, Backspace fell through to the
+           * empty child editor and did nothing, and Delete only
+           * cleared the row's break, after which the caret landed at
+           * the far end of the next control. Only an originally
+           * empty run takes this path; text deleted in this session
+           * keeps the clear-run-break / commit semantics below. */
+          consume(event);
+          const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
+          session.finish(true);
+          this._deleteDocumentUnit({kind:'object',index:local},base,event.key==='Delete'?'following':'previous');
+          return;
+        }
         if(!isDraft&&event.key==='Delete'&&atEnd&&hadBreak){
           consume(event);runBreak=false;operation={kind:'clear-run-break'};
           session.finish(true);const current=(this._fieldComponentMarks||[])[index];
@@ -1597,7 +1821,11 @@
           consume(event);
           const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
           const action=DocumentCursorManager.deletion(sameGroup,local,side,event.key);
-          if(action){session.finish(true);this._deleteDocumentUnit(action,base);}
+          if(action){
+            const target=sameGroup[action.index];
+            const landing=event.key==='Delete'&&target?.flow&&target.text===''?'following':null;
+            session.finish(true);this._deleteDocumentUnit(action,base,landing);
+          }
           return;
         }
         if((event.key==='ArrowLeft'&&atStart)||(event.key==='ArrowRight'&&atEnd)){
@@ -1629,8 +1857,41 @@
         }
       };
       host.addEventListener('keydown',key,true);
-      const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.classList.remove('frb-document-markdown-active');};
-      const source=(value,broken)=>flowSource(value,broken,{mode,size});
+      /* Pasting copied document objects back: when the clipboard is
+       * only field/prose fences (what Ctrl+C on an object selection
+       * puts there), insert them as objects at the caret boundary
+       * instead of as literal fence text inside a prose draft.
+       * Ordinary text paste is left to the child editor untouched. */
+      const paste=event=>{
+        if(!isDraft||editor.getValue()!==''||this._readonly||!this._enabled)return;
+        const text=event.clipboardData?.getData?.('text/plain')||'';
+        if(!text.includes('```'))return;
+        const lines=normalized(text.trim()).split('\n');
+        const fences=fenceInfo(lines);
+        const scanned=[...(global.FRBFieldRegistry?.scan(lines.join('\n'),{fences})||[]),...flowRuns(lines,fences)];
+        if(!scanned.length)return;
+        const covered=new Set();
+        for(const item of scanned)for(let i=item.block.start;i<=item.block.end;i++)covered.add(i);
+        if(lines.some((line,i)=>line.trim()&&!covered.has(i)))return;
+        consume(event);
+        const source=lines.join('\n'),count=scanned.length;
+        session.finish(true);
+        const range=entry.range();if(!range)return;
+        if(before)this.cm.replaceRange(source+'\n\n',range.from,range.from,'frb-document-object-paste');
+        else this.cm.replaceRange('\n\n'+source,range.to,range.to,'frb-document-object-paste');
+        const all=this._fieldComponentMarks||[];
+        if(before){
+          const target=all[index+count];
+          if(target?.canEdit?.())this._openFlowMarkdown(target,null,'before');
+          else if(all[index+count-1]?.canEdit?.())this._openFlowMarkdown(all[index+count-1],null,'after');
+        }else{
+          const target=all[index+count];
+          if(target?.canEdit?.())this._openFlowMarkdown(target,null,'after');
+        }
+      };
+      host.addEventListener('paste',paste,true);
+      const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.removeEventListener('paste',paste,true);clearObjectSelection();host.classList.remove('frb-document-markdown-active');};
+      const source=(value,broken)=>flowSource(value,broken,{mode});
       const session=this._startInline(host,editor,()=>{
         const value=editor.getValue();
         if(!entry.canEdit())throw Error('編集中の文書が変わりました。文章を確定できません。');

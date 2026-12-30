@@ -128,3 +128,11 @@ test('mount: checkValue REJECT keeps the previous value; no port still mounts',(
  assert.equal(adapter.checkValidity(),false);
  adapter.destroy();
 });
+
+/* Value anchor (2026-12-30): document caret aligns to control row. */
+test('DateBox declares the value anchor on its control row',()=>{
+ const ctx=context(),host=fakeHost();
+ ctx.FRBDateBox.mount(host,{spec:{type:'date',field:'created_at'},value:''});
+ const row=host.children[1];
+ assert.equal(row['data-frb-flow-value-anchor'],'true');
+});

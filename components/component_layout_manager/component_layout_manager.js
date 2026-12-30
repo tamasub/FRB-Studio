@@ -111,11 +111,22 @@ function formCursorEntries(wrap){
   return handle&&!handle.disabled?[{wrap:el,handle}]:[];
  });
 }
+/* The visible bar is the low 24px cursor everywhere (2026-12-30):
+ * the same height as the document caret beside the component, on
+ * the value-anchor row, never stretched over caption + control.
+ * The grab area stays full height; only the painted line is low.
+ * CSS reads --frb-form-caret-top, so refresh it whenever focus
+ * enters the component, not only when the bar itself is focused. */
+function syncCaretTop(wrap){
+ const r=wrap?.getBoundingClientRect?.(),a=wrap?.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ if(r&&a)wrap.style?.setProperty?.('--frb-form-caret-top',Math.max(0,a.top-r.top+(a.height-24)/2)+'px');
+ else wrap?.style?.removeProperty?.('--frb-form-caret-top');
+}
 function focusFormCursor(entry,side='after'){
  if(!entry)return false;
- const {wrap,handle}=entry,r=wrap.getBoundingClientRect?.(),a=wrap.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ const {wrap,handle}=entry;
  handle.dataset.formCursorSide=side;
- if(r&&a)wrap.style.setProperty?.('--frb-form-caret-top',Math.max(0,a.top-r.top+(a.height-24)/2)+'px');
+ syncCaretTop(wrap);
  handle.focus({preventScroll:true});
  wrap.scrollIntoView?.({block:'nearest',inline:'nearest'});
  return true;
@@ -240,16 +251,21 @@ function syncBreakSpacer(wrap,breakAfter){
   parent.insertBefore(el,anchor.nextSibling);
  }else if(!breakAfter&&spacer)spacer.remove();
 }
-function apply(wrap,resolved){
+function apply(wrap,resolved,autoWidth=false){
  wrap.classList.add('frb-layout-item');
- wrap.dataset.layoutSize=resolved.size;
+ wrap.dataset.layoutSize=autoWidth?'AUTO':resolved.size;
  wrap.dataset.layoutSource=resolved.source;
  wrap.classList.toggle('frb-layout-break-after',resolved.breakAfter);
  /* flex-shrink must stay 0: with shrink 1 the break-after margin (or a
   * crowded row) compresses the item to the CSS min-width, so the size
   * class stops being the rendered width and arrow keys cannot recover
   * it. Items that do not fit wrap to the next line instead. */
- if(resolved.width==='FULL'){wrap.style.width='100%';wrap.style.flex='0 0 100%';}
+ /* Auto width (prose between controls, 2026-12-30): no size class;
+  * the item grows to the right end of its row segment. The 120px
+  * basis is only the line-breaking floor -- if that much room is
+  * not left on the row, the item wraps and then fills its row. */
+ if(autoWidth){wrap.style.width='auto';wrap.style.flex='1 1 120px';}
+ else if(resolved.width==='FULL'){wrap.style.width='100%';wrap.style.flex='0 0 100%';}
  else{wrap.style.width=resolved.width+'px';wrap.style.flex='0 0 '+resolved.width+'px';}
  /* Legacy text_after elements are not rendered (2026-12-29: the
   * concept is abolished; prose is an independent object). */
@@ -264,7 +280,7 @@ function apply(wrap,resolved){
  * break_after (true, or null to clear). The caller persists. */
 function bind(wrap,options={}){
  const {spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='M',
-  resizable={width:true,height:false},readOnly=false,onLayout,onResizeLive,onDocumentBoundary,onDocumentText,onDocumentVertical}=options;
+  resizable={width:true,height:false},readOnly=false,autoWidth=false,onLayout,onResizeLive,onDocumentBoundary,onDocumentText,onDocumentVertical}=options;
  /* One model for every host (2026-12-29): no host switch,
   * no text_after. onDocumentBoundary is only the host's navigation
   * port at the component boundary (Markdown: into the document
@@ -275,8 +291,8 @@ function bind(wrap,options={}){
   * the component (Form) simply do not provide it, and typing at
   * the bar stays inert instead of jumping to the next field. */
  const resolveLayout=next=>resolve({spec:next,commonViewDefs,sizeDefinitions,defaultSize});
- let current=apply(wrap,resolveLayout(spec));
- if(readOnly||!resizable?.width)return{get resolved(){return current;},refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));return current;}};
+ let current=apply(wrap,resolveLayout(spec),autoWidth);
+ if(readOnly||!resizable?.width)return{get resolved(){return current;},refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec),autoWidth);syncCaretTop(wrap);return current;}};
  const handle=document.createElement('span');
  handle.className='frb-layout-resize-handle';
  /* The bar is a cursor, not a selectable object: keep it out of the
@@ -286,6 +302,7 @@ function bind(wrap,options={}){
  handle.title='矢印：部品間移動・幅調整（ドラッグ／Shift+←→）・Enterで改行・Shift+Enterまたは二重クリックで改行切替・Deleteで改行解除';
  handle.setAttribute('aria-label','コンポーネントの幅調整と改行');
  wrap.append(handle);
+ wrap.addEventListener?.('focusin',()=>syncCaretTop(wrap));
  const emit=patch=>{onLayout?.(patch);};
  /* Capture on the wrap, not bubble on the handle: a component inside a
   * Markdown editor lives under CodeMirror, whose hidden textarea keeps
@@ -406,7 +423,7 @@ function bind(wrap,options={}){
   handle.setPointerCapture(id);
  });
  return{get resolved(){return current;},
-  refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec));return current;}};
+  refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec),autoWidth);syncCaretTop(wrap);return current;}};
 }
 /* Document rows align Markdown's first line to the actual value area,
  * not a caption or the full frame. The component exposes its value
@@ -454,10 +471,15 @@ function positionDocumentCaret(host,wrap,side){
   }
  }
  const bounds=target.getBoundingClientRect(),anchor=target.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ // The caret belongs OUTSIDE the control on both sides, with the same
+ // 3px gap: the 2px caret line sits at bounds.left-5 before the object
+ // and at bounds.right+3 after it. Never clamp it back inside the
+ // group -- at a row head (or after a full-width object) that clamp
+ // put the line inside the textbox/combobox frame, which reads as
+ // "editing the value" instead of "standing beside the object"
+ // (2026-12-30). The editor's line padding (16px) leaves room for
+ // the outside position at both document edges.
  x=edge==='left'?bounds.left-5:bounds.right+3;
- // A full-width component has no room to the right. Keep its boundary
- // visible within the document without making the component narrower.
- x=Math.min(x,frame.right-10);
  y=anchor?anchor.top+Math.max(0,(anchor.height-24)/2):bounds.top;
  host.style.left=Math.round(x-frame.left)+'px';host.style.top=Math.round(y-frame.top)+'px';
  host.dataset.flowValueOffset=String(Math.round(y-bounds.top+Number(target.dataset.flowValueOffset||0)));

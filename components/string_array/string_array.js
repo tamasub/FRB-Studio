@@ -41,7 +41,7 @@ function mount(host,{spec,value,readOnly=false,id,onChange,onError,onSettings,so
  host.classList.add('frb-string-array-field','frb-component-hover-host');
  host.setAttribute('cm-ignore-events','true');host.setAttribute('data-frb-editor-enter','true');
  const label=make('label');label.className='frb-string-array-label';
- const row=make('div');row.className='frb-string-array-row';
+ const row=make('div');row.className='frb-string-array-row';row.setAttribute('data-frb-flow-value-anchor','true');
  const input=make('textarea');input.className='frb-string-array-input';
  input.autocomplete='off';input.spellcheck=false;
  label.htmlFor=input.id=id??'';

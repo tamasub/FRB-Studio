@@ -158,3 +158,11 @@ test('mount: checkValue REJECT does not emit; error on commit; readOnly',()=>{
  assert.equal(adapter.input.readOnly,true);
  adapter.destroy();
 });
+
+/* Value anchor (2026-12-30): document caret aligns to control row. */
+test('StringArray declares the value anchor on its control row',()=>{
+ const ctx=context(),host=fakeHost();
+ ctx.FRBStringArray.mount(host,{spec:{type:'stringArray',field:'extensions'},value:[]});
+ const row=host.children[1];
+ assert.equal(row['data-frb-flow-value-anchor'],'true');
+});

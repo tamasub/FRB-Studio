@@ -21,7 +21,13 @@
    .CodeMirror-cursor colour; --accent is the host fallback outside the
    Markdown editor). The 14px grab area itself stays put at all times
    (8px inside the item, so it remains grabbable at the container's
-   right edge) -- only the visible bar comes and goes. */
+   right edge) -- only the visible bar comes and goes. The visible bar
+   is the low 24px cursor, the same height as the document caret
+   beside the component, aligned to the value-anchor row via
+   --frb-form-caret-top (set by the layout manager on focus); it is
+   never stretched over caption + control (2026-12-30: two cursor
+   heights for one position confused the eye). Without an anchor it
+   rests at the control row near the frame bottom. */
 .frb-layout-resize-handle{position:absolute;top:0;right:-6px;width:14px;height:100%;min-height:24px;padding:0;border:0;background:transparent;cursor:ew-resize;opacity:0;z-index:5;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 /* Bar position, measured from the item's right edge: the handle starts
    8px inside the item (right:-6px, width:14px), so left:10px puts the
@@ -34,7 +40,7 @@
    (0-1-0) and painted the grab area blue-grey; the state rules below
    outrank it and keep the cursor area transparent in every state. */
 .frb-layout-item>.frb-layout-resize-handle:is(:hover,:focus,:focus-visible,:active){background:transparent;border:0;box-shadow:none}
-.frb-layout-resize-handle::after{content:"";position:absolute;top:2px;bottom:2px;left:10px;width:2px;background:var(--frb-accent,var(--accent,#7954b3));pointer-events:none}
+.frb-layout-resize-handle::after{content:"";position:absolute;top:var(--frb-form-caret-top,calc(100% - 26px));height:24px;left:10px;width:2px;background:var(--frb-accent,var(--accent,#7954b3));pointer-events:none}
 .frb-layout-item:focus-within>.frb-layout-resize-handle{opacity:1}
 .frb-layout-item:focus-within>.frb-layout-resize-handle::after{animation:frb-layout-cursor-blink 1.06s step-end infinite}
 .frb-layout-resize-handle:focus{outline:none}

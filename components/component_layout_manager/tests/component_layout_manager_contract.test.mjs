@@ -68,6 +68,15 @@ test('apply never lets flex shrink the item below its size class', () => {
   assert.equal(full.style.flex,'0 0 100%');
 });
 
+test('auto width grows to the row end with only a wrap floor (prose)', () => {
+  const wrap=fakeWrap();
+  L.apply(wrap,L.resolve({spec:{size:'S',break_after:true},sizeDefinitions}),true);
+  assert.equal(wrap.style.width,'auto');
+  assert.equal(wrap.style.flex,'1 1 120px');
+  assert.equal(wrap.dataset.layoutSize,'AUTO');
+  assert.equal(wrap.classList.contains('frb-layout-break-after'),true);
+});
+
 test('drag floor is the XS class, not a narrower CSS floor', () => {
   assert.equal(L.dragFloor(sizeDefinitions),80);
   assert.equal(L.dragFloor(null),80);
@@ -454,5 +463,39 @@ test('bind: typing at the bar hands the first character to the prose port', () =
     assert.deepEqual(texts,['a',' ','あ','']);
     assert.deepEqual(dirs,['after']);
     assert.deepEqual(patches,[]);
+  }finally{delete globalThis.document;}
+});
+
+test('layout bar is the low 24px cursor everywhere, aligned to the value row',()=>{
+  // Regression (2026-12-30, real Trial document): the bar behind a
+  // captioned control stretched the full frame height (caption +
+  // control) while the document caret beside the same control was
+  // the low 24px line. Two cursor heights for one position confused
+  // the eye; the bar is a next-character guide, so it takes the low
+  // height and sits on the value-anchor row like the document caret.
+  // The grab area itself stays full height.
+  assert.match(css,/\.frb-layout-resize-handle\{[^}]*height:100%/);
+  assert.match(css,/\.frb-layout-resize-handle::after\{[^}]*height:24px/);
+  assert.doesNotMatch(css,/\.frb-layout-resize-handle::after\{[^}]*bottom:2px/);
+  assert.match(css,/\.frb-layout-resize-handle::after\{[^}]*top:var\(--frb-form-caret-top,/);
+  // Focus entering the component (input, toggle, combo...) refreshes
+  // the anchor offset; before this the variable was only set when
+  // the bar itself was clicked/dragged/arrow-landed, and no CSS read
+  // it at all.
+  const listeners={};const vars={};
+  const anchor={getBoundingClientRect:()=>({top:121,height:29})};
+  const wrap={style:{setProperty:(k,v)=>{vars[k]=v;}},dataset:{},children:[],parentNode:null,nextElementSibling:null,
+    classList:{add(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    getBoundingClientRect:()=>({top:100,height:72}),
+    querySelector:sel=>sel==='[data-frb-flow-value-anchor]'?anchor:null,
+    addEventListener(name,fn,capture){listeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},addEventListener(){},focus(){}};
+  globalThis.document={createElement:()=>handle};
+  try{
+    L.bind(wrap,{spec:{field:'age'},sizeDefinitions});
+    assert.equal(typeof listeners.focusin?.fn,'function','bind listens for focus entering the component');
+    listeners.focusin.fn({target:wrap});
+    assert.equal(vars['--frb-form-caret-top'],'23.5px');
   }finally{delete globalThis.document;}
 });
