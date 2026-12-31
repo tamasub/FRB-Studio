@@ -2,11 +2,15 @@
    Font matches string_field exactly (12px/1.35 Yu Gothic UI, label 600);
    inside Markdown it inherits the document font like string_field does. */
 .frb-boolean-field{position:relative;display:block;min-width:0;box-sizing:border-box;text-align:left;font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
-.frb-boolean-field>.frb-boolean-label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
+.frb-boolean-field>.frb-boolean-label{display:block;margin:0 0 2px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
 .frb-boolean-field>.frb-boolean-row{display:flex;align-items:center;gap:14px;min-height:29px;}
 .frb-markdown-editor .frb-boolean-field,.frb-field-widget{display:block;width:100%;white-space:normal;}
-.frb-markdown-editor .frb-boolean-field{font-family:inherit;font-size:inherit;line-height:inherit;}
-.frb-markdown-editor .frb-boolean-field>.frb-boolean-label{font-size:inherit;line-height:inherit;}
+/* In Markdown the font size follows the document, but the
+   line-height ratio stays the component's own (1.35, caption 1.4):
+   inheriting the prose ratio (1.7) made the same control taller
+   here than in Form -- caption 22.1px, input 36.1px at 13px. */
+.frb-markdown-editor .frb-boolean-field{font-family:inherit;font-size:inherit;line-height:1.35;}
+.frb-markdown-editor .frb-boolean-field>.frb-boolean-label{font-size:inherit;line-height:1.4;}
 .frb-markdown-editor .frb-boolean-field>.frb-component-controls{top:0;right:0;}
 .frb-boolean-field[hidden]{display:none;}
 /* Toggle switch: round knob, OFF grey / ON accent. */

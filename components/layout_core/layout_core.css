@@ -5,11 +5,12 @@
 .frb-layout-widget .frb-layout-edit{position:absolute;z-index:1;top:4px;right:4px;opacity:0;transition:opacity .12s;cursor:pointer;font:11px system-ui,sans-serif;background:var(--frb-layout-surface);color:inherit;border:1px solid var(--frb-layout-border);border-radius:4px;padding:3px 7px;}
 .frb-layout-widget:hover>.frb-layout-edit,.frb-layout-widget:focus-within>.frb-layout-edit{opacity:1;}
 .frb-layout-widget .frb-layout-edit:focus-visible{outline:2px solid var(--frb-accent,#7954b3);}
-.frb-layout-widget .frb-md-heading{margin:0;}
+/* Heading margin is not zeroed here (2026-12-31): the preview
+   footprint must match the segment preview and the edit row. */
 
 .frb-layout-widget .frb-layout-edit.frb-source-button{border:0;background:transparent;padding:3px;}
 .frb-layout-widget .frb-layout-edit.frb-source-button:hover{background:color-mix(in srgb,var(--frb-accent,#7954b3) 15%,var(--frb-bg,#fff));color:var(--frb-accent,#7954b3);}
-.frb-layout-fieldset{display:flex;flex-wrap:wrap;gap:10px;min-inline-size:0;box-sizing:border-box;margin:4px 0;padding:12px 14px 14px;border:1px solid var(--frb-muted,#999);border-radius:9px;background:transparent;color:inherit;overflow-wrap:anywhere;}
+.frb-layout-fieldset{display:flex;flex-wrap:wrap;row-gap:6px;column-gap:10px;min-inline-size:0;box-sizing:border-box;margin:2px 0;padding:10px 12px 12px;border:1px solid var(--frb-muted,#999);border-radius:9px;background:transparent;color:inherit;overflow-wrap:anywhere;}
 .frb-layout-fieldset>legend{font-weight:700;color:var(--frb-accent,#267357);padding:0 9px;max-width:calc(100% - 35px);}
 .frb-fieldset-legend[tabindex],.frb-fieldset-body[tabindex]{cursor:text;}
 .frb-fieldset-legend-input{font:inherit;color:inherit;background:transparent;border:0;outline:0;box-shadow:0 1px var(--frb-accent);min-width:0!important;min-height:0!important;padding:0!important;max-width:100%;}
@@ -33,7 +34,7 @@
 .frb-box-field-group>.frb-frame-object{flex:0 0 100%;min-width:0;}
 /* No margin after a break spacer: the document surface row-gap
    (markdown_editor.css) already separates the rows, and the spacer
-   line makes an explicit break two gap units. */
+   line makes an explicit break two gap units (12px). */
 /* Frame border off is per frame (border-off token, 2026-12-31):
    transparent, not removed, so the 1px border box keeps the
    layout unmoved, and a parent off never cascades into children. */

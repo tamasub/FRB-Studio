@@ -2,13 +2,17 @@
    Frame and font match string_field / multi_select (12px/1.35
    Yu Gothic UI, label 600; Markdown inherits the document font). */
 .frb-string-array-field{position:relative;display:block;min-width:0;box-sizing:border-box;text-align:left;font:12px/1.35 'Yu Gothic UI','Segoe UI',Meiryo,sans-serif;}
-.frb-string-array-field>.frb-string-array-label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
+.frb-string-array-field>.frb-string-array-label{display:block;margin:0 0 2px;font-size:12px;font-weight:600;line-height:1.4;color:inherit;padding-right:76px;}
 .frb-string-array-field>.frb-string-array-row{display:flex;align-items:stretch;gap:5px;}
 .frb-string-array-field>.frb-string-array-row>textarea{flex:1;min-width:0;width:0;box-sizing:border-box;border:1px solid var(--line,var(--frb-object-hover-border,#c5c7cc));border-radius:5px;padding:5px 8px;background:var(--control,var(--frb-bg,#fff));color:var(--text,var(--frb-fg,inherit));font:inherit;resize:vertical;}
 .frb-string-array-field>.frb-string-array-row>textarea:focus-visible{outline:2px solid var(--frb-accent,#b28500);outline-offset:-1px;}
 .frb-string-array-field>.frb-string-array-row>textarea:read-only{cursor:default;opacity:.55;}
 .frb-markdown-editor .frb-string-array-field,.frb-field-widget{display:block;width:100%;white-space:normal;}
-.frb-markdown-editor .frb-string-array-field{font-family:inherit;font-size:inherit;line-height:inherit;}
-.frb-markdown-editor .frb-string-array-field>.frb-string-array-label{font-size:inherit;line-height:inherit;}
+/* In Markdown the font size follows the document, but the
+   line-height ratio stays the component's own (1.35, caption 1.4):
+   inheriting the prose ratio (1.7) made the same control taller
+   here than in Form -- caption 22.1px, input 36.1px at 13px. */
+.frb-markdown-editor .frb-string-array-field{font-family:inherit;font-size:inherit;line-height:1.35;}
+.frb-markdown-editor .frb-string-array-field>.frb-string-array-label{font-size:inherit;line-height:1.4;}
 .frb-markdown-editor .frb-string-array-field>.frb-component-controls{top:0;right:0;}
 .frb-string-array-field[hidden]{display:none;}

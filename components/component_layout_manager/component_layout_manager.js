@@ -38,7 +38,20 @@ function commonSize(spec,commonViewDefs){
  }
  return null;
 }
-function resolve({spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='M'}={}){
+function resolve({spec={},commonViewDefs=null,sizeDefinitions=null,defaultSize='M',autoWidth=false}={}){
+ /* Auto width (prose between controls, 2026-12-31): the absence of
+  * a document size IS the width -- the item grows to the right end
+  * of its row segment. A document size XS..L fixes the width like
+  * any control; FULL is not a prose width (a 100% basis would push
+  * the next object to the next line), so it resolves to auto and
+  * is never written back. No common/default size applies: auto is
+  * the default state, not a fallback class. */
+ if(autoWidth){
+  const size=['XS','S','M','L'].includes(spec.size)?spec.size:'AUTO';
+  return Object.freeze({size,source:size==='AUTO'?'auto':'document',
+   width:size==='AUTO'?'AUTO':editorSizes(sizeDefinitions)[size],
+   breakAfter:spec.break_after===true});
+ }
  let size=null,source='default';
  if(isSize(spec.size)){size=spec.size;source='document';}
  else{
@@ -166,9 +179,22 @@ function snapWidth(px,sizeDefinitions){
  if(px>(sizes.L+sizes.L*1.6)/2)return 'FULL';
  return best;
 }
-function stepSize(size,delta){
+function stepSize(size,delta,{autoWidth=false,width=null,sizeDefinitions=null}={}){
+ /* AUTO sits past L for an auto-width item: stepping right from L
+  * returns to auto (the caller clears the document size), and
+  * stepping left from auto lands on the largest class below the
+  * rendered width, so the first Shift+Left always narrows instead
+  * of jumping to a blind default class wider than the row segment
+  * the item currently fills. */
+ if(autoWidth&&size==='AUTO'){
+  if(delta>=0)return'AUTO';
+  const sizes=editorSizes(sizeDefinitions);
+  const below=['L','M','S','XS'].find(k=>width==null||sizes[k]<width);
+  return below||'XS';
+ }
  const i=SIZE_CLASSES.indexOf(size);
  const next=Math.min(SIZE_CLASSES.length-1,Math.max(0,(i<0?2:i)+delta));
+ if(autoWidth&&SIZE_CLASSES[next]==='FULL')return'AUTO';
  return SIZE_CLASSES[next];
 }
 /* Keyboard layout operation. The vertical bar is a text-editor cursor
@@ -263,7 +289,8 @@ function syncBreakSpacer(wrap,breakAfter){
 }
 function apply(wrap,resolved,autoWidth=false){
  wrap.classList.add('frb-layout-item');
- wrap.dataset.layoutSize=autoWidth?'AUTO':resolved.size;
+ const auto=resolved.width==='AUTO';
+ wrap.dataset.layoutSize=auto?'AUTO':resolved.size;
  wrap.dataset.layoutSource=resolved.source;
  wrap.classList.toggle('frb-layout-break-after',resolved.breakAfter);
  /* flex-shrink must stay 0: with shrink 1 the break-after margin (or a
@@ -273,8 +300,11 @@ function apply(wrap,resolved,autoWidth=false){
  /* Auto width (prose between controls, 2026-12-30): no size class;
   * the item grows to the right end of its row segment. The 120px
   * basis is only the line-breaking floor -- if that much room is
-  * not left on the row, the item wraps and then fills its row. */
- if(autoWidth){wrap.style.width='auto';wrap.style.flex='1 1 120px';}
+  * not left on the row, the item wraps and then fills its row.
+  * A document size XS..L (2026-12-31) fixes the width instead,
+  * exactly like a control, so short prose no longer pushes the
+  * next object away. */
+ if(auto){wrap.style.width='auto';wrap.style.flex='1 1 120px';}
  else if(resolved.width==='FULL'){wrap.style.width='100%';wrap.style.flex='0 0 100%';}
  else{wrap.style.width=resolved.width+'px';wrap.style.flex='0 0 '+resolved.width+'px';}
  /* Legacy text_after elements are not rendered (2026-12-29: the
@@ -300,7 +330,12 @@ function bind(wrap,options={}){
   * its independent prose object there. Hosts without prose behind
   * the component (Form) simply do not provide it, and typing at
   * the bar stays inert instead of jumping to the next field. */
- const resolveLayout=next=>resolve({spec:next,commonViewDefs,sizeDefinitions,defaultSize});
+ const resolveLayout=next=>resolve({spec:next,commonViewDefs,sizeDefinitions,defaultSize,autoWidth});
+ /* Rebinding the same wrap replaces the previous binding: a prose
+  * wrap is rebound after every edit session (its preview rebuild
+  * removes the handle), and stacked keydown listeners would step
+  * the size once per past edit. One wrap, one layout binding. */
+ wrap._frbLayoutDispose?.();wrap._frbLayoutDispose=null;
  let current=apply(wrap,resolveLayout(spec),autoWidth);
  if(readOnly||!resizable?.width)return{get resolved(){return current;},refresh(nextSpec){current=apply(wrap,resolveLayout(nextSpec??spec),autoWidth);syncCaretTop(wrap);return current;}};
  const handle=document.createElement('span');
@@ -312,7 +347,8 @@ function bind(wrap,options={}){
  handle.title='矢印：部品間移動・幅調整（ドラッグ／Shift+←→）・Enterで改行・Shift+Enterまたは二重クリックで改行切替・Deleteで改行解除';
  handle.setAttribute('aria-label','コンポーネントの幅調整と改行');
  wrap.append(handle);
- wrap.addEventListener?.('focusin',()=>syncCaretTop(wrap));
+ const onFocusIn=()=>syncCaretTop(wrap);
+ wrap.addEventListener?.('focusin',onFocusIn);
  const emit=patch=>{onLayout?.(patch);};
  /* Capture on the wrap, not bubble on the handle: a component inside a
   * Markdown editor lives under CodeMirror, whose hidden textarea keeps
@@ -327,7 +363,11 @@ function bind(wrap,options={}){
   * the layout must not turn either into a break or a boundary jump
   * (2026-12-29: caption Enter broke the line instead of confirming,
   * because this capture ran before the inline input's own handler). */
- wrap.addEventListener('keydown',e=>{
+ const onKeydown=e=>{
+  /* An auto-width item's interior is text (prose): layout keys
+   * belong to its bar only. Shift+Enter / Shift+arrows inside the
+   * text editor stay text operations, never a break or resize. */
+  if(autoWidth&&e.target!==handle)return;
   if(e.target?.closest?.('[data-frb-inline-edit]'))return;
   /* An inline-edit entrance inside the item (prose chunk / frame
    * interior / caption label, marked data-frb-inline-target by the
@@ -393,8 +433,18 @@ function bind(wrap,options={}){
   if(!action)return;
   e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();
   if(action.boundary){onDocumentBoundary?.(action.boundary);return;}
-  emit(action.sizeStep?{size:stepSize(current.size,action.sizeStep)}:action);
- },true);
+  if(action.sizeStep){
+   const next=stepSize(current.size,action.sizeStep,
+    {autoWidth,width:wrap.getBoundingClientRect?.().width,sizeDefinitions});
+   emit({size:next==='AUTO'?null:next});
+  }else emit(action);
+ };
+ wrap.addEventListener('keydown',onKeydown,true);
+ wrap._frbLayoutDispose=()=>{
+  wrap.removeEventListener?.('keydown',onKeydown,true);
+  wrap.removeEventListener?.('focusin',onFocusIn);
+  handle.remove();
+ };
  /* Swallow handle clicks so they never bubble to the host editor. */
  handle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
  /* Mouse-only break operation: the bar is a cursor, not selectable,
@@ -429,8 +479,12 @@ function bind(wrap,options={}){
    handle.removeEventListener('lostpointercapture',cancel);
    wrap.classList.remove('frb-layout-resizing');
    try{if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}catch{}
-   if(commit&&moved)emit({size:snapWidth(width,sizeDefinitions)});
-   else apply(wrap,current);
+   if(commit&&moved){
+    const snapped=snapWidth(width,sizeDefinitions);
+    /* Dragging an auto-width item back out past L restores auto:
+     * the document size is cleared, never written as FULL. */
+    emit({size:autoWidth&&snapped==='FULL'?null:snapped});
+   }else apply(wrap,current,autoWidth);
    onResizeLive?.();
    /* A plain click only focuses the handle (pointerdown above).
     * It must not cross the boundary: Form has no prose object behind

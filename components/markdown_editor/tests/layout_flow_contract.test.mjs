@@ -314,7 +314,9 @@ test('single-line Enter at an interior cursor splits text without losing content
   editor._inlineEdit.editor.cm.setCursor(0,3);
   send(editor._inlineEdit.host,'Enter');
   const runs=Flow.scan(cm.lines,globalThis.FRBMarkdownCore.fenceInfo(cm.lines));
-  assert.deepEqual(runs.map(r=>[r.text,r.mode,r.size,r.breakAfter]),[['abc','single_line',undefined,true],['XYZ','single_line',undefined,false]]);
+  /* The head keeps the run's width; the split tail is a new run
+   * and starts auto (no size token). */
+  assert.deepEqual(runs.map(r=>[r.text,r.mode,r.size,r.breakAfter]),[['abc','single_line','L',true],['XYZ','single_line',undefined,false]]);
   assert.equal(editor._inlineEdit.editor.getValue(),'XYZ');
   editor.commitPendingEdits();
 });
@@ -371,7 +373,7 @@ test('clicking passive Markdown preview edits the existing run rather than creat
   assert.ok(cm.getValue().includes('改訂'));
 });
 
-test('prose run has no frame, no settings button, and auto width to the row end',()=>{
+test('prose run has no frame, no settings button, and a size token fixes its width',()=>{
   const {editor,sync}=makeEditor((fence(amount)+'\n\n'+Flow.source('cccc',true,{mode:'single_line',size:'S'})+'\n\n'+fence(age)).split('\n'));sync();
   const run=editor._fieldComponentMarks[1];
   assert.equal(run.flow,true);
@@ -383,11 +385,15 @@ test('prose run has no frame, no settings button, and auto width to the row end'
   assert.equal(run.wrap.classList.contains('frb-component-hover-host'),false);
   assert.equal(run.wrap.querySelector('button'),null);
   assert.equal(run.wrap.querySelector('.frb-component-controls'),null);
-  assert.equal(run.wrap.querySelector('.frb-layout-resize-handle'),null);
+  /* The width bar is the one affordance prose gained
+   * (2026-12-31): size=S in the source is honoured now, so the
+   * run is 120px instead of stretching to the row end. Still no
+   * frame, no settings button, no controls cluster. */
+  assert.ok(run.wrap.querySelector('.frb-layout-resize-handle'));
   assert.equal(editor._flowSettings,undefined);
-  assert.equal(run.wrap.style.flex,'1 1 120px');
-  assert.equal(run.wrap.style.width,'auto');
-  assert.equal(run.wrap.dataset.layoutSize,'AUTO');
+  assert.equal(run.wrap.style.flex,'0 0 120px');
+  assert.equal(run.wrap.style.width,'120px');
+  assert.equal(run.wrap.dataset.layoutSize,'S');
   assert.equal(run.wrap.nextElementSibling.classList.contains('frb-layout-break'),true);
   const css=readFileSync(new URL('../markdown_editor.css',import.meta.url),'utf8');
   assert.match(css,/\.frb-document-markdown-run\{[^}]*flex:1 1 120px;[^}]*border:0;outline:none/);
@@ -1985,7 +1991,7 @@ test('document surface rows keep vertical breathing room (2026-12-31)', () => {
   // row; the break spacer is its own line, so an explicit break
   // reads as two units and needs no extra margin on the next box.
   const css = readFileSync(new URL('../markdown_editor.css', import.meta.url), 'utf8');
-  assert.match(css, /\.frb-field-widget-group\{[^}]*row-gap:10px/);
+  assert.match(css, /\.frb-field-widget-group\{[^}]*row-gap:6px/);
   const layoutCss = readFileSync(new URL('../../layout_core/layout_core.css', import.meta.url), 'utf8');
   assert.doesNotMatch(layoutCss, /\.frb-layout-break\+\.frb-box-object[^{]*\{margin-top:/);
 });
@@ -2325,4 +2331,513 @@ test('low caret cap only on replaced-widget lines (2026-12-31)', () => {
     'utf8');
   assert.match(js, /frb-caret-widget-line/,
     'paint toggles the widget-caret state');
+});
+
+/* Heading size unification (2026-12-31, Trial v13 report): the same
+ * number of '#' must be the same size everywhere -- Box inside and
+ * outside, preview and editing. The preview the human pointed at
+ * (segment/prose preview, markdown_core.css: h1 1.45em / h2 1.27em /
+ * h3 1.12em / h4-h6 1em, line-height 1.4, weight 750) is the
+ * standard. Before this, three other scales existed: the document
+ * typography (h2 1.769em, which also leaked by descendant selector
+ * into nested compact segment editors, so focusing a Box heading
+ * grew it from 16.51px to 23px at the 13px document base, row
+ * 51.7px with its padding), the compact scale (h2 1.36em), and the
+ * readme HTML scale. Document rules are now scoped to this
+ * editor's own lines so they cannot leak into a nested editor, and
+ * the text caret is capped at a modest 1.85em of the body size
+ * (24px at 13px, the low-caret class) instead of spanning the
+ * whole heading row; the widget-line cap stays lower (1.7em). */
+test('one heading scale: preview is the standard everywhere (2026-12-31)', () => {
+  const core = readFileSync(
+    new URL('../../markdown_core/markdown_core.css', import.meta.url), 'utf8');
+  const doc = readFileSync(
+    new URL('../markdown_document.css', import.meta.url), 'utf8');
+  const layoutCss = readFileSync(
+    new URL('../../layout_core/layout_core.css', import.meta.url), 'utf8');
+  // Preview standard (unchanged sizes, h4-h6 now explicit).
+  assert.match(core,
+    /\.frb-md-heading\{font-weight:750;line-height:1\.4;margin:\.12em 0 \.18em;\}/);
+  assert.match(core, /\.frb-md-h1\{font-size:1\.45em\}/);
+  assert.match(core, /\.frb-md-h2\{font-size:1\.27em\}/);
+  assert.match(core, /\.frb-md-h3\{font-size:1\.12em\}/);
+  assert.match(core,
+    /\.frb-md-h4,\.frb-md-h5,\.frb-md-h6\{font-size:1em\}/);
+  // No second scale survives in the document sheet.
+  assert.doesNotMatch(doc,
+    /1\.65em|1\.36em|1\.18em|1\.923|1\.769|1\.461|1\.230|1\.153|1\.076/,
+    'old compact/document heading scales are gone');
+  // Compact, document and readme headings all use the preview scale.
+  for (const [level, size] of [[1, '1\\.45'], [2, '1\\.27'], [3, '1\\.12']]) {
+    assert.match(doc, new RegExp(
+      'pre\\.frb-heading-' + level + '\\{font-size:' + size +
+      'em;font-weight:750;line-height:1\\.4;\\}'),
+      'compact h' + level + ' matches preview');
+    assert.match(doc, new RegExp(
+      '--frb-document-h' + level + ':' + size + 'em'),
+      'document h' + level + ' matches preview');
+  }
+  assert.match(doc, /--frb-document-h4:1em;--frb-document-h5:1em;--frb-document-h6:1em/);
+  assert.match(doc,
+    /pre:is\(\.frb-heading-4,\.frb-heading-5,\.frb-heading-6\)\{font-size:1em;font-weight:750;line-height:1\.4;\}/);
+  // Editing row footprint equals the preview footprint: preview is
+  // min-height 1.55em plus .12/.18em margins; the edit line is
+  // line-height 1.4 plus .12/.33em padding (same 1.85em, glyphs on
+  // the same spot), for compact and document lines alike.
+  assert.match(doc,
+    /pre:is\(\.frb-heading-1,\.frb-heading-2,\.frb-heading-3,\.frb-heading-4,\.frb-heading-5,\.frb-heading-6\)\{padding-top:\.12em;padding-bottom:\.33em;\}/,
+    'heading edit padding mirrors the preview footprint');
+  // Document rules apply to this editor's own lines only: no
+  // descendant selector from the outer CodeMirror into nested
+  // compact editors (the leak that grew Box headings on focus).
+  assert.doesNotMatch(doc,
+    /:not\(\.frb-markdown-compact\)\s*>\s*\.CodeMirror\s+(pre|\.)/,
+    'document rules do not leak into nested editors');
+  assert.match(doc,
+    /:not\(\.frb-markdown-compact\)>\.CodeMirror>\.CodeMirror-scroll>\.CodeMirror-sizer>div>\.CodeMirror-lines>div>\.CodeMirror-code>pre\.frb-heading-2/,
+    'document heading rule is scoped to own lines');
+  // The layout-widget preview no longer zeroes the heading margin,
+  // so its footprint matches the segment preview and the edit row.
+  assert.doesNotMatch(layoutCss, /\.frb-md-heading\{margin:0;\}/);
+});
+
+test('heading caret is modest, low caret unchanged (2026-12-31)', () => {
+  const css = readFileSync(new URL('../markdown_editor.css', import.meta.url),
+    'utf8');
+  // Every editor's own caret (document, nested compact, standalone
+  // compact) is capped at 1.85em of the body size: 24px at the 13px
+  // document base, covering heading glyphs without spanning the
+  // whole heading row (51.7px before). Body-text carets (22.1px
+  // document / 20.1px compact) are below the cap and unchanged.
+  assert.match(css,
+    /\.frb-markdown-editor>\.CodeMirror>\.CodeMirror-scroll>\.CodeMirror-sizer>div>\.CodeMirror-lines>div>\.CodeMirror-cursors>\.CodeMirror-cursor\{max-height:1\.85em\}/,
+    'own-editor caret cap');
+  assert.match(css,
+    /\.frb-caret-widget-line>\.CodeMirror>\.CodeMirror-scroll>\.CodeMirror-sizer>div>\.CodeMirror-lines>div>\.CodeMirror-cursors>\.CodeMirror-cursor\{max-height:1\.7em\}/,
+    'widget-line low caret cap remains the lower one');
+});
+
+/* Prose width (2026-12-31, Trial v14 report): 'aa' between two
+ * controls stretched to the right end of its row segment, pushing
+ * the next control away with a gap that could not be narrowed.
+ * Prose now rides the same layout bar as a control/Box: no size
+ * token is still auto width to the row end (default unchanged),
+ * narrowing writes the existing size= token (XS/S/M/L), and
+ * stepping/dragging back past L clears the token to auto again.
+ * FULL is never written for prose: a 100% basis would push the
+ * next control to the next line, which is the gap being fixed. */
+function proseHandle(entry) {
+  return entry.wrap.querySelector('.frb-layout-resize-handle');
+}
+function proseBarKey(entry, key, extra = {}) {
+  const handle = proseHandle(entry);
+  assert.ok(handle, 'prose width bar exists');
+  send(entry.wrap, key, { target: handle, ...extra });
+}
+function dragProseBar(entry, startWidth, dx) {
+  const handle = proseHandle(entry);
+  assert.ok(handle, 'prose width bar exists');
+  handle.setPointerCapture = () => {};
+  handle.hasPointerCapture = () => false;
+  entry.wrap.getBoundingClientRect = () => ({ left: 0, right: startWidth,
+    top: 0, bottom: 24, width: startWidth, height: 24 });
+  const ev = x => ({ button: 0, pointerId: 1, clientX: x,
+    preventDefault() {}, stopPropagation() {} });
+  for (const l of handle.listeners.pointerdown || []) l.fn(ev(startWidth));
+  for (const l of handle.listeners.pointermove || []) l.fn(ev(startWidth + dx));
+  for (const l of handle.listeners.pointerup || []) l.fn(ev(startWidth + dx));
+}
+
+test('prose width: no size stays auto, Shift+arrows narrow and restore auto', () => {
+  const lines = [...fence(amount).split('\n'), '',
+    ...Flow.source('aa', false, { mode: 'single_line' }).split('\n'), '',
+    ...fence(age).split('\n')];
+  const { cm, editor } = makeFlowEditor(lines);
+  let run = editor._fieldComponentMarks[1];
+  assert.equal(run.flow, true);
+  // Default unchanged: auto width to the row end, no size token.
+  assert.equal(run.wrap.style.flex, '1 1 120px');
+  assert.equal(run.wrap.style.width, 'auto');
+  assert.equal(run.wrap.dataset.layoutSize, 'AUTO');
+  assert.doesNotMatch(cm.getValue(), /frb-markdown-flow[^\n]*size=/);
+  assert.ok(proseHandle(run), 'right-edge bar exists on auto prose');
+  // The bar is discoverable on hover (prose has no frame to focus)
+  // and its painted line sits on the text row.
+  const css = readFileSync(new URL('../markdown_editor.css', import.meta.url), 'utf8');
+  assert.match(css,
+    /\.frb-document-markdown-run:hover>\.frb-layout-resize-handle\{opacity:1\}/);
+  assert.match(css,
+    /\.frb-document-markdown-run>\.frb-layout-resize-handle::after\{top:0\}/);
+  // Shift+Left from a wide auto run steps to the largest class
+  // below the rendered width (600px -> L), not a blind default.
+  run.wrap.getBoundingClientRect = () => ({ left: 0, right: 600, top: 0,
+    bottom: 24, width: 600, height: 24 });
+  proseBarKey(run, 'ArrowLeft', { shiftKey: true });
+  assert.match(cm.getValue(), /<!--frb-markdown-flow mode=single_line size=L\naa\n-->/);
+  run = editor._fieldComponentMarks[1];
+  assert.equal(run.wrap.style.width, '360px');
+  assert.equal(run.wrap.style.flex, '0 0 360px');
+  assert.equal(run.wrap.dataset.layoutSize, 'L');
+  proseBarKey(run, 'ArrowLeft', { shiftKey: true });
+  assert.match(cm.getValue(), /size=M\naa/);
+  run = editor._fieldComponentMarks[1];
+  assert.equal(run.wrap.style.width, '220px');
+  proseBarKey(run, 'ArrowRight', { shiftKey: true });
+  assert.match(cm.getValue(), /size=L\naa/);
+  // Stepping right past L returns to auto: the token disappears,
+  // no size=FULL is written.
+  run = editor._fieldComponentMarks[1];
+  proseBarKey(run, 'ArrowRight', { shiftKey: true });
+  assert.doesNotMatch(cm.getValue(), /frb-markdown-flow[^\n]*size=/);
+  run = editor._fieldComponentMarks[1];
+  assert.equal(run.wrap.style.flex, '1 1 120px');
+  assert.equal(run.wrap.dataset.layoutSize, 'AUTO');
+  // Read-only prose gets no bar.
+  const ro = makeEditor(lines);
+  ro.editor._readonly = true; ro.sync();
+  assert.equal(proseHandle(ro.editor._fieldComponentMarks[1]), null);
+});
+
+test('prose width in a Box: dragging the right edge narrows aa, dragging out restores auto', () => {
+  const date = { type: 'number', dataPath: '$.data', field: 'box_date',
+    caption: '日付（Box内）', size: 'S' };
+  const text = { type: 'number', dataPath: '$.data', field: 'box_text',
+    caption: 'テキスト（Box内）', size: 'M' };
+  const lines = ['<box>', ...fence(date).split('\n'), '',
+    ...Flow.source('aa', false, { mode: 'single_line' }).split('\n'), '',
+    ...fence(text).split('\n'), '</box>'];
+  const { cm, editor } = makeFlowEditor(lines);
+  const entries = () => (editor._boxSurfaces || [])
+    .flatMap(s => s?.currentEntries || []);
+  let run = entries().find(e => e.flow);
+  assert.ok(run, 'aa is a prose object inside the box');
+  assert.equal(run.wrap.style.flex, '1 1 120px', 'auto by default in the box');
+  assert.equal(run.wrap.parentNode,
+    entries().find(e => e.spec?.field === 'box_text').wrap.parentNode,
+    'aa and the next control share the box flow');
+  // Drag the right edge left: 500px auto -> 140px, snaps to S.
+  dragProseBar(run, 500, -360);
+  assert.match(cm.getValue(),
+    /<!--frb-markdown-flow mode=single_line size=S\naa\n-->/,
+    'size token written inside the box, text untouched');
+  run = entries().find(e => e.flow);
+  assert.equal(run.wrap.style.width, '120px');
+  assert.equal(run.wrap.dataset.layoutSize, 'S');
+  // Drag back out past L: auto again, token cleared.
+  dragProseBar(run, 120, 580);
+  assert.doesNotMatch(cm.getValue(), /frb-markdown-flow[^\n]*size=/);
+  run = entries().find(e => e.flow);
+  assert.equal(run.wrap.style.flex, '1 1 120px');
+  assert.equal(run.wrap.dataset.layoutSize, 'AUTO');
+});
+
+test('sized prose keeps its size through text edit and break toggle', () => {
+  const lines = [...fence(amount).split('\n'), '',
+    ...Flow.source('aa', false, { mode: 'single_line', size: 'XS' }).split('\n'), '',
+    ...fence(age).split('\n')];
+  const { cm, editor } = makeFlowEditor(lines);
+  let run = editor._fieldComponentMarks[1];
+  assert.equal(run.wrap.style.width, '80px');
+  // Editing the text must not drop the width.
+  editor._openFlowMarkdown(run, null, 'text-end');
+  editor._inlineEdit.editor._raw = 'bb';
+  editor.commitPendingEdits();
+  assert.match(cm.getValue(), /<!--frb-markdown-flow mode=single_line size=XS\nbb\n-->/);
+  run = editor._fieldComponentMarks[1];
+  assert.equal(run.wrap.style.width, '80px', 'width survives save/reload of the entry');
+  // Enter at the bar breaks after the prose, size kept; Delete joins.
+  proseBarKey(run, 'Enter');
+  assert.match(cm.getValue(),
+    /<!--frb-markdown-flow break-after mode=single_line size=XS\nbb\n-->/);
+  run = editor._fieldComponentMarks[1];
+  assert.equal(run.wrap.nextElementSibling.classList.contains('frb-layout-break'), true);
+  proseBarKey(run, 'Delete');
+  assert.match(cm.getValue(), /<!--frb-markdown-flow mode=single_line size=XS\nbb\n-->/);
+});
+
+test('prose bar keys stay on the bar; rebind after edit does not stack listeners', () => {
+  const lines = [...fence(amount).split('\n'), '',
+    ...Flow.source('aa', false, { mode: 'single_line', size: 'M' }).split('\n'), '',
+    ...fence(age).split('\n')];
+  const { cm, editor } = makeFlowEditor(lines);
+  const run = editor._fieldComponentMarks[1];
+  const before = cm.getValue();
+  editor._openFlowMarkdown(run, null, 'text-end');
+  const input = editor._inlineEdit.editor.cm.getInputField();
+  // Shift+Enter / Shift+Left inside the text editor are text
+  // operations, never a break toggle or a resize.
+  send(editor._inlineEdit.host, 'Enter', { target: input, shiftKey: true });
+  send(editor._inlineEdit.host, 'ArrowLeft', { target: input, shiftKey: true });
+  assert.equal(cm.getValue(), before);
+  editor.commitPendingEdits();
+  assert.equal(cm.getValue(), before);
+  // The session-end preview rebinds the layout; exactly one layout
+  // keydown listener may live on the wrap afterwards.
+  const after = editor._fieldComponentMarks[1];
+  assert.equal(after, run, 'unchanged commit retains the entry');
+  assert.equal((after.wrap.listeners.keydown || []).filter(l => l.capture).length, 1);
+  proseBarKey(after, 'ArrowLeft', { shiftKey: true });
+  assert.match(cm.getValue(), /size=S\naa/, 'one Shift+Left steps exactly once');
+});
+
+test('row spacing tightened: one 6px unit, caption close to input (2026-12-31)', () => {
+  // tamasub (Trial v15): rows inside a Box read too airy -- prose +
+  // date, explicit break, prose + number. Measured with the real CSS
+  // in headless Chromium before the fix: row pitch 82.2px, the blank
+  // between the input and the next row 20px (explicit break = two
+  // 10px row-gap units), caption box 22.1px and input 36.1px because
+  // the document prose line-height (1.7) leaked into the field
+  // components through line-height:inherit. The same control in Form
+  // is caption 16.8px + 4px + input 29px, so the Markdown height was
+  // a place-dependent difference, not the component's own size.
+  // One vertical unit is now 6px everywhere (surface row-gap, frame
+  // interior row-gap, Form field margin), an explicit break reads as
+  // 12px, the caption sits 2px above its input, and a field keeps
+  // its own line-height ratio (1.35, caption 1.4) at the document
+  // font size instead of inheriting the prose ratio.
+  const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const css = read('../markdown_editor.css');
+  assert.match(css, /\.frb-field-widget-group\{[^}]*row-gap:6px/);
+  assert.doesNotMatch(css, /\.frb-field-widget-group\{[^}]*row-gap:10px/);
+  const boxCss = read('../../box_component/box_component.css');
+  assert.match(boxCss, /\.frb-layout-box\{[^}]*row-gap:6px;column-gap:10px[^}]*padding:10px/);
+  const layoutCss = read('../../layout_core/layout_core.css');
+  assert.match(layoutCss, /\.frb-layout-fieldset\{[^}]*row-gap:6px;column-gap:10px[^}]*margin:2px 0;padding:10px 12px 12px/);
+  // Every caption-bearing field component: 2px caption margin, and in
+  // Markdown the component's own line-height ratio, not inherit.
+  for (const [file, field, label] of [
+    ['../../editor_contract/string_field.css', 'frb-string-field', null],
+    ['../../boolean_box/boolean_box.css', 'frb-boolean-field', 'frb-boolean-label'],
+    ['../../combo_box/combo_box.css', 'frb-combo-box-field', 'frb-combo-box-label'],
+    ['../../multi_select/multi_select.css', 'frb-multi-select-field', 'frb-multi-select-label'],
+    ['../../string_array/string_array.css', 'frb-string-array-field', 'frb-string-array-label'],
+    ['../../asset_approval/asset_approval.css', 'frb-asset-approval', 'frb-asset-approval-label'],
+  ]) {
+    const sheet = read(file);
+    assert.match(sheet, /margin:0 0 2px/, file + ' caption margin');
+    assert.doesNotMatch(sheet, /margin:0 0 4px/, file + ' old caption margin');
+    assert.match(sheet, new RegExp(
+      '\\.frb-markdown-editor \\.' + field + '\\{[^}]*line-height:1\\.35[;}]'),
+      file + ' field line-height');
+    assert.doesNotMatch(sheet, /line-height:inherit/,
+      file + ' no prose line-height leak');
+    if (label) assert.match(sheet, new RegExp(
+      '\\.frb-markdown-editor \\.' + field + '>\\.' + label +
+      '\\{font-size:inherit;line-height:1\\.4;?\\}'), file + ' caption line-height');
+  }
+  // String field caption is a bare label element.
+  assert.match(read('../../editor_contract/string_field.css'),
+    /\.frb-markdown-editor \.frb-string-field>label\{font-size:inherit;line-height:1\.4;?\}/);
+  // Boolean toggle size is untouched by the tightening.
+  assert.match(read('../../boolean_box/boolean_box.css'),
+    /\.frb-boolean-toggle\{[^}]*width:38px;height:22px/);
+  // Form native fields share the same unit: 2px caption gap, 6px
+  // between fields (the wrap-row gap the Markdown surface uses).
+  const hostCss = read('../../generic_editor/editor.css');
+  assert.match(hostCss, /\.field\{[^}]*gap:2px;margin-bottom:6px/);
+});
+
+test('box segment prose aligns when the segment is inserted after preview (2026-12-31)', () => {
+  // tamasub (Trial v16 applied): inside a Box, prose beside a captioned
+  // control sat at caption height right after loading, and dropped to
+  // the value row only when the cursor was placed. Measured in
+  // headless Chromium with the real CSS: preview prose top was 20.2px
+  // above the value anchor (caption 18.2px + 2px gap, no margin), the
+  // cursor-path align set marginTop 23px and the prose centred on the
+  // 29.5px anchor. Cause: a frame segment aligned only once, by
+  // requestAnimationFrame right after building the preview. A segment
+  // built for a line CodeMirror has not rendered yet is not connected
+  // at that frame, alignDocumentRows returns without measuring, and
+  // nothing retried when the widget was inserted on scroll. The Body
+  // surface already watches its group with a ResizeObserver; the frame
+  // segment (Box / Fieldset, any depth) must do the same, so insertion
+  // and later size changes align without a cursor.
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  const observers = [];
+  globalThis.ResizeObserver = class {
+    constructor(cb) { this.cb = cb; observers.push(this); }
+    observe(el) { this.el = el; }
+    disconnect() { this.disconnected = true; }
+    fire(width, height) { this.cb([{ contentRect: { width, height } }]); }
+  };
+  try {
+    const inBox = { type: 'number', dataPath: '$.data', field: 'box_age', caption: '数値（Box内）', size: 'M' };
+    const lines = ['<box>',
+      ...Flow.source('aaaa', false, { mode: 'single_line', size: 'XS' }).split('\n'), '',
+      ...fence(inBox).split('\n'), '</box>'];
+    const { cm, editor } = makeEditor(lines);
+    editor._marks = []; editor._classes = []; editor._grids = []; editor._boxFieldEntries = [];
+    const structure = globalThis.FRBMarkdownDocumentStructure(cm.lines, {});
+    const block = [...new Set(structure.layouts.values())][0];
+    editor._layoutPreview(block, cm.lines);
+    const entries = editor._boxSurfaces[0].entries();
+    const run = entries.find(e => e.flow), field = entries.find(e => e.spec);
+    assert.ok(run && field, 'prose and control mounted in the segment');
+    const group = run.wrap.parentNode;
+    assert.equal(field.wrap.parentNode, group);
+    // Geometry as measured: caption 18.2px + 2px gap puts the value
+    // anchor at 20.2px, anchor height 29.5px, prose row 24px.
+    const anchor = new El('div');
+    anchor.parentNode = field.wrap;
+    anchor.getBoundingClientRect = () => ({ left: 100, right: 320, top: 20.2, bottom: 49.7, width: 220, height: 29.5 });
+    const fieldQuery = field.wrap.querySelector.bind(field.wrap);
+    field.wrap.querySelector = sel => sel === '[data-frb-flow-value-anchor]' ? anchor : fieldQuery(sel);
+    field.wrap.getBoundingClientRect = () => ({ left: 100, right: 320, top: 0, bottom: 49.7, width: 220, height: 49.7 });
+    run.wrap.getBoundingClientRect = () => {
+      const top = Number(run.wrap.dataset.flowValueOffset || 0);
+      return { left: 0, right: 80, top, bottom: top + 24, width: 80, height: 24 };
+    };
+    assert.equal(run.wrap.style.marginTop, undefined,
+      'preview align already ran before insertion geometry existed');
+    const observer = observers.find(o => o.el === group);
+    assert.ok(observer, 'segment group is watched for insertion/resize');
+    observer.fire(600, 120);
+    assert.equal(run.wrap.style.marginTop, '23px',
+      'insertion aligns prose to the value row without a cursor');
+    // Same size again: no re-align churn, margin stays.
+    observer.fire(600, 120);
+    assert.equal(run.wrap.style.marginTop, '23px');
+    // Repaint disposal disconnects the watcher with its surface.
+    editor._clearPaint();
+    assert.equal(observer.disconnected, true);
+  } finally {
+    delete globalThis.ResizeObserver;
+  }
+});
+
+test('document find selects the hit characters and F3 steps from anywhere (2026-12-31)', () => {
+  // tamasub (Trial v17): searching aaxxxaa found 1/1 inside a Box
+  // prose object, but nothing showed WHICH characters matched, and
+  // F3 did not visibly move. Cause: a hit inside any widget painted
+  // the whole widget wrap, and the Box frame's opaque surface
+  // covered that paint; F3 was only heard on the editor root while
+  // the bar was open. The current hit must be character-level
+  // (highlight + real selection) on every surface the source search
+  // reaches -- plain text, Box prose, control caption -- and
+  // F3 / Shift+F3 must step from the search bar, the editor, or
+  // outside the editor root, resuming after the bar was closed.
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  const spec = { type: 'number', dataPath: '$.data', field: 'find_age',
+    caption: 'aaxxxaa 数値', size: 'M' };
+  const lines = ['まえ aaxxxaa うしろ', '<box>',
+    ...Flow.source('xx aaxxxaa yy aaxxxaa', false,
+      { mode: 'single_line' }).split('\n'),
+    '</box>', '', ...fence(spec).split('\n')];
+  const { cm, editor, sync } = makeEditor(lines);
+  editor._marks = []; editor._classes = []; editor._grids = [];
+  editor._boxFieldEntries = []; editor._boxSurfaces = [];
+  editor._findWidgets = [];
+  editor._syncFieldComponents(cm.lines,
+    globalThis.FRBMarkdownDocumentStructure(cm.lines, {}));
+  // The registry mock mounts no caption label; the real component
+  // renders one, so stand it in.
+  const control = editor._fieldComponentMarks.find(e => e.spec);
+  const caption = new El('span'); caption.textContent = 'aaxxxaa 数値';
+  control.wrap.append(caption);
+  const box = editor._fieldComponentMarks.find(e => e.box);
+  assert.ok(box && control, 'box and control mounted: '+JSON.stringify(editor._fieldComponentMarks.map(e=>[e.box,e.flow,e.spec?.field])));
+
+  const selections = [];
+  Object.assign(cm, {
+    on() {}, operation: fn => fn(), refresh() {}, scrollTo() {},
+    lineCount: () => cm.lines.length,
+    getSelection: () => '', getScrollInfo: () => ({ left: 0, top: 0 }),
+    getScrollerElement: () => editor.root, scrollIntoView() {},
+    setSelection: (from, to) => selections.push([from, to]),
+    markText: (from, to, opts) => ({ from, to, opts, cleared: false,
+      find() { return this.cleared ? null : { from, to }; },
+      clear() { this.cleared = true; }, changed() {} }),
+  });
+  const docKeys = [];
+  const realAdd = document.addEventListener;
+  document.addEventListener = (name, fn, capture) => {
+    if (name === 'keydown') docKeys.push({ fn, capture: !!capture });
+  };
+  const registry = new Map();
+  globalThis.CSS = { highlights: registry };
+  globalThis.Highlight = class {
+    constructor(...ranges) { this.ranges = ranges; }
+    get size() { return this.ranges.length; }
+  };
+  document.createRange = () => ({
+    setStart(node, offset) { this.startNode = node; this.startOffset = offset; },
+    setEnd(node, offset) { this.endNode = node; this.endOffset = offset; },
+    toString() {
+      return String(this.startNode.textContent ?? '')
+        .slice(this.startOffset, this.endOffset);
+    },
+    getBoundingClientRect: () =>
+      ({ left: 0, right: 50, top: 0, bottom: 20, width: 50, height: 20 }),
+  });
+  const windowSelection = { ranges: [], anchorNode: null,
+    removeAllRanges() { this.ranges = []; this.anchorNode = null; },
+    addRange(range) { this.ranges.push(range); this.anchorNode = range.startNode; } };
+  globalThis.getSelection = () => windowSelection;
+  try {
+    editor._findHits = []; editor._findIndex = -1; editor._findMarks = [];
+    editor._mountFind();
+    editor._findInput.select = () => {};
+    editor._findInput.value = '';
+    editor.openFind();
+    editor._findInput.value = 'aaxxxaa';
+    for (const l of editor._findInput.listeners.input || [])
+      l.fn({ isComposing: false });
+    const original = cm.getValue();
+    assert.equal(editor._findHits.length, 4, 'plain + box prose x2 + caption');
+    assert.equal(editor._findStatus.textContent, '1 / 4');
+    // Character-level assignment on every surface, in source order.
+    assert.deepEqual(editor._findAssignments.map(a =>
+      a.kind === 'text' ? [a.kind, a.start, a.end] : [a.kind]),
+      [['cm'], ['text', 3, 10], ['text', 14, 21], ['text', 0, 7]]);
+    assert.equal(box.wrap.classList.contains('frb-find-current'), false,
+      'the whole Box is not painted');
+    assert.equal(box.wrap.classList.contains('frb-find-hit'), false);
+    assert.equal(registry.get('frb-find-hit')?.size, 3,
+      'non-current widget hits are character highlights');
+    assert.deepEqual(selections.at(-1),
+      [{ line: 0, ch: 3 }, { line: 0, ch: 10 }],
+      'current plain hit is really selected in CodeMirror');
+
+    const f3 = (extra = {}) => {
+      let prevented = false;
+      const event = { key: 'F3', target: document.body, isComposing: false,
+        preventDefault() { prevented = true; }, stopPropagation() {},
+        stopImmediatePropagation() {}, ...extra };
+      for (const l of docKeys) if (l.capture) l.fn(event);
+      return prevented;
+    };
+    assert.ok(docKeys.some(l => l.capture),
+      'F3 is heard at document capture, before ancestor handlers');
+    assert.equal(f3(), true, 'browser F3 is prevented');
+    assert.equal(editor._findStatus.textContent, '2 / 4');
+    assert.equal(registry.get('frb-find-current')?.ranges[0]?.toString(),
+      'aaxxxaa', 'current Box hit is a character highlight');
+    assert.equal(windowSelection.ranges[0]?.toString(), 'aaxxxaa',
+      'current Box hit is really selected');
+    assert.equal(f3({ shiftKey: true }), true);
+    assert.equal(editor._findStatus.textContent, '1 / 4', 'Shift+F3 goes back');
+    f3(); f3(); f3();
+    assert.equal(editor._findStatus.textContent, '4 / 4', 'caption hit');
+    f3();
+    assert.equal(editor._findStatus.textContent, '1 / 4', 'wraps around');
+    // IME composition and modified F3 are not find steps.
+    f3({ isComposing: true }); f3({ ctrlKey: true }); f3({ altKey: true });
+    assert.equal(editor._findStatus.textContent, '1 / 4');
+    // Closing keeps the query: F3 resumes at the next hit without
+    // stealing focus from wherever the user is.
+    editor._closeFind();
+    assert.equal(registry.has('frb-find-hit'), false, 'highlights cleared');
+    const outside = new El('input'); document.body.append(outside);
+    outside.focus();
+    assert.equal(f3({ target: outside }), true);
+    assert.equal(editor._findBar.hidden, false, 'bar reopens');
+    assert.equal(editor._findStatus.textContent, '2 / 4', 'resumes at next');
+    assert.equal(document.activeElement, outside, 'focus is not stolen');
+    assert.equal(cm.getValue(), original, 'find never rewrites the source');
+  } finally {
+    document.addEventListener = realAdd;
+    delete document.createRange;
+    delete globalThis.CSS; delete globalThis.Highlight;
+    delete globalThis.getSelection;
+  }
 });

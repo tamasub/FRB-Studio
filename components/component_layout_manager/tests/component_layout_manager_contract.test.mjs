@@ -68,13 +68,31 @@ test('apply never lets flex shrink the item below its size class', () => {
   assert.equal(full.style.flex,'0 0 100%');
 });
 
-test('auto width grows to the row end with only a wrap floor (prose)', () => {
+test('auto width grows to the row end; a document size fixes it (prose)', () => {
+  // No size token: auto width to the row end, 120px wrap floor
+  // (the 2026-12-30 default, unchanged).
   const wrap=fakeWrap();
-  L.apply(wrap,L.resolve({spec:{size:'S',break_after:true},sizeDefinitions}),true);
+  L.apply(wrap,L.resolve({spec:{break_after:true},sizeDefinitions,autoWidth:true}),true);
   assert.equal(wrap.style.width,'auto');
   assert.equal(wrap.style.flex,'1 1 120px');
   assert.equal(wrap.dataset.layoutSize,'AUTO');
   assert.equal(wrap.classList.contains('frb-layout-break-after'),true);
+  // A document size XS..L fixes the width like a control
+  // (2026-12-31: short prose 'aa' must not push the next control
+  // away). FULL is not a prose width and resolves to auto.
+  const sized=fakeWrap();
+  L.apply(sized,L.resolve({spec:{size:'S'},sizeDefinitions,autoWidth:true}),true);
+  assert.equal(sized.style.width,'120px');
+  assert.equal(sized.style.flex,'0 0 120px');
+  assert.equal(sized.dataset.layoutSize,'S');
+  assert.equal(L.resolve({spec:{size:'FULL'},sizeDefinitions,autoWidth:true}).size,'AUTO');
+  // Stepping: L -> AUTO (clear the size), AUTO -> largest class
+  // below the rendered width, so Shift+Left always narrows.
+  assert.equal(L.stepSize('L',1,{autoWidth:true}),'AUTO');
+  assert.equal(L.stepSize('AUTO',-1,{autoWidth:true,width:600}),'L');
+  assert.equal(L.stepSize('AUTO',-1,{autoWidth:true,width:200}),'S');
+  assert.equal(L.stepSize('AUTO',1,{autoWidth:true,width:600}),'AUTO');
+  assert.equal(L.stepSize('L',1),'FULL','controls keep FULL');
 });
 
 test('drag floor is the XS class, not a narrower CSS floor', () => {
@@ -175,7 +193,7 @@ test('key target classification separates input, control and frame', () => {
 test('wrap capture consumes layout keys before ancestor editors', () => {
   // Capture phase on the wrap: CodeMirror (ancestor) must never see a
   // layout Enter, and the input's own stopPropagation cannot pre-empt it.
-  assert.match(src,/wrap\.addEventListener\('keydown',[\s\S]*?\},true\);/);
+  assert.match(src,/wrap\.addEventListener\('keydown',onKeydown,true\);/);
   assert.match(src,/e\.stopImmediatePropagation/);
   // Clicking/dragging the handle must focus it (preventDefault alone
   // left focus on CodeMirror's hidden textarea).

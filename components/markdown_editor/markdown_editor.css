@@ -222,6 +222,17 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-document-find button:disabled{opacity:.4;cursor:default;}.frb-find-status{white-space:nowrap;font-variant-numeric:tabular-nums;}
 .frb-markdown-editor .frb-find-hit{background:#ffe390!important;color:#272116!important;}
 .frb-markdown-editor .frb-find-current{background:#ffb65c!important;color:#272116!important;}
+/* Character-level find paint inside widgets (Box prose, captions,
+   control text): the CSS Custom Highlight API marks the matched
+   characters themselves, where painting the widget wrap was
+   covered by the Box frame's opaque surface (2026-12-31). */
+::highlight(frb-find-hit){background:#ffe390;color:#272116;}
+::highlight(frb-find-current){background:#ffb65c;color:#272116;}
+/* Whole-widget fallback (a hit with no rendered characters, e.g.
+   on a frame line): an outline stays visible around the frame
+   whose surface covers a background paint. */
+.frb-markdown-editor :is(.frb-source-object,.frb-layout-widget).frb-find-hit{outline:2px solid #ffe390;outline-offset:1px;}
+.frb-markdown-editor :is(.frb-source-object,.frb-layout-widget).frb-find-current{outline:2px solid #ffb65c;outline-offset:1px;}
 /* Keep the insertion rail but align the visible table edge with body text.
    Set --frb-table-indent on a host to opt into a different document indent. */
 .frb-markdown-editor:not(.frb-markdown-compact) > .CodeMirror .frb-document-table-inset{margin-inline-start:calc(var(--frb-table-indent,0px) - 15px);max-width:calc(100% + 15px - var(--frb-table-indent,0px));}
@@ -393,11 +404,13 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 /* Vertical breathing room between document-object rows (2026-12-31):
    the flow had column-gap only, so a box wrapping below its
    neighbour touched that neighbour's bottom border. row-gap gives
-   every visual row the same 10px the frame interiors already use;
-   a break-after spacer is its own flex line, so an explicit break
-   reads as two units (20px) with no extra margin. Form fields are
-   not a field-widget-group, so their spacing is unchanged. */
-.frb-field-widget-group{position:relative;width:100%;white-space:normal;row-gap:10px}
+   every visual row one unit; a break-after spacer is its own flex
+   line, so an explicit break reads as two units with no extra
+   margin. The unit was 10px (explicit break 20px) and rows inside
+   a Box read too airy, so it is 6px now (explicit break 12px) --
+   the same unit the frame interiors and the Form field margin use,
+   so stacked Boxes, wrapped rows and Form rows all separate alike. */
+.frb-field-widget-group{position:relative;width:100%;white-space:normal;row-gap:6px}
 /* Box as a parent (2026-12-30): ordinary prose inside a box segment
    is a full-width chunk of the segment flow; field components and
    prose objects sit in the same flow at their own size/break. */
@@ -423,18 +436,32 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 .frb-document-markdown-run[data-line-mode="single_line"] .frb-md-preview,.frb-document-markdown-run[data-line-mode="single_line"] .frb-md-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;}
 .frb-document-markdown-run[data-line-mode="single_line"] .CodeMirror pre{white-space:pre!important;overflow-wrap:normal!important}
 .frb-document-markdown-run>.frb-flow-markdown-content{min-height:24px;line-height:1.55}
+/* Prose width bar (2026-12-31): prose has no frame and no focus
+   affordance in preview, so hovering the run reveals the same
+   right-edge bar a control shows on focus-within; the painted
+   line sits on the text row (top:0, the low 24px bar), not at
+   the frame bottom a captioned control would use. */
+.frb-document-markdown-run:hover>.frb-layout-resize-handle{opacity:1}
+.frb-document-markdown-run>.frb-layout-resize-handle::after{top:0}
 /* No hover/focus frame either: the mysterious box is gone.
    Specificity must beat .frb-markdown-editor .frb-source-object:hover
    (the rule that kept painting the frame), and object selection
    (Shift+Arrow) still paints, that is a selection, not a frame. */
 .frb-markdown-editor .frb-document-markdown-run:not(.frb-document-object-selected):is(:hover,:focus-within){outline:none;border:0;box-shadow:none}
-/* A replaced source group may have a tall line box. Its native outer
-   caret is never allowed to resemble a full-height resize handle.
-   The cap applies only while the caret is on such a widget line
-   (frb-caret-widget-line, toggled by _paint) and only to this
-   editor's own CodeMirror: the old descendant rule also truncated
-   heading text lines (bar floating above the glyphs, 2026-12-31)
-   and leaked into nested compact editors inside a document. */
+/* Caret height is modest everywhere (2026-12-31): CodeMirror sizes
+   the caret to the whole line box, so a heading line produced a
+   51.7px bar at the 13px document base -- laughably tall, and at
+   odds with the low 24px-class caret beside controls. Every
+   editor's own caret is capped at 1.85em of the body size (24px at
+   13px): it covers heading glyphs without spanning the heading
+   row's padding, and body-text carets (22.1px document, 20.1px
+   compact) sit below the cap, unchanged. The child chain scopes
+   the cap to this editor's own CodeMirror, so a nested compact
+   editor gets exactly one cap, its own. A replaced source group
+   may have a tall line box; while the caret is on such a widget
+   line (frb-caret-widget-line, toggled by _paint) the lower 1.7em
+   cap applies, so it never resembles a full-height resize handle. */
+.frb-markdown-editor>.CodeMirror>.CodeMirror-scroll>.CodeMirror-sizer>div>.CodeMirror-lines>div>.CodeMirror-cursors>.CodeMirror-cursor{max-height:1.85em}
 .frb-markdown-editor.frb-caret-widget-line>.CodeMirror>.CodeMirror-scroll>.CodeMirror-sizer>div>.CodeMirror-lines>div>.CodeMirror-cursors>.CodeMirror-cursor{max-height:1.7em}
 /* Expand joins the cluster row at the cluster's own button size,
    not the 20px floating size, so the row aligns (2026-12-31). */

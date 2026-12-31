@@ -2,6 +2,10 @@
 (function (global) {
   'use strict';
   const pos = (line, ch) => ({line, ch});
+  // The editor whose document find was last used: F3 resumes there
+  // even with focus outside its root, and only it paints the
+  // shared CSS highlights.
+  let findOwner=null;
   const normalized = s => s.replace(/\r\n|\r/g, '\n');
   const trimAscii=s=>s.replace(/^[ \t]+|[ \t]+$/g,'');
   const {fenceInfo,escaped,inlineTokens,horizontalRule,listInfo,listMarker,listSymbol,columns}=global.FRBMarkdownCore;
@@ -207,7 +211,10 @@
     const tokens=[FLOW_NAME];
     if(breakAfter)tokens.push('break-after');
     if(settings.mode)tokens.push('mode='+mode);
-    if(settings.size)tokens.push('size='+settings.size);
+    /* size=FULL is never written for prose: auto width (no token)
+     * is the widest prose state, and a 100% basis would push the
+     * next object to the next line (2026-12-31). */
+    if(settings.size&&settings.size!=='FULL')tokens.push('size='+settings.size);
     return '<!--'+tokens.join(' ')+'\n'+escapeFlowText(text)+'\n-->';
   }
   // Lines claimed by another block (real comment, layout, note, html,
@@ -405,7 +412,7 @@
   class MarkdownEditor {
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
-      this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
+      this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._findAssignments=[]; this._findClassed=[]; this._findLastHit=null; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
       this._codeFences=new Map();this._detailsState=new Map();this._boxFieldEntries=[];this._boxSurfaces=[];this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
       if(options.documentLayout!==undefined&&!this.depth){
@@ -622,8 +629,14 @@
       if(!this.options.compact)this._mountFind();
       this.setTheme(this._theme);this.setEnabled(this._enabled);this._paint();return this;
     }
-    // Document-local find. Search the full source (not only CM's mounted viewport),
-    // without changing the caret, selection, source or undo history.
+    // Document-local find. Search the full source (not only CM's
+    // mounted viewport), without changing the source or undo
+    // history. Every hit is painted at character level and the
+    // current hit is selected (2026-12-31): a hit inside a widget
+    // used to paint the whole widget wrap, which the Box frame's
+    // opaque surface covered, so searching prose inside a Box
+    // showed 1/1 with nothing visibly marked and F3 looked dead.
+    _findRegex(query){return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu');}
     _mountFind(){
       const bar=this._findBar=document.createElement('div');bar.className='frb-document-find';bar.hidden=true;bar.setAttribute('role','search');
       const input=this._findInput=document.createElement('input');input.type='text';input.placeholder='文書内を検索…';input.setAttribute('aria-label','文書内検索');
@@ -634,25 +647,206 @@
       input.addEventListener('input',e=>{if(!e.isComposing)this._scanFind(true);});input.addEventListener('compositionend',()=>this._scanFind(true));
       this.root.addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;const mod=e.ctrlKey||e.metaKey;
         if(mod&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();e.stopPropagation();this.openFind();}
-        else if(!bar.hidden&&((e.key==='F3'&&!mod&&!e.altKey)||(e.target===input&&e.key==='Enter'))){e.preventDefault();e.stopPropagation();this._stepFind(e.shiftKey?-1:1);}
+        else if(!bar.hidden&&e.target===input&&e.key==='Enter'){e.preventDefault();e.stopPropagation();this._stepFind(e.shiftKey?-1:1);}
         else if(!bar.hidden&&bar.contains(e.target)&&e.key==='Escape'){e.preventDefault();e.stopPropagation();this._closeFind();}
       },true);
+      /* F3 / Shift+F3 step from anywhere -- search bar, editor,
+       * a control inside a Box, or a Form field outside this root
+       * -- so the handler hears at document capture, before any
+       * ancestor or layout-manager handler can take the key, and
+       * the browser/WebView find never opens. With the bar closed
+       * it resumes the remembered query at the next/previous hit
+       * without stealing focus; with no query yet it opens the bar
+       * when focus is in this editor. A dialog or the context menu
+       * keeps its own keys, and IME composition is never a step. */
+      this._findKeyHandler=e=>{
+        if(e.key!=='F3'||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+        if(findOwner&&findOwner!==this)return;
+        if(this._contextPopup||e.target?.closest?.('dialog,[role="dialog"],[aria-modal="true"]'))return;
+        const step=e.shiftKey?-1:1;
+        if(!bar.hidden){e.preventDefault();e.stopPropagation();this._stepFind(step);}
+        else if(input.value&&findOwner===this){e.preventDefault();e.stopPropagation();this._resumeFind(step);}
+        else if(this.root.contains(e.target)){e.preventDefault();e.stopPropagation();this.openFind();}
+      };
+      document.addEventListener('keydown',this._findKeyHandler,true);
       this.cm.on('changes',()=>{if(!bar.hidden)this._scanFind(false);});
     }
-    openFind(){if(!this._findBar)return;try{this.commitPendingEdits();}catch{return;}const selected=this.cm.getSelection();this._findBar.hidden=false;this.root.classList.add('frb-find-open');if(selected&&!selected.includes('\n'))this._findInput.value=selected;this._findInput.focus({preventScroll:true});this._findInput.select();this.cm.refresh();this._scanFind(true);}
-    _closeFind(){if(!this._findBar||this._findBar.hidden)return;const scroll=this.cm.getScrollInfo();this._findBar.hidden=true;this.root.classList.remove('frb-find-open');this._findHits=[];this._findIndex=-1;this._paintFind();this.cm.refresh();this.focus();this.cm.scrollTo(scroll.left,scroll.top);}
-    _scanFind(reveal){if(!this._findBar||this._findBar.hidden)return;const cm=this.cm,query=this._findInput.value,previous=this._findHits[this._findIndex];this._findHits=[];
-      if(query){const re=new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'giu');for(let line=0;line<cm.lineCount();line++){const text=cm.getLine(line);for(const m of text.matchAll(re))this._findHits.push({from:pos(line,m.index),to:pos(line,m.index+m[0].length)});}}
-      const base=reveal?cm.getCursor():previous?.from||cm.getCursor();let i=this._findHits.findIndex(h=>h.from.line>base.line||h.from.line===base.line&&h.from.ch>=base.ch);this._findIndex=this._findHits.length?Math.max(0,i):-1;this._paintFind();if(reveal)this._revealFind();
+    openFind(){if(!this._findBar)return;try{this.commitPendingEdits();}catch{return;}findOwner=this;const selected=this.cm.getSelection();this._findBar.hidden=false;this.root.classList.add('frb-find-open');if(selected&&!selected.includes('\n'))this._findInput.value=selected;this._findInput.focus({preventScroll:true});this._findInput.select();this.cm.refresh();this._scanFind(true,this.cm.getCursor('from'));}
+    _closeFind(){if(!this._findBar||this._findBar.hidden)return;const scroll=this.cm.getScrollInfo();this._findLastHit=this._findHits[this._findIndex]||this._findLastHit;this._findBar.hidden=true;this.root.classList.remove('frb-find-open');this._findHits=[];this._findIndex=-1;this._paintFind();this.cm.refresh();this.focus();this.cm.scrollTo(scroll.left,scroll.top);}
+    _resumeFind(step){
+      try{this.commitPendingEdits();}catch{return;}
+      findOwner=this;this._findBar.hidden=false;this.root.classList.add('frb-find-open');this.cm.refresh();
+      const exact=this._scanFind(false,this._findLastHit?.from),n=this._findHits.length;
+      if(!n)return;
+      if(exact)this._stepFind(step);
+      else{/* The remembered hit is gone: the scan already landed
+              on the next hit, so only a backward step moves. */
+        if(step<0)this._findIndex=(this._findIndex-1+n)%n;
+        this._paintFind();this._revealFind();}
     }
-    _stepFind(step){const n=this._findHits.length;if(!n)return;this._findIndex=(this._findIndex+step+n)%n;this._paintFind();this._revealFind();}
+    _scanFind(reveal,basePos){if(!this._findBar||this._findBar.hidden)return false;const cm=this.cm,query=this._findInput.value,previous=this._findHits[this._findIndex];this._findHits=[];
+      if(query){const re=this._findRegex(query);for(let line=0;line<cm.lineCount();line++){const text=cm.getLine(line);for(const m of text.matchAll(re))this._findHits.push({from:pos(line,m.index),to:pos(line,m.index+m[0].length)});}}
+      /* Refining the query stays at the current hit instead of
+       * jumping back to the caret, which the selection below has
+       * already moved onto that hit. */
+      const base=basePos||previous?.from||cm.getCursor();let i=this._findHits.findIndex(h=>h.from.line>base.line||h.from.line===base.line&&h.from.ch>=base.ch);this._findIndex=this._findHits.length?Math.max(0,i):-1;this._paintFind();if(reveal)this._revealFind();
+      const hit=this._findHits[this._findIndex];
+      return !!hit&&hit.from.line===base.line&&hit.from.ch===base.ch;
+    }
+    _stepFind(step){
+      /* Stepping settles an open prose/segment edit first, like
+       * opening find does: painting or selecting inside the edit
+       * host would fight the session, and a failed commit must
+       * not move the search. */
+      if(this._inlineEdit){try{this.commitPendingEdits();}catch{return;}}
+      const n=this._findHits.length;if(!n)return;this._findIndex=(this._findIndex+step+n)%n;this._paintFind();this._revealFind();}
     _findWidget(hit){return this._findWidgets.find(w=>hit.from.line>=w.block.start&&hit.from.line<=w.block.end);}
     _findTarget(widget,hit){const {block,wrap}=widget;if(block.rows&&!block.rich){const r=hit.from.line===block.start?0:hit.from.line-block.start-1;if(hit.from.line!==block.start+1){const c=block.rows[r]?.findIndex(v=>hit.from.ch>=v.start&&hit.from.ch<v.end);if(c>=0){const cell=wrap.querySelector(`.frb-grid-table > :is(thead,tbody) > tr > [data-row="${r}"][data-col="${c}"]`);if(cell)return cell;}}}return wrap;}
-    _paintFind(){if(!this.cm)return;const cm=this.cm;cm.operation(()=>{for(const m of this._findMarks)m.clear();this._findMarks=[];for(const w of this._findWidgets){w.wrap.classList.remove('frb-find-hit','frb-find-current');w.wrap.querySelectorAll('.frb-find-hit,.frb-find-current').forEach(n=>n.classList.remove('frb-find-hit','frb-find-current'));}if(this._findBar?.hidden)return;
-      this._findHits.forEach((hit,i)=>{const cls=i===this._findIndex?'frb-find-current':'frb-find-hit',w=this._findWidget(hit);if(w)this._findTarget(w,hit).classList.add(cls);else this._findMarks.push(cm.markText(hit.from,hit.to,{className:cls}));});});
+    /* A hit on a marker/frame line (the flow comment, <box>) has
+     * no rendered characters; it must not consume a rendered
+     * occurrence that belongs to a later hit in the same widget. */
+    _findEligible(widget,hit){
+      const {block,entry}=widget;
+      if(entry?.flow)return hit.from.line>block.start&&hit.from.line<block.end;
+      if(entry?.box||block.kind==='box'||block.kind==='fieldset'){
+        if(block.legend&&hit.from.line===block.legend.line)return true;
+        return hit.from.line>block.start&&hit.from.line<block.end;
+      }
+      return true;
+    }
+    /* Rendered occurrences of the query inside one widget target,
+     * in DOM order: text nodes, control values and placeholders.
+     * Source hits in the same target are assigned to them in
+     * source order, which is the order the surface renders in
+     * (caption, value, Box prose...). Chrome that is not document
+     * text -- the component cluster, resize bar, caret overlay, a
+     * nested editor -- never counts as an occurrence. */
+    _findCandidates(root,query){
+      const out=[];if(!query||!root)return out;
+      const re=this._findRegex(query);
+      const excluded=el=>['frb-component-controls','frb-layout-resize-handle',
+        'frb-document-find','frb-comment-hidden','frb-flow-caret-overlay',
+        'CodeMirror'].some(c=>el.classList?.contains(c));
+      const addText=(node,text)=>{if(!text)return;re.lastIndex=0;
+        for(const m of text.matchAll(re))
+          out.push({kind:'text',node,start:m.index,end:m.index+m[0].length});};
+      const walk=node=>{
+        if(!node||node===this._findBar)return;
+        if(node.nodeType===3){addText(node,node.nodeValue);return;}
+        const tag=node.tagName;if(!tag)return;
+        if(node!==root&&(excluded(node)||node.hidden||
+          node.getAttribute?.('aria-hidden')==='true'))return;
+        if(tag==='SCRIPT'||tag==='STYLE')return;
+        if(tag==='INPUT'||tag==='TEXTAREA'){
+          if(['checkbox','radio','file'].includes(node.type))return;
+          re.lastIndex=0;let found=false;
+          for(const m of String(node.value??'').matchAll(re)){found=true;
+            out.push({kind:'input',el:node,start:m.index,end:m.index+m[0].length});}
+          if(!found&&node.placeholder){re.lastIndex=0;
+            for(const m of String(node.placeholder).matchAll(re))
+              out.push({kind:'input',el:node,start:null,end:null});}
+          return;
+        }
+        if(tag==='SELECT'){
+          const text=node.options?.[node.selectedIndex]?.textContent||'';
+          re.lastIndex=0;
+          for(const m of text.matchAll(re))
+            out.push({kind:'input',el:node,start:null,end:null});
+          return;
+        }
+        const children=node.childNodes?.length?node.childNodes:node.children;
+        if(children?.length){for(const child of children)walk(child);return;}
+        addText(node,node.textContent);
+      };
+      walk(root);return out;
+    }
+    _paintFind(){if(!this.cm)return;const cm=this.cm;
+      for(const el of this._findClassed||[])el.classList?.remove('frb-find-hit','frb-find-current');
+      this._findClassed=[];this._findAssignments=[];
+      const registry=global.CSS?.highlights;
+      const ownRegistry=!!registry&&(findOwner===this||!findOwner);
+      cm.operation(()=>{
+        for(const m of this._findMarks)m.clear();this._findMarks=[];
+        for(const w of this._findWidgets){w.wrap.classList.remove('frb-find-hit','frb-find-current');w.wrap.querySelectorAll('.frb-find-hit,.frb-find-current').forEach(n=>n.classList.remove('frb-find-hit','frb-find-current'));}
+        if(this._findBar?.hidden)return;
+        const query=this._findInput.value,groups=new Map();
+        this._findHits.forEach((hit,i)=>{
+          const w=this._findWidget(hit);
+          if(!w){this._findAssignments[i]={kind:'cm',hit};return;}
+          const target=this._findTarget(w,hit);
+          if(!groups.has(target))groups.set(target,{target,items:[]});
+          groups.get(target).items.push({hit,i,eligible:this._findEligible(w,hit)});
+        });
+        for(const {target,items} of groups.values()){
+          const candidates=items.some(x=>x.eligible)?this._findCandidates(target,query):[];
+          let next=0;
+          for(const {hit,i,eligible} of items){
+            const candidate=eligible?candidates[next++]:null;
+            this._findAssignments[i]=candidate?{...candidate,hit,target}
+              :{kind:'element',hit,target,el:target};
+          }
+        }
+        const canHighlight=!!(ownRegistry&&global.Highlight&&document.createRange);
+        const hitRanges=[],currentRanges=[];
+        this._findAssignments.forEach((a,i)=>{
+          const cls=i===this._findIndex?'frb-find-current':'frb-find-hit';
+          if(a.kind==='cm'){this._findMarks.push(cm.markText(a.hit.from,a.hit.to,{className:cls}));return;}
+          if(a.kind==='text'&&canHighlight){
+            const range=document.createRange();
+            range.setStart(a.node,a.start);range.setEnd(a.node,a.end);a.range=range;
+            (i===this._findIndex?currentRanges:hitRanges).push(range);return;
+          }
+          /* No Highlight API (or a control/whole-widget fallback):
+           * paint the smallest element that holds the characters,
+           * never the whole Box/control wrap when narrower exists. */
+          const el=a.kind==='text'?(a.node.parentNode||a.target):a.el;
+          el.classList.add(cls);this._findClassed.push(el);
+        });
+        if(ownRegistry){
+          if(hitRanges.length)registry.set('frb-find-hit',new global.Highlight(...hitRanges));
+          else registry.delete('frb-find-hit');
+          if(currentRanges.length)registry.set('frb-find-current',new global.Highlight(...currentRanges));
+          else registry.delete('frb-find-current');
+        }
+      });
+      if(this._findBar?.hidden&&ownRegistry){
+        registry.delete('frb-find-hit');registry.delete('frb-find-current');
+      }
       if(this._findStatus){const n=this._findHits.length;this._findStatus.textContent=this._findInput.value?`${this._findIndex+1} / ${n}`:'';this._findPrev.disabled=this._findNext.disabled=!n;}
     }
-    _revealFind(){const hit=this._findHits[this._findIndex];if(!hit)return;const w=this._findWidget(hit);this.cm.scrollIntoView(w?pos(w.block.start,0):hit.from,35);if(w){const target=this._findTarget(w,hit);if(target.isConnected){const inner=target.closest('.frb-grid-scroll');if(inner)global.FRBTableEditor.revealInViewport(inner,target);const sc=this.cm.getScrollerElement(),a=target.getBoundingClientRect(),b=sc.getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom){const info=this.cm.getScrollInfo();this.cm.scrollTo(null,info.top+a.top-b.top-35);}}}}
+    _revealFind(select=true){
+      const hit=this._findHits[this._findIndex];if(!hit)return;
+      const w=this._findWidget(hit),a=this._findAssignments?.[this._findIndex];
+      this.cm.scrollIntoView(w?pos(w.block.start,0):hit.from,35);
+      const target=a?.target||(w?this._findTarget(w,hit):null);
+      if(target?.isConnected){
+        const inner=target.closest('.frb-grid-scroll');
+        if(inner)global.FRBTableEditor.revealInViewport(inner,target);
+        const rangeRect=a?.range?.getBoundingClientRect?.();
+        const rect=rangeRect&&(rangeRect.width||rangeRect.height)?rangeRect:target.getBoundingClientRect();
+        const sc=this.cm.getScrollerElement(),b=sc.getBoundingClientRect();
+        if(rect.top<b.top||rect.bottom>b.bottom){
+          const info=this.cm.getScrollInfo();
+          this.cm.scrollTo(null,info.top+rect.top-b.top-35);
+        }
+      }
+      if(!select)return;
+      /* The current hit is really selected, on the surface it
+       * lives on, without moving focus out of the search bar:
+       * CodeMirror selection for plain text, document selection
+       * for rendered widget text, value selection for a control.
+       * Number/date inputs reject selection ranges; their paint
+       * above still marks the control. */
+      try{
+        if(a?.kind==='cm'||!w)this.cm.setSelection(hit.from,hit.to);
+        else if(a?.kind==='text'&&a.range){
+          const selection=global.getSelection?.();
+          if(selection){selection.removeAllRanges();selection.addRange(a.range);}
+        }else if(a?.kind==='input'&&a.start!=null&&
+          (a.el.tagName==='TEXTAREA'||['text','search','url','tel','password'].includes(a.el.type)))
+          a.el.setSelectionRange(a.start,a.end);
+      }catch{}
+    }
     // Capture the selected text's visible geometry before the menu takes focus.
     _selectedPathOrigin(selection){
       const cm=this.cm,a=cm.cursorCoords(selection.from,'window'),b=cm.cursorCoords(selection.to,'window');
@@ -1090,8 +1284,10 @@
       return entry;
     }
     /* One prose-object binding on any surface: no frame, no
-     * settings button, auto width; clicking edits it in place
-     * through the shared document caret. */
+     * settings button; clicking edits it in place through the
+     * shared document caret. Width is the common layout bar:
+     * no size token is auto width to the row end, a size token
+     * (XS..L) fixes it like a control (2026-12-31). */
     _bindFlowEntry(entry){
       const wrap=entry.wrap;
       wrap.className='frb-document-markdown-run';
@@ -1247,6 +1443,35 @@
       }
       proseChunk(segLines.slice(cursor).join('\n'));
       const align=()=>global.FRBComponentLayoutManager?.alignDocumentRows?.(container);
+      /* Align on insertion and on later size changes, not only on the
+       * next frame (2026-12-31): a segment preview is built for every
+       * frame in the document, including lines CodeMirror has not
+       * rendered yet, so at rAF time the container may still be
+       * disconnected and alignDocumentRows measures nothing. When the
+       * widget is inserted on scroll, prose beside a captioned control
+       * then sat at caption height until a cursor placement aligned
+       * it. The Body surface already watches its group this way; the
+       * frame segment (Box / Fieldset, any depth) is the same surface
+       * and gets the same watcher. Height growth after aligning must
+       * reach the parent mark, hence notify on a real size change. */
+      node._frbSegmentRowObserver?.disconnect();
+      node._frbSegmentRowObserver=null;
+      if(global.ResizeObserver){
+        let previousWidth=-1,previousHeight=-1;
+        const observer=new global.ResizeObserver(records=>{
+          const width=records[0]?.contentRect?.width;
+          const height=records[0]?.contentRect?.height;
+          if(width===previousWidth&&height===previousHeight)return;
+          previousWidth=width;previousHeight=height;
+          align();
+          const cursor=this._inlineEdit;
+          if(cursor?.host?.parentNode===container&&cursor.host.classList.contains('frb-flow-caret-overlay'))
+            global.FRBComponentLayoutManager?.positionDocumentCaret?.(cursor.host,cursor.flowEntry.wrap,cursor.flowSide);
+          if(container.isConnected)notify?.();
+        });
+        node._frbSegmentRowObserver=observer;
+        observer.observe(container);
+      }
       if(global.requestAnimationFrame)global.requestAnimationFrame(align);else align();
       notify?.();
       return true;
@@ -1409,6 +1634,8 @@
         };
         let boxItems=false;
         const disposeInterior=()=>{
+          node._frbSegmentRowObserver?.disconnect();
+          node._frbSegmentRowObserver=null;
           for(const entry of [...(this._boxFieldEntries||[])])
             if(node.contains?.(entry.wrap))this._disposeBoxFieldEntry(entry);
           node._boxEntries=[];
@@ -1824,7 +2051,7 @@
     _applyState(){if(!this.cm)return;this.cm.setOption('readOnly',!this._enabled?'nocursor':this._readonly);this.root.classList.toggle('frb-disabled',!this._enabled);for(const p of this.root.querySelectorAll('.frb-component-picker'))p.disabled=this._readonly||!this._enabled;this._dirtyPaint=true;this._paint();}
     focus(){if(this._enabled)this.cm?.focus();}
     blur(){this.cm?.getInputField().blur();}
-    resize(){this.cm?.refresh();if(this._findBar&&!this._findBar.hidden)this._revealFind();}
+    resize(){this.cm?.refresh();if(this._findBar&&!this._findBar.hidden)this._revealFind(false);}
     setListSymbols(symbols){this.commitPendingEdits();this.options.listSymbols=Array.isArray(symbols)?symbols.slice():undefined;this._dirtyPaint=true;this._paint();}
     /* Frame border on/off is per frame (border-off token on the
      * opening line, written through _frameBorderPort); there is no
@@ -1842,7 +2069,7 @@
     on(event,handler){if(!this._events.has(event))this._events.set(event,new Set());this._events.get(event).add(handler);return ()=>this.off(event,handler);}
     off(event,handler){this._events.get(event)?.delete(handler);}
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
-    destroy(){if(this.cm){this._inlineEdit?.dispose();document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
+    destroy(){if(this.cm){this._inlineEdit?.dispose();document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();if(this._findKeyHandler)document.removeEventListener('keydown',this._findKeyHandler,true);if(findOwner===this){global.CSS?.highlights?.delete('frb-find-hit');global.CSS?.highlights?.delete('frb-find-current');findOwner=null;}this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
     _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
     _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){if(entry.box)this._disposeBoxInner?.(entry.wrap);entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}}this._fieldComponentMarks=[];}
     _syncFieldComponents(lines,structure){
@@ -1898,7 +2125,7 @@
         g.signature=JSON.stringify(g.items.map(c=>[c.gapBefore,c.raw]));}
       const retained=[],retainedSet=new Set();
       const specKeyOf=spec=>spec?`${spec.dataPath??'$'}|${spec.field??''}|${spec.type??''}`:null;
-      const keep=(entry,block)=>{retained.push(entry);retainedSet.add(entry);this._findWidgets.push({block,wrap:entry.wrap});};
+      const keep=(entry,block)=>{retained.push(entry);retainedSet.add(entry);this._findWidgets.push({block,wrap:entry.wrap,entry});};
       const oldBySignature=new Map();
       for(const entry of this._fieldComponentMarks||[]){
         if(!oldBySignature.has(entry.groupSignature))oldBySignature.set(entry.groupSignature,new Map());
@@ -2049,9 +2276,12 @@
     }
     _applyFlowLayout(entry,patch){
       const surface=entry.surface||this._bodySurface();
-      const before=surface.entries(),occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
+      /* Prose entries carry no specKey; their identity key is the
+       * text, exactly as _openDocumentBoundary resolves them. */
+      const keyOf=e=>e.specKey||('flow:'+(e.text??''));
+      const before=surface.entries(),occ=before.slice(0,before.indexOf(entry)).filter(e=>keyOf(e)===keyOf(entry)).length;
       this.commitPendingEdits();
-      const target=surface.entries().filter(e=>e.specKey===entry.specKey)[occ];
+      const target=surface.entries().filter(e=>keyOf(e)===keyOf(entry))[occ];
       if(!target?.canEdit?.())return;
       /* A layout patch rewrites the source and the repaint rebuilds
        * the entry, dropping focus to the body: Enter at a box bar
@@ -2088,6 +2318,19 @@
          * layout core's token writer; content is never rewritten. */
         const next=global.FRBLayoutCore.withLayout(target.raw,patch);
         if(next!==target.raw){target.replace(next);restoreFocus();}
+        return;
+      }
+      if(target.flow){
+        /* The patch lands on the opening line tokens only; the
+         * prose text is rewritten byte-identical. size null (or a
+         * legacy FULL) is auto width: the token is dropped. */
+        const size='size' in patch?patch.size:target.size;
+        const nextSize=size&&size!=='FULL'?size:undefined;
+        const breakAfter='break_after' in patch?patch.break_after===true:target.breakAfter;
+        const currentSize=target.size&&target.size!=='FULL'?target.size:undefined;
+        if(nextSize===currentSize&&breakAfter===target.breakAfter)return;
+        target.replace(flowSource(target.text,breakAfter,{mode:target.mode,size:nextSize}));
+        restoreFocus();
         return;
       }
       const spec=target.spec;
@@ -2259,12 +2502,28 @@
     }
     _bindMarkdownRunLayout(entry){
       const manager=global.FRBComponentLayoutManager;if(!manager)return;
-      /* Auto width (2026-12-30): prose stretches to the right end
-       * of its row segment instead of carrying a size class, so
-       * there is no resize handle and no size to persist. The bind
-       * only keeps the break-after spacer in sync. */
-      entry.layout=manager.bind(entry.wrap,{spec:{break_after:entry.breakAfter},
-        autoWidth:true,resizable:{width:false,height:false},readOnly:entry.readOnly});
+      /* Prose width (2026-12-31): the same right-edge bar as a
+       * control/Box, on every surface. No size token keeps the
+       * 2026-12-30 auto width (stretch to the row end); dragging
+       * the bar in, or Shift+Left on it, writes the existing
+       * size= token (XS..L) so short prose ('aa') stops pushing
+       * the next control away; dragging/stepping back out past L
+       * clears the token to auto. The bar keys (Enter break,
+       * Delete join, arrows to the document caret, typing starts
+       * prose after) are the control bar's, through the same
+       * ports; keys inside the prose text editor stay text keys
+       * (the manager scopes auto-width layout keys to the bar). */
+      const host=this.options.fieldComponentHost;
+      entry.layout=manager.bind(entry.wrap,{
+        spec:{size:entry.size,break_after:entry.breakAfter},
+        sizeDefinitions:host?.sizeDefinitions??null,
+        autoWidth:true,resizable:{width:true,height:false},
+        readOnly:entry.readOnly||!entry.canEdit?.(),
+        onDocumentBoundary:direction=>this._fieldBoundary(entry,direction),
+        onDocumentVertical:(direction,goalX)=>this._fieldVertical(entry,direction,goalX),
+        onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
+        onResizeLive:()=>entry.surface?.notify(entry),
+        onLayout:patch=>this._applyFlowLayout(entry,patch)});
     }
     _queueDocumentBoundary(){
       if(!this.options.fieldComponentHost||(this.depth&&!this.options.nestedFieldComponents)||this._mode!=='live-preview'||this._readonly||!this._enabled||this._inlineEdit||this._boundaryQueued)return;
@@ -2308,7 +2567,7 @@
     }
     _sourceWithDocumentBreak(entry,broken){
       if(entry.box)return global.FRBLayoutCore.withLayout(entry.raw,{break_after:broken});
-      if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode});
+      if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode,size:entry.size});
       const spec={...entry.spec};if(broken)spec.break_after=true;else delete spec.break_after;
       return global.FRBFieldRegistry.source(spec);
     }
@@ -2700,7 +2959,11 @@
       };
       host.addEventListener('paste',paste,true);
       const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.removeEventListener('paste',paste,true);clearObjectSelection();host.classList.remove('frb-document-markdown-active');};
-      const source=(value,broken)=>flowSource(value,broken,{mode});
+      /* Rewriting this run keeps its width; a run born in this
+       * session (draft, split tail, inserted blank row) starts
+       * auto, the prose default. */
+      const source=(value,broken,keepSize=!isDraft)=>
+        flowSource(value,broken,{mode,size:keepSize?entry.size:undefined});
       const session=this._startInline(host,editor,()=>{
         const value=editor.getValue();
         if(!entry.canEdit())throw Error('編集中の文書が変わりました。文章を確定できません。');
@@ -2717,7 +2980,7 @@
           if(!operation.value&&entry.flow&&entry.text==='')return ()=>entry.replace('');
           return ()=>entry.replace(originalWithBreak(operation.value));
         }
-        const parts=operation?.kind==='blank-row'?[source('',true)]:operation?.kind==='split'?[source(operation.head,true),...(operation.tail?[source(operation.tail,runBreak)]:[])]:value!==''?[source(value,runBreak)]:[];
+        const parts=operation?.kind==='blank-row'?[source('',true,false)]:operation?.kind==='split'?[source(operation.head,true),...(operation.tail?[source(operation.tail,runBreak,false)]:[])]:value!==''?[source(value,runBreak)]:[];
         const result=parts.join('\n\n');
         if(isDraft){
           if(!result)return null;
@@ -2844,6 +3107,11 @@
      * never grows holes across paints and ordinal identity (the
      * caret's re-resolution key) stays dense and stable. */
     _retainBoxSurfaces(keep){
+      for(const surface of this._boxSurfaces||[])
+        if(surface&&!keep(surface)){
+          surface.node?._frbSegmentRowObserver?.disconnect();
+          if(surface.node)surface.node._frbSegmentRowObserver=null;
+        }
       const kept=(this._boxSurfaces||[]).filter(surface=>surface&&keep(surface));
       kept.forEach((surface,i)=>{surface.ordinal=i;
         if(surface.node)surface.node._boxSurfaceOrdinal=i;});
@@ -3029,13 +3297,15 @@
       this._markWidget(block,lines,wrap);
       if(pending){this._pendingTable=null;if(pending.restore){queueMicrotask(()=>{if(grid.root.isConnected)grid.focus();});}}
     }
-    /* The low caret cap is for replaced-widget lines only
-     * (2026-12-31): on a text line the caret must span that line's
-     * own box -- a heading line includes its larger font and
-     * padding, so capping it at the body line height left the
-     * green bar floating above the glyphs. Widget lines (frame,
-     * table, html, comment, field-component group, properties)
-     * keep the low bar so it never resembles a resize handle. */
+    /* Caret caps live in markdown_editor.css (2026-12-31): every
+     * editor's own caret is capped at a modest 1.85em of the body
+     * size, because a heading line box made a 51.7px bar. This
+     * predicate only adds the lower 1.7em cap while the caret is
+     * on a replaced-widget line (frame, table, html, comment,
+     * field-component group, properties), so that bar never
+     * resembles a resize handle. Heading sizes themselves are
+     * unified with the preview, so the capped bar still covers
+     * the glyphs instead of floating above them. */
     _caretOnWidgetLine(structure,logosLines,properties){
       const line=this.cm.getCursor().line;
       if(properties&&line<=properties.end)return true;
