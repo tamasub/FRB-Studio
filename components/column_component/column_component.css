@@ -1,1 +1,3 @@
-.frb-layout-column{display:flex;flex-direction:column;gap:10px;min-width:0;}
+/* Column places its children horizontally (left to right), wrapping when narrow. */
+.frb-layout-column{display:flex;gap:10px;align-items:stretch;min-width:0;flex-wrap:wrap;}
+.frb-layout-column>*{flex:1 1 140px;min-width:0;}

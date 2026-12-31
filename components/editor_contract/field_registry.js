@@ -107,21 +107,26 @@ function source(spec){
 }
 // Lines already claimed by another block (real comment, layout, note,
 // html, table) are not scanned: a component-looking line inside one of
-// those is its content, not a top-level field. Box is the one parent
-// that may hold field components (2026-12-30, Box-only challenge): a
-// component whose innermost layout is a box is scanned, so binding
-// declarations and save checks see it; the Markdown editor mounts it
-// inside the box preview instead of at the top level. Every other
-// layout (row / column / fieldset / diagram) still claims its whole
-// range, including a box nested inside one of them.
+// those is its content, not a top-level field. The layout frames
+// (box / fieldset; row/column abolished 2026-12-31) may hold field
+// components: a component whose innermost layout is one of those
+// frames is scanned, so binding declarations and save checks see it;
+// the Markdown editor mounts it inside the frame preview instead of
+// at the top level. Only the frame tag lines (and the fieldset legend
+// line) are claimed; children recurse, so a box inside a box works
+// the same. Diagram still claims its whole range: its body is
+// Mermaid source, never components. Keep this rule identical to
+// markdown_editor.js.
+const FRAME_KINDS=['box','fieldset'];
 function claimedLines(structure){
  const claimed=new Set();
  for(const map of [structure?.comments,structure?.html,structure?.notes,structure?.tables])
   if(map)for(const i of map.keys())claimed.add(i);
  const claimLayout=block=>{
   if(!block||typeof block.start!=='number'||typeof block.end!=='number')return;
-  if(block.kind!=='box'){for(let i=block.start;i<=block.end;i++)claimed.add(i);return;}
+  if(!FRAME_KINDS.includes(block.kind)){for(let i=block.start;i<=block.end;i++)claimed.add(i);return;}
   claimed.add(block.start);claimed.add(block.end);
+  if(typeof block.legend?.line==='number')claimed.add(block.legend.line);
   for(const child of block.children||[])claimLayout(child);
  };
  for(const block of new Set(structure?.layouts?.values()||[]))claimLayout(block);

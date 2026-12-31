@@ -85,30 +85,39 @@ test('declarations resolve bindings from the new form', () => {
   assert.equal(declarations.get('text_value').type, 'text');
 });
 
-test('scan sees components whose innermost layout is a box, only box', () => {
+test('scan sees components in box/fieldset frames, diagram excluded', () => {
+  // Row/Column tags were abolished 2026-12-31 (insertion definitions
+  // only): an old <row> line is ordinary source, so a component
+  // inside it scans as a top-level component, not a frame child.
   // Structure as documentStructure supplies it: layouts map every
   // line of the top block to that block, children form the tree.
   const body = [
     '<box>', K.source({ ...spec, field: 'in_box' }), '</box>', '',
-    '<row>', '<box>', K.source({ ...spec, field: 'box_in_row' }), '</box>', '</row>', '',
+    '<box size=L>', '<box>', K.source({ ...spec, field: 'box_in_box' }), '</box>', '</box>', '',
     '<fieldset>', '<legend>枠</legend>', K.source({ ...spec, field: 'in_fieldset' }), '</fieldset>', '',
+    '<row>', K.source({ ...spec, field: 'in_old_row' }), '</row>', '',
+    '<diagram>', K.source({ ...spec, field: 'in_diagram' }), '</diagram>', '',
     '<box>', '<box>', K.source({ ...spec, field: 'in_nested_box' }), '</box>', '</box>',
   ].join('\n');
   const lines = body.split('\n');
   const at = text => lines.findIndex(l => l.includes(text));
   const box = { kind: 'box', start: 0, end: at('</box>'), children: [] };
-  const rowBox = { kind: 'box', start: at('<row>') + 1, end: at('box_in_row') + 4, children: [] };
-  const row = { kind: 'row', start: at('<row>'), end: rowBox.end + 1, children: [rowBox] };
-  const fieldset = { kind: 'fieldset', start: at('<fieldset>'), end: at('</fieldset>'), children: [] };
+  const innerSized = { kind: 'box', start: at('<box size=L>') + 1, end: at('box_in_box') + 4, children: [] };
+  const sized = { kind: 'box', start: at('<box size=L>'), end: innerSized.end + 1, children: [innerSized] };
+  const fieldset = { kind: 'fieldset', start: at('<fieldset>'), end: at('</fieldset>'),
+    legend: { line: at('<legend>') }, children: [] };
+  const diagram = { kind: 'diagram', start: at('<diagram>'), end: at('</diagram>'), children: [] };
   const inner = { kind: 'box', start: lines.lastIndexOf('<box>'), end: lines.length - 2, children: [] };
   const outer = { kind: 'box', start: inner.start - 1, end: lines.length - 1, children: [inner] };
   const layouts = new Map();
-  for (const block of [box, row, fieldset, outer])
+  for (const block of [box, sized, fieldset, diagram, outer])
     for (let i = block.start; i <= block.end; i++) layouts.set(i, block);
   const structure = { comments: new Map(), layouts, html: new Map(), notes: new Map(), tables: new Map() };
   const scanned = K.scan(body, structure);
-  assert.deepEqual(scanned.map(c => c.spec?.field), ['in_box', 'in_nested_box']);
-  // Declarations (save checks) see the box-internal binding too.
+  assert.deepEqual(scanned.map(c => c.spec?.field),
+    ['in_box', 'box_in_box', 'in_fieldset', 'in_old_row', 'in_nested_box'],
+    'box/fieldset hold components, diagram body does not, old row is plain source');
+  // Declarations (save checks) see frame-internal bindings too.
   const declarations = K.declarations(['<box>', K.source({ ...spec, field: 'in_box' }), '</box>'].join('\n'), );
   assert.deepEqual([...declarations.keys()], ['in_box']);
 });

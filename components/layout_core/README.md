@@ -2,7 +2,7 @@
 
 Markdown Editor v0.9にBox / Row / Column / Diagramを追加。既存のv0.8環境に上書き適用する。外部通信なし。
 
-- Box: 情報のまとまりを表現する。Row: 横並び（狭い領域では折り返す）。Column: 縦並び。Diagram: 関係を表示する。
+- Box: 情報のまとまりを表現する。Row: 縦並び（上下）。Column: 横並び（左右、狭い領域では折り返す）。Diagram: 関係を表示する。
 - Markdown原文の独立した行に `<box>` / `</box>` 等を記述する。属性なし。閉じタグを正しく対応させる。入れ子上限12（Table Editorの既存3階層制限は変更しない）。コードフェンス内は認識しない。未対応・不完全な構文は原文を保持する。
 - 各コンポーネントはDOMを返すだけ。構文解析と合成はlayout_core。Markdownおよび表の描画は既存部品を利用する。HTML/CSSは保存データに埋め込まない。
 - v0.10ではDiagramの独自DAG描画を既存Mermaidライブラリへ置換。詳細は `../diagram_component/README.md`。
@@ -20,3 +20,14 @@ Markdown Editor v0.9にBox / Row / Column / Diagramを追加。既存のv0.8環�
 - Box / Row / Column / Fieldset の本文と Legend をシングルクリックまたは Enter で局所編集する。隣の編集対象をクリックすると、現セッションを確定し、同一の対象を安全に再特定できる場合はそのまま次へ移る。
 - Diagram / Mermaid は図形の直接編集ではなく、図をクリックすると図の直下で定義文を編集する。確定時に既存レンダラーで再描画する。
 - テーブルのセル選択・編集規約と原文ボタンは維持。正本は従来の Markdown。
+
+## Box幅変更 / Row・Column廃止（2026-12-31）
+
+容器はBoxだけになった。Row（上下）/ Column（左右）はタグ・概念としては廃止し、挿入メニューの「初期挿入状態の定義」としてだけ残る。
+
+- Row挿入 = `<box break-after>` 上段 ＋ `<box>` 下段（改行で下に来る）
+- Column挿入 = `<box size=L>` 左側 ＋ `<box size=L>` 右側（改行なしで右に並ぶ）
+- Boxはコントロールと同じ文書オブジェクト。右端バーで幅変更（ドラッグ／Shift+←→）、Enterで改行、Deleteで改行解除。左側Boxの右端で改行すれば次のBoxは下に来る。並びは改行だけで決まる。
+- 幅・改行の保存は開き行の既存語彙トークンだけ: `size=(XS|S|M|L|FULL)` と `break-after`（frb-markdown-flowと同じ）。新しい属性名は増やしていない。書き手はレイアウトマネージャの操作だけで、設定UIや手書き管理は前提にしない。トークンなし = 従来通りFULL幅。未知の属性が付いた行はBoxとして認識せず原文のまま見える。
+- 既存文書の `<row>` / `<column>` はもうレイアウトとして読まない（過去JSON無視方針）。タグ行は通常の文章として原文表示されるので、黙って消えたりはしない。中身のBoxやコントロールはそのまま生きる。
+- `row_component/` / `column_component/` は参照されなくなった。ZIP上書きでは消せないのでディスクには残るが、layout_core / editor からは使われない。

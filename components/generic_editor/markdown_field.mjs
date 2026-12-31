@@ -51,7 +51,14 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  const validSymbols=arr=>Array.isArray(arr)&&arr.length>0&&arr.length<=24&&arr.every(x=>typeof x==='string'&&Array.from(x).length===1&&!/\s/u.test(x));
  const savedSymbols=()=>{try{const a=JSON.parse(localStorage.getItem(symbolKey));return validSymbols(a)?a:null;}catch{return null;}};
  const listSymbols=validSymbols(field.list_symbols)?field.list_symbols:savedSymbols()||defaultSymbols;
- const component=new window.FRBMarkdownEditor({value,listSymbols,startupMetrics,documentLayout,logosHost,fieldComponentHost,label:field.caption||field.field,theme:document.documentElement.dataset.theme,readOnly:fieldReadonly(field),propertyDefinitions,template,tableIndent:field.table_indent,propertiesCollapsed,onPropertiesFold});
+ // Frame border on/off is per frame (2026-12-31): the border-off
+ // token on that Box/Fieldset opening line, written through the
+ // frame-scoped port its gear hands over. It is not an editor-wide
+ // preference -- turning one Box off must not turn every Box off.
+ // One settings dialog: the Body bar gear opens it without a frame
+ // (no border row), a frame gear opens it with that frame's port.
+ let openSettings=null;
+ const component=new window.FRBMarkdownEditor({value,listSymbols,startupMetrics,documentLayout,logosHost,fieldComponentHost,onOpenSettings:port=>openSettings?.(port),label:field.caption||field.field,theme:document.documentElement.dataset.theme,readOnly:fieldReadonly(field),propertyDefinitions,template,tableIndent:field.table_indent,propertiesCollapsed,onPropertiesFold});
  const content=document.createElement('div');content.className='ge-markdown-content';host.append(content);
  let started=startupMetrics?performance.now():0;
  component.mount(content);
@@ -61,14 +68,16 @@ export function mountMarkdownField({field,value,wrap,onChange,propertyDefinition
  if(startupMetrics)startupMetrics.markdown_bind_ms=(startupMetrics.markdown_bind_ms||0)+performance.now()-started;
  const themeObserver=new MutationObserver(()=>{const theme=document.documentElement.dataset.theme||"light";document.documentElement.classList.toggle("dark",theme==="dark");component.setTheme(theme);});themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});component.on('change',()=>{syncAdd();onChange();});const sizeObserver=new ResizeObserver(()=>{captureHeight();component.resize();});sizeObserver.observe(host);
  // Presentation preference, never part of the Markdown or DataJSON.
- const settings=document.createElement('button');settings.type='button';settings.textContent='⚙';settings.title='箇条書き記号の設定';settings.setAttribute('aria-label',settings.title);bar.append(settings);
+ const settings=document.createElement('button');settings.type='button';settings.textContent='⚙';settings.title='マークダウンエディターの設定';settings.setAttribute('aria-label',settings.title);bar.append(settings);
  const dialog=document.createElement('dialog');dialog.className='ge-markdown-list-settings';dialog.setAttribute('aria-label',settings.title);
- const title=document.createElement('strong');title.textContent=settings.title;dialog.append(title);
+ const title=document.createElement('strong');title.textContent=settings.title;dialog.append(title);const symbolsTitle=document.createElement('div');symbolsTitle.textContent='箇条書き記号';dialog.append(symbolsTitle);
  const inputs=[];for(let i=0;i<6;i++){const label=document.createElement('label');label.textContent='Level '+(i+1)+(i===5?' 以降':'');const input=document.createElement('input');input.type='text';input.setAttribute('aria-label',label.textContent);label.append(input);dialog.append(label);inputs.push(input);}
+ const borderLabel=document.createElement('label');borderLabel.className='ge-frame-border-setting';const borderText=document.createElement('span');borderLabel.append(borderText);const borderInput=document.createElement('input');borderInput.type='checkbox';borderLabel.append(borderInput);dialog.append(borderLabel);
  const actions=document.createElement('div');actions.className='ge-markdown-list-settings-actions';const reset=document.createElement('button'),cancel=document.createElement('button'),save=document.createElement('button');for(const b of [reset,cancel,save])b.type='button';reset.textContent='標準に戻す';cancel.textContent='キャンセル';save.textContent='適用';actions.append(reset,cancel,save);dialog.append(actions);document.body.append(dialog);
  const fill=a=>inputs.forEach((input,i)=>{input.value=a[Math.min(i,a.length-1)];input.setCustomValidity('');});
- settings.onclick=()=>{try{component.commitPendingEdits();fill(component.options.listSymbols||defaultSymbols);dialog.showModal();}catch{}};
- reset.onclick=()=>fill(defaultSymbols);cancel.onclick=()=>dialog.close();save.onclick=()=>{const a=inputs.map(i=>i.value);if(!validSymbols(a)){for(const input of inputs)input.setCustomValidity(validSymbols([input.value])?'':'空白以外の1文字を入力してください');inputs.find(x=>!x.validity.valid)?.reportValidity();return;}try{localStorage.setItem(symbolKey,JSON.stringify(a));}catch{}component.setListSymbols(a);dialog.close();window.dispatchEvent(new CustomEvent('frb-list-symbols-changed',{detail:{sender:component,symbols:a}}));};
+ let framePort=null;
+ openSettings=port=>{try{component.commitPendingEdits();framePort=port||null;fill(component.options.listSymbols||defaultSymbols);borderLabel.hidden=!framePort;if(framePort){borderText.textContent='この'+(framePort.kind==='fieldset'?'Fieldset':'Box')+'の枠線を表示する';borderInput.setAttribute('aria-label',borderText.textContent);borderInput.checked=framePort.border();}dialog.showModal();}catch{}};settings.onclick=()=>openSettings(null);
+ reset.onclick=()=>{fill(defaultSymbols);borderInput.checked=true;};cancel.onclick=()=>dialog.close();save.onclick=()=>{const a=inputs.map(i=>i.value);if(!validSymbols(a)){for(const input of inputs)input.setCustomValidity(validSymbols([input.value])?'':'空白以外の1文字を入力してください');inputs.find(x=>!x.validity.valid)?.reportValidity();return;}try{localStorage.setItem(symbolKey,JSON.stringify(a));}catch{}component.setListSymbols(a);if(framePort)framePort.setBorder(borderInput.checked);dialog.close();window.dispatchEvent(new CustomEvent('frb-list-symbols-changed',{detail:{sender:component,symbols:a}}));};
  for(const input of inputs)input.addEventListener('input',()=>input.setCustomValidity(''));
  const updateSymbols=e=>{if(e.detail.sender!==component&&!validSymbols(field.list_symbols)&&!component._grids.some(g=>g.editing)&&!component._inlineEdit)component.setListSymbols(e.detail.symbols);};window.addEventListener('frb-list-symbols-changed',updateSymbols);
  const add=document.createElement('button');add.type='button';add.className='ge-add-properties';add.textContent='＋ プロパティを追加';add.title='文書先頭にプロパティを追加';add.onclick=()=>{if(component.addDocumentProperties())syncAdd();};if(allowAddProperties)bar.prepend(add);function syncAdd(){add.hidden=!allowAddProperties||component.cm.getOption('readOnly')||!!window.FRBDocumentProperties.parse(component.getValue());}syncAdd();

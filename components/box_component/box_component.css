@@ -1,1 +1,12 @@
-.frb-layout-box{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;border:1px solid var(--frb-layout-border,#d4d8e1);border-radius:8px;background:var(--frb-layout-surface,#fff);box-sizing:border-box;overflow-wrap:anywhere;}
+/* Box frame: children flow like document objects (2026-12-31).
+   Text segments take a full row; a sized child Box carries its own
+   inline flex from the layout manager and sits beside its neighbour
+   until a break-after spacer or the frame edge wraps it below. */
+.frb-layout-box{display:flex;flex-wrap:wrap;gap:10px;min-width:0;padding:12px;border:1px solid var(--frb-layout-border,#d4d8e1);border-radius:8px;background:var(--frb-layout-surface,#fff);box-sizing:border-box;overflow-wrap:anywhere;}
+.frb-layout-box>*{flex:1 1 100%;min-width:0;}
+.frb-layout-box>.frb-layout-break{flex:0 0 100%;height:0;}
+/* Frame border off is per frame (border-off token, 2026-12-31):
+   the attribute sits on this frame node itself, so a parent off
+   never cascades into a child Box. Transparent, not removed, so
+   toggling never shifts the document. */
+.frb-layout-box[data-frame-border=off]{border-color:transparent}

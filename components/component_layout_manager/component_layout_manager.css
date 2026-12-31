@@ -6,6 +6,14 @@
    class (which clipped labels and stranded the resize handle). */
 .frb-layout-item{position:relative;flex-shrink:0;min-width:min(80px,100%);max-width:100%}
 .frb-layout-item>label{overflow-wrap:anywhere}
+/* Caption vs hover cluster (2026-12-31): field captions reserve a
+   fixed 76px on the right for the controls cluster, which at size
+   S (120px) left 44px and wrapped the caption vertically (Trial
+   v11 date control). The reservation yields so the caption keeps
+   at least 112px of readable width; the cluster is hover-only and
+   overlays transiently at small sizes. One rule here covers every
+   field component in a layout flow, Form and Markdown alike. */
+.frb-layout-flow>.frb-layout-item>label{padding-right:min(76px,max(0px,calc(100% - 112px)))}
 /* Break-after is a relation between components, realised by a
    full-width zero-height spacer element after the item (inserted by
    apply()). margin-right:auto does NOT break the line: measured in a
@@ -28,7 +36,11 @@
    never stretched over caption + control (2026-12-30: two cursor
    heights for one position confused the eye). Without an anchor it
    rests at the control row near the frame bottom. */
-.frb-layout-resize-handle{position:absolute;top:0;right:-6px;width:14px;height:100%;min-height:24px;padding:0;border:0;background:transparent;cursor:ew-resize;opacity:0;z-index:5;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+/* outline:none is load-bearing: the handle is a full-height focusable span
+   at the item's right edge, so the UA focus outline paints a tall
+   coloured frame there (orange on tamasub's machine, 2026-12-31).
+   The blinking bar (::after) is the focus indicator; no outline. */
+.frb-layout-resize-handle{position:absolute;top:0;right:-6px;width:14px;height:100%;min-height:24px;padding:0;border:0;outline:none;background:transparent;cursor:ew-resize;opacity:0;z-index:5;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 /* Bar position, measured from the item's right edge: the handle starts
    8px inside the item (right:-6px, width:14px), so left:10px puts the
    2px bar at +2px..+4px outside the right edge -- a small gap between
@@ -39,15 +51,16 @@
    (editor.css, specificity 0-1-1) beat the handle's own background
    (0-1-0) and painted the grab area blue-grey; the state rules below
    outrank it and keep the cursor area transparent in every state. */
-.frb-layout-item>.frb-layout-resize-handle:is(:hover,:focus,:focus-visible,:active){background:transparent;border:0;box-shadow:none}
+.frb-layout-item>.frb-layout-resize-handle:is(:hover,:focus,:focus-visible,:active){background:transparent;border:0;outline:none;box-shadow:none}
 .frb-layout-resize-handle::after{content:"";position:absolute;top:var(--frb-form-caret-top,calc(100% - 26px));height:24px;left:10px;width:2px;background:var(--frb-accent,var(--accent,#7954b3));pointer-events:none}
 .frb-layout-item:focus-within>.frb-layout-resize-handle{opacity:1}
+/* While focus is inside a nested item (control in a Box, Box in a
+   Box), only the inner bar shows; the outer Box bar would read as a
+   second cursor for the same position (2026-12-31). */
+.frb-layout-item:focus-within:has(.frb-layout-item:focus-within)>.frb-layout-resize-handle{opacity:0}
 .frb-layout-item:focus-within>.frb-layout-resize-handle::after{animation:frb-layout-cursor-blink 1.06s step-end infinite}
-.frb-layout-resize-handle:focus{outline:none}
-/* While dragging, the bar is the resize edge: steady, not blinking. */
 .frb-layout-resizing{user-select:none}
 .frb-layout-resizing>.frb-layout-resize-handle{opacity:1;cursor:ew-resize}
 .frb-layout-resizing>.frb-layout-resize-handle::after{animation:none}
 @keyframes frb-layout-cursor-blink{0%,100%{opacity:1}50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.frb-layout-item:focus-within>.frb-layout-resize-handle::after{animation:none}}
-

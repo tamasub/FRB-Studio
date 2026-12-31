@@ -117,8 +117,18 @@ function formCursorEntries(wrap){
  * The grab area stays full height; only the painted line is low.
  * CSS reads --frb-form-caret-top, so refresh it whenever focus
  * enters the component, not only when the bar itself is focused. */
+/* The value anchor that belongs to this item itself. A frame item
+ * (a box) contains other items with their own anchors; aligning the
+ * box's bar/caret to an inner control's row would put the cursor
+ * deep inside the frame instead of beside the box object. */
+function ownValueAnchor(wrap){
+ const anchor=wrap?.querySelector?.('[data-frb-flow-value-anchor]');
+ if(!anchor)return null;
+ const owner=typeof anchor.closest==='function'?anchor.closest('.frb-layout-item'):null;
+ return owner&&owner!==wrap&&wrap.contains?.(anchor)?null:anchor;
+}
 function syncCaretTop(wrap){
- const r=wrap?.getBoundingClientRect?.(),a=wrap?.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ const r=wrap?.getBoundingClientRect?.(),a=ownValueAnchor(wrap)?.getBoundingClientRect?.();
  if(r&&a)wrap.style?.setProperty?.('--frb-form-caret-top',Math.max(0,a.top-r.top+(a.height-24)/2)+'px');
  else wrap?.style?.removeProperty?.('--frb-form-caret-top');
 }
@@ -319,6 +329,18 @@ function bind(wrap,options={}){
   * because this capture ran before the inline input's own handler). */
  wrap.addEventListener('keydown',e=>{
   if(e.target?.closest?.('[data-frb-inline-edit]'))return;
+  /* An inline-edit entrance inside the item (prose chunk / frame
+   * interior / caption label, marked data-frb-inline-target by the
+   * host) owns plain keys: Enter there opens that editor, it does
+   * not break the surrounding box. Shift+Enter / Shift+arrows stay
+   * the layout operation from every focus position. */
+  if(e.target!==handle&&!e.shiftKey&&e.target?.closest?.('[data-frb-inline-target]'))return;
+  /* A nested layout item (a control inside a Box, a Box inside a
+   * Box) owns its keys: this outer binding must not turn the inner
+   * item's Enter/Delete/arrows into the outer item's break. The
+   * handle is a direct child, so bar operation is unaffected. */
+  const innerItem=e.target?.closest?.('.frb-layout-item');
+  if(innerItem&&innerItem!==wrap)return;
   const targetKind=keyTargetKind(handle,e.target,wrap);
   if(!e.isComposing&&e.keyCode!==229&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
    const entries=formCursorEntries(wrap),index=entries.findIndex(item=>item.wrap===wrap);
@@ -439,7 +461,7 @@ function alignDocumentRows(group){
   row.items.push({el,rect});
  }
  for(const row of rows){
-  const anchors=row.items.map(({el})=>el.querySelector('[data-frb-flow-value-anchor]')).filter(Boolean);
+  const anchors=row.items.map(({el})=>ownValueAnchor(el)).filter(Boolean);
   const baseline=anchors.length?Math.max(...anchors.map(el=>{const r=el.getBoundingClientRect();return r.top+Math.max(0,(r.height-24)/2);})):row.top;
   for(const {el} of row.items){
    if(!el.classList.contains('frb-document-markdown-run'))continue;
@@ -470,7 +492,7 @@ function positionDocumentCaret(host,wrap,side){
    host.style.left=(x-frame.left)+'px';host.style.top=(y-frame.top)+'px';host.dataset.flowValueOffset='0';return;
   }
  }
- const bounds=target.getBoundingClientRect(),anchor=target.querySelector?.('[data-frb-flow-value-anchor]')?.getBoundingClientRect?.();
+ const bounds=target.getBoundingClientRect(),anchor=ownValueAnchor(target)?.getBoundingClientRect?.();
  // The caret belongs OUTSIDE the control on both sides, with the same
  // 3px gap: the 2px caret line sits at bounds.left-5 before the object
  // and at bounds.right+3 after it. Never clamp it back inside the

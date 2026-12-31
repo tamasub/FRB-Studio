@@ -115,7 +115,7 @@
       // forms (```textbox / ```frb-markdown-flow) are ordinary code now.
       const isComment=head.startsWith('<!-- '),componentOpen=/^<!--([a-z][a-z0-9-]*)(?=[ \t\n]|-->|$)/.exec(head),isComponent=!!componentOpen;
       const isTable=allowTables&&i+1<lines.length&&first.includes('|')&&lines[i+1].includes('|')&&tableCells(lines[i+1])?.every(c=>/^:?-{2,}:?$/.test(c.text));
-      const isLayout=/^<(?:box|row|column|fieldset|diagram)>/.test(head);
+      const isLayout=/^<(?:box(?:[ \t]+(?:size=(?:XS|S|M|L|FULL)|break-after|border-off))*>|fieldset(?:[ \t]+border-off)?>|diagram>)/.test(head);
       if(!fence&&!isNote&&!isHTML&&!isQuote&&!isTable&&!isLayout&&!isComment&&!isComponent)return null;
       if(fence&&fence[1][0]==='`'&&fence[2].includes('`'))return null;
       let limit=i+1;const singleImage=/^<img\b[^<>]*\/?[ \t]*>[ \t]*$/i.test(head);
@@ -212,21 +212,26 @@
   }
   // Lines claimed by another block (real comment, layout, note, html,
   // table) are content of that block, not top-level prose objects.
-  // Box is the one parent that may hold field/prose objects
-  // (2026-12-30, Box-only challenge): lines whose innermost layout
-  // is a box are not claimed, so scan/flowRuns see the objects and
-  // the box preview mounts them; _syncFieldComponents filters them
-  // out of the top level by layout range. Row / column / fieldset /
-  // diagram still claim their whole range, box nested inside them
-  // included. Keep this rule identical to field_registry.js.
+  // The layout frames (box / fieldset; row/column abolished as
+  // tags 2026-12-31, they are insertion definitions only)
+  // may hold field/prose objects: lines whose innermost layout is
+  // one of those frames are not claimed, so scan/flowRuns see the
+  // objects and the frame preview mounts them; _syncFieldComponents
+  // filters them out of the top level by layout range. Only the
+  // frame tag lines (and the fieldset legend line) are claimed;
+  // children recurse, so a box inside a box works the same. Diagram
+  // still claims its whole range. Keep this rule identical to
+  // field_registry.js.
+  const FRAME_KINDS=['box','fieldset'];
   function claimedLines(structure){
     const claimed=new Set();
     for(const map of [structure?.comments,structure?.html,structure?.notes,structure?.tables])
       if(map)for(const i of map.keys())claimed.add(i);
     const claimLayout=block=>{
       if(!block||typeof block.start!=='number'||typeof block.end!=='number')return;
-      if(block.kind!=='box'){for(let i=block.start;i<=block.end;i++)claimed.add(i);return;}
+      if(!FRAME_KINDS.includes(block.kind)){for(let i=block.start;i<=block.end;i++)claimed.add(i);return;}
       claimed.add(block.start);claimed.add(block.end);
+      if(typeof block.legend?.line==='number')claimed.add(block.legend.line);
       for(const child of block.children||[])claimLayout(child);
     };
     for(const block of new Set(structure?.layouts?.values()||[]))claimLayout(block);
@@ -283,7 +288,7 @@
      * whose text already contains newlines keeps multi_line only
      * so its text is not lost; see _openFlowMarkdown. */
     inheritedMode(){return SINGLE_LINE;},
-    hasBreak(entry){return entry?.flow?!!entry.breakAfter:entry?.spec?.break_after===true;},
+    hasBreak(entry){return entry?.flow||entry?.box?!!entry.breakAfter:entry?.spec?.break_after===true;},
     step(entries,index,side,direction){
       if(direction>0){
         if(side==='before')return {index,side:entries[index].flow?'text-start':'after'};
@@ -388,7 +393,7 @@
         for(const row of m.rows)for(const v of row)inspect(v,offset+i,depth+1);
         add(offset+i+1,'Forger専用テーブル定義が通常のMarkdown表に変換されます。');
       }
-      const visit=b=>{if(['box','row','column'].includes(b.kind))add(offset+b.start+1,'レイアウト（'+b.kind+'）が失われます。');if(b.kind==='diagram')add(offset+b.start+1,'独自の図ブロックがMermaidに変換されます。');for(const child of b.children||[])visit(child);};
+      const visit=b=>{if(b.kind==='box')add(offset+b.start+1,'レイアウト（box）が失われます。');if(b.kind==='diagram')add(offset+b.start+1,'独自の図ブロックがMermaidに変換されます。');for(const child of b.children||[])visit(child);};
       for(const [i,b] of global.FRBLayoutCore?.info(lines,fences)||[])if(i===b.start)visit(b);
       for(const [i,n] of notes)if(i===n.block.start)add(offset+i+1,'独自の注記ブロックは原文を保持しますが、通常のMarkdownでは同じ表示になりません。');
     }
@@ -401,7 +406,7 @@
     constructor(options={}) {
       this.options={...options};this.depth=options.depth||0; this._raw=''; this._mode='live-preview'; this._events=new Map();
       this._marks=[]; this._findWidgets=[]; this._findMarks=[]; this._findHits=[]; this._findIndex=-1; this._imageMarks=[]; this._logosMarks=[]; this._classes=[]; this._grids=[]; this._inlineEdit=null; this._readonly=Boolean(options.readOnly); this._enabled=true;
-      this._codeFences=new Map();this._detailsState=new Map();this._boxFieldEntries=[];this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
+      this._codeFences=new Map();this._detailsState=new Map();this._boxFieldEntries=[];this._boxSurfaces=[];this._commentsVisible=options.commentsVisible!==false;this._commentCount=0;this._propertiesCollapsed=!!options.propertiesCollapsed;this._theme=options.theme||'light'; this._lastKey=null; this._dirtyPaint=true; this._silent=false;
       if (options.value!==undefined) this.setValue(options.value);
       if(options.documentLayout!==undefined&&!this.depth){
         const original=typeof options.value==='string'?options.value:this._raw;
@@ -447,17 +452,17 @@
         if(event.key==='Backspace'||event.key==='Delete'){
           const same=q=>q&&q.line===p.line&&q.ch===p.ch;
           const back=event.key==='Backspace';
-          const index=all.findIndex((e,i)=>back?all[i+1]?.mark!==e.mark&&same(e.range()?.to):all[i-1]?.mark!==e.mark&&same(e.range()?.from));
+          const index=all.findIndex((e,i)=>back?all[i+1]?.groupKey!==e.groupKey&&same(e.range()?.to):all[i-1]?.groupKey!==e.groupKey&&same(e.range()?.from));
           if(index>=0&&all[index].canEdit()){
             event.preventDefault();event.stopPropagation();
             const entry=all[index];
-            this._deleteDocumentUnit({kind:back&&DocumentCursorManager.hasBreak(entry)?'break':'object',index:0},index);
+            this._deleteDocumentUnit({kind:back&&DocumentCursorManager.hasBreak(entry)?'break':'object',index:0},index,null,entry.surface);
             return;
           }
           if(this._deleteAtomicAtCursor(p,event.key)){event.preventDefault();event.stopPropagation();return;}
         }
-        const prev=event.key==='Backspace'&&p.ch===0?all.find((e,i)=>all[i+1]?.mark!==e.mark&&e.range()?.to.line===p.line-1):null;
-        const next=event.key==='Delete'&&p.ch===cm.getLine(p.line).length?all.find((e,i)=>all[i-1]?.mark!==e.mark&&e.range()?.from.line===p.line+1):null;
+        const prev=event.key==='Backspace'&&p.ch===0?all.find((e,i)=>all[i+1]?.groupKey!==e.groupKey&&e.range()?.to.line===p.line-1):null;
+        const next=event.key==='Delete'&&p.ch===cm.getLine(p.line).length?all.find((e,i)=>all[i-1]?.groupKey!==e.groupKey&&e.range()?.from.line===p.line+1):null;
         const target=prev||next;if(!target?.canEdit())return;
         event.preventDefault();event.stopPropagation();this._openFlowMarkdown(target,null,prev?(DocumentCursorManager.hasBreak(prev)?'after-break':'after'):'before');
       });
@@ -565,7 +570,7 @@
       this.root.addEventListener('click',e=>{const link=external(e);if(link){e.preventDefault();e.stopPropagation();global.FRBMarkdownCore.openLink(link.dataset.frbLink);}},true);
       // The shared menu owns the right-click gesture. Do not let CM's native
       // right mousedown focus its hidden textarea or move the visible viewport.
-      const ownsContext=e=>!e.target.closest('.frb-logos-block,.frb-field-widget,[data-document-layout=true],.frb-inline-value-input,.frb-fieldset-legend-input,.frb-image-source-input')&&e.target.closest('.frb-markdown-editor')===this.root&&!this.root.contains(e.target.closest('.frb-grid'))&&!(e.target.closest('.frb-doc-properties,.frb-layout-widget')&&!this.options.compact)&&!!global.FRBMarkdownSnippets&&!!global.FRBContextMenu;
+      const ownsContext=e=>!e.target.closest('.frb-logos-block,.frb-field-widget,[data-document-layout=true],.frb-inline-value-input,.frb-fieldset-legend-input,.frb-image-source-input')&&e.target.closest('.frb-markdown-editor')===this.root&&!this.root.contains(e.target.closest('.frb-grid'))&&!(e.target.closest('.frb-doc-properties')&&!this.options.compact)&&!(e.target.closest('.frb-layout-widget')&&!this.options.compact&&!e.target.closest('.frb-box-field-group'))&&!!global.FRBMarkdownSnippets&&!!global.FRBContextMenu;
       this.root.addEventListener('mousedown',e=>{if(e.button===2&&ownsContext(e)&&!e.target.closest('input,textarea,button,select')){e.preventDefault();e.stopPropagation();}},true);
       this._contextHandler=e=>{if(!ownsContext(e))return;const catalog=global.FRBMarkdownSnippets;e.preventDefault();e.stopImmediatePropagation();if(this._contextPopup)this._contextPopup.close();const cm=this.cm;
         /* Inside a component group the replaced mark is atomic, so
@@ -574,13 +579,39 @@
          * at the head of the text (2026-12-30). Resolve the click
          * (or the open document caret) to the object boundary it
          * means, in source coordinates, before capturing. */
-        const groupAt=e.target.closest?.('.frb-document-markdown-draft,.frb-document-markdown-active')&&this._inlineEdit?.flowEntry
-          ?this._documentCaretInsertionPoint():this._groupInsertionPoint(e);
+        /* The boundary carries its surface: Body points are document
+         * coordinates, frame (box/fieldset) points are
+         * segment coordinates and the menu splices into that segment
+         * instead of this CodeMirror document (2026-12-30). */
+        /* Settle an open document caret before capturing the
+         * boundary/original (2026-12-31, Trial v11 still broken):
+         * menu buttons preventDefault on mousedown, so focus stays
+         * in the caret and the session survived a menu insertion;
+         * _paint refuses to repaint while an inline edit is open,
+         * so the inserted Box never appeared (stale DOM) and
+         * committing the caret afterwards threw "entry changed".
+         * Right-clicking the caret itself already settled through
+         * _documentCaretBoundary; right-clicking elsewhere in the
+         * group must settle too, then resolve the boundary against
+         * the repainted DOM at the same click point. */
+        let boundary;
+        if(e.target.closest?.('.frb-document-markdown-draft,.frb-document-markdown-active')&&this._inlineEdit?.flowEntry)
+          boundary=this._documentCaretBoundary();
+        else if(this._inlineEdit?.flowEntry){
+          try{this.commitPendingEdits();}catch{return;}
+          const fresh=document.elementFromPoint?.(e.clientX,e.clientY);
+          boundary=this._groupInsertionBoundary(
+            {target:fresh||e.target,clientX:e.clientX,clientY:e.clientY});
+        }else boundary=this._groupInsertionBoundary(e);
+        const groupAt=boundary?.point||null;
         const original=this.getValue();
         // Capture an insertion target without moving the live caret. Moving it
         // now repaints Live Preview, changes widget heights and can close the
         // menu on its own scroll listener. Only an invoked command edits.
-        let selection=groupAt?{from:groupAt,to:groupAt,text:''}:{from:cm.getCursor('from'),to:cm.getCursor('to'),text:cm.getSelection()};
+        let selection=groupAt?{from:groupAt,to:groupAt,text:'',
+          ...(boundary.surface.kind!=='body'?{frameBoundary:{surface:boundary.surface,point:groupAt,
+            before:boundary.side==='before'||boundary.side==='text-start'}}:{})}
+          :{from:cm.getCursor('from'),to:cm.getCursor('to'),text:cm.getSelection()};
         if(!groupAt&&!cm.somethingSelected()&&!e.target.closest('textarea,input')&&(e.button===2||e.clientX||e.clientY)){
           let at=cm.coordsChar({left:e.clientX,top:e.clientY},'window');const widget=e.target.closest('[data-frb-block-start]');if(widget)at=pos(Number(widget.dataset.frbBlockStart),0);
           const header=this._mode==='live-preview'&&this.depth===0?global.FRBDocumentProperties?.parse(original):null;
@@ -636,14 +667,37 @@
     _openCommandMenu({selection,original=this.getValue(),anchor,slash=false}){
       if(!this.cm||!global.FRBContextMenu||!global.FRBMarkdownSnippets)return;
       this._contextPopup?.close();const cm=this.cm;
-        const catalog=global.FRBMarkdownSnippets;const readOnly=!!cm.getOption('readOnly');const run=id=>{if(this.cm!==cm||this.getValue()!==original)return;
+        const catalog=global.FRBMarkdownSnippets;const readOnly=!!cm.getOption('readOnly');const run=id=>{
+          /* Safety net for routes that did not settle at menu open:
+           * an unchanged document caret (empty draft / unedited
+           * prose) commits without touching the source, so the
+           * captured selection stays valid and the insertion
+           * repaint is not blocked by the open session. A changed
+           * draft is settled by the context handler before capture,
+           * or by the caret-boundary route itself. */
+          const session=this._inlineEdit;
+          if(session?.flowEntry){
+            const value=session.editor?.getValue?.()??'';
+            const unchanged=session.flowSide?.startsWith('text')
+              ?value===session.flowEntry.text:value==='';
+            if(unchanged)this.commitPendingEdits();
+          }
+          if(this.cm!==cm||this.getValue()!==original)return;
           /* A block component (Box/Fieldset/...) chosen inside the
            * prose child editor between controls belongs to the
            * parent document at the caret boundary, not inside the
            * single-line prose text. */
           const item=catalog.groups.flatMap(g=>g.items).find(c=>c.id===id);
+          if(selection.frameBoundary){
+            // Frame segment coordinates: splice the block source into
+            // the segment; this document's caret/selection is not the
+            // insertion target, so copy/cut/paste stay out of it.
+            if(item?.block)this._insertSourceAtBoundary(selection.frameBoundary,
+              typeof item.template==='function'?item.template(this):item.template);
+            return;
+          }
           if(item?.block&&this.options.blockInsertHost&&this.options.blockInsertHost(id))return;
-          catalog.apply(this,id,selection);};const restore=()=>{if(this.cm!==cm||this.getValue()!==original)return false;cm.focus();cm.setSelection(selection.from,selection.to);return true;};const copy=()=>{if(restore()&&selection.text)document.execCommand('copy');};const cut=()=>{if(restore()&&selection.text&&!readOnly)document.execCommand('cut');};const pasteText=()=>{if(!restore()||readOnly)return;const fallback=()=>{if(!restore())return;if(!document.execCommand('paste'))alert('クリップボードを読み取れません。Ctrl+V で貼り付けてください。');};if(navigator.clipboard?.readText)navigator.clipboard.readText().then(text=>{if(this.cm===cm&&this.getValue()===original&&!cm.getOption('readOnly')&&cm.hasFocus()){cm.setSelection(selection.from,selection.to);cm.replaceSelection(text,'end','+input');}}).catch(fallback);else fallback();};const paste=()=>{if(!restore()||readOnly)return;if(!this.options.template||this.depth!==0||!navigator.clipboard?.read)return pasteText();navigator.clipboard.read().then(async entries=>{if(this.cm!==cm||this.getValue()!==original)return;for(const entry of entries){const type=entry.types.find(t=>t.startsWith('image/'));if(type){const blob=await entry.getType(type);if(this.cm===cm&&this.getValue()===original)this._pasteImage(blob,selection);return;}}pasteText();}).catch(()=>pasteText());};const items=[{id:'cut',label:'切り取り',icon:'cut',shortcut:'Ctrl+X',disabled:readOnly||!selection.text,run:cut},{id:'copy',label:'コピー',icon:'copy',shortcut:'Ctrl+C',disabled:!selection.text,run:copy},{id:'paste',label:'貼り付け',icon:'paste',shortcut:'Ctrl+V',disabled:readOnly,run:paste}];const descriptor=global.FRBDocumentCommands?.selectedDescriptor(selection.text);if(descriptor&&this._openSelectedDatasource){const pathOrigin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'quick-dive',label:'ちょい掘り！',icon:'search',run:()=>this._openSelectedDatasource(descriptor,selection,original,pathOrigin)});}if(!slash&&this._openMarkdownOutline){const origin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'markdown-quick-dive',label:descriptor&&this._openSelectedDatasource?'このMarkdownをちょい掘り！':'ちょい掘り！',icon:'search',run:()=>this._openMarkdownOutline(original,origin)});}if(!readOnly&&!slash&&!selection.text){const indent=this._indentCommands(selection.to.line,original);if(indent.length)items.push({separator:true},...indent);}if(!readOnly){items.push({separator:true},...catalog.groups.filter(group=>group.items.some(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap))).map(group=>({label:group.label,icon:'format',children:group.items.filter(c=>catalog.allowed(this,c)&&(!selection.text||c.wrap)).map(c=>({id:c.id,label:c.label,icon:'format',run:()=>run(c.id)}))})));}if(!readOnly&&this.options.template){const props=this._templateProperties(),shared={...this.options.template.config.variables,...this.options.template.config.image_roots};const group=(label,keys)=>({label,icon:'format',children:keys.map(key=>({label:'%'+key+'%',icon:'format',run:()=>{if(restore())cm.replaceSelection('%'+key+'%','end','+input');}}))});const children=[group('文書プロパティ',Object.keys(props)),group('共通変数',Object.keys(shared).filter(k=>!Object.hasOwn(props,k)))].filter(x=>x.children.length);if(children.length)items.push({label:'テンプレート',icon:'format',children});}if(!readOnly&&this._openTreasureBox){items.splice(3,0,{separator:true},{id:'treasure',label:'宝箱から探索',icon:'search',run:()=>this._openTreasureBox(selection.to,original)});}if(!readOnly&&this._openDatasource){let hasDocumentSource=false;try{const source=global.FRBDocumentProperties?.source(original);hasDocumentSource=source?.type==='json'||source?.type==='sqlite';}catch{}if(!this._openTreasureBox||hasDocumentSource)items.push({id:'data',label:'データソースを探索',icon:'search',run:origin=>this._openDatasource(selection.to,original,origin)});}if(slash&&!readOnly)items.push({separator:true},{id:'/',label:'文字 / を入力',icon:'format',run:()=>{if(restore())cm.replaceSelection('/','end','+input');}});const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this._contextPopup===popup){this._contextPopup=null;if(slash&&this.cm===cm)cm.focus();}}});this._contextPopup=popup;popup.open({items,anchor,toolbar:!readOnly&&selection.text?pop=>global.FRBFormatToolbar.create([{id:'bold',label:'太字',text:'B',run:()=>run('bold')},{id:'italic',label:'斜体',text:'I',run:()=>run('italic')},{id:'strike',label:'打ち消し',text:'S',run:()=>run('strike')},{id:'inlinecode',label:'コード',icon:'code',run:()=>run('inlinecode')}],pop):null});if(slash)popup.main?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+          catalog.apply(this,id,selection);};const restore=()=>{if(selection.frameBoundary||this.cm!==cm||this.getValue()!==original)return false;cm.focus();cm.setSelection(selection.from,selection.to);return true;};const copy=()=>{if(restore()&&selection.text)document.execCommand('copy');};const cut=()=>{if(restore()&&selection.text&&!readOnly)document.execCommand('cut');};const pasteText=()=>{if(!restore()||readOnly)return;const fallback=()=>{if(!restore())return;if(!document.execCommand('paste'))alert('クリップボードを読み取れません。Ctrl+V で貼り付けてください。');};if(navigator.clipboard?.readText)navigator.clipboard.readText().then(text=>{if(this.cm===cm&&this.getValue()===original&&!cm.getOption('readOnly')&&cm.hasFocus()){cm.setSelection(selection.from,selection.to);cm.replaceSelection(text,'end','+input');}}).catch(fallback);else fallback();};const paste=()=>{if(!restore()||readOnly)return;if(!this.options.template||this.depth!==0||!navigator.clipboard?.read)return pasteText();navigator.clipboard.read().then(async entries=>{if(this.cm!==cm||this.getValue()!==original)return;for(const entry of entries){const type=entry.types.find(t=>t.startsWith('image/'));if(type){const blob=await entry.getType(type);if(this.cm===cm&&this.getValue()===original)this._pasteImage(blob,selection);return;}}pasteText();}).catch(()=>pasteText());};const items=[{id:'cut',label:'切り取り',icon:'cut',shortcut:'Ctrl+X',disabled:readOnly||!selection.text,run:cut},{id:'copy',label:'コピー',icon:'copy',shortcut:'Ctrl+C',disabled:!selection.text,run:copy},{id:'paste',label:'貼り付け',icon:'paste',shortcut:'Ctrl+V',disabled:readOnly||!!selection.frameBoundary,run:paste}];const descriptor=global.FRBDocumentCommands?.selectedDescriptor(selection.text);if(descriptor&&this._openSelectedDatasource&&!selection.frameBoundary){const pathOrigin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'quick-dive',label:'ちょい掘り！',icon:'search',run:()=>this._openSelectedDatasource(descriptor,selection,original,pathOrigin)});}if(!slash&&this._openMarkdownOutline&&!selection.frameBoundary){const origin=this._selectedPathOrigin(selection);items.push({separator:true},{id:'markdown-quick-dive',label:descriptor&&this._openSelectedDatasource?'このMarkdownをちょい掘り！':'ちょい掘り！',icon:'search',run:()=>this._openMarkdownOutline(original,origin)});}if(!readOnly&&!slash&&!selection.text&&!selection.frameBoundary){const indent=this._indentCommands(selection.to.line,original);if(indent.length)items.push({separator:true},...indent);}if(!readOnly){const usable=c=>catalog.allowed(this,c)&&(!selection.text||c.wrap)&&(!selection.frameBoundary||c.block);items.push({separator:true},...catalog.groups.filter(group=>group.items.some(usable)).map(group=>({label:group.label,icon:'format',children:group.items.filter(usable).map(c=>({id:c.id,label:c.label,icon:'format',run:()=>run(c.id)}))})));}if(!readOnly&&this.options.template&&!selection.frameBoundary){const props=this._templateProperties(),shared={...this.options.template.config.variables,...this.options.template.config.image_roots};const group=(label,keys)=>({label,icon:'format',children:keys.map(key=>({label:'%'+key+'%',icon:'format',run:()=>{if(restore())cm.replaceSelection('%'+key+'%','end','+input');}}))});const children=[group('文書プロパティ',Object.keys(props)),group('共通変数',Object.keys(shared).filter(k=>!Object.hasOwn(props,k)))].filter(x=>x.children.length);if(children.length)items.push({label:'テンプレート',icon:'format',children});}if(!readOnly&&this._openTreasureBox&&!selection.frameBoundary){items.splice(3,0,{separator:true},{id:'treasure',label:'宝箱から探索',icon:'search',run:()=>this._openTreasureBox(selection.to,original)});}if(!readOnly&&this._openDatasource&&!selection.frameBoundary){let hasDocumentSource=false;try{const source=global.FRBDocumentProperties?.source(original);hasDocumentSource=source?.type==='json'||source?.type==='sqlite';}catch{}if(!this._openTreasureBox||hasDocumentSource)items.push({id:'data',label:'データソースを探索',icon:'search',run:origin=>this._openDatasource(selection.to,original,origin)});}if(slash&&!readOnly)items.push({separator:true},{id:'/',label:'文字 / を入力',icon:'format',run:()=>{if(restore())cm.replaceSelection('/','end','+input');}});const popup=new global.FRBContextMenu({owner:this.root,onClose:()=>{if(this._contextPopup===popup){this._contextPopup=null;if(slash&&this.cm===cm)cm.focus();}}});this._contextPopup=popup;popup.open({items,anchor,toolbar:!readOnly&&selection.text?pop=>global.FRBFormatToolbar.create([{id:'bold',label:'太字',text:'B',run:()=>run('bold')},{id:'italic',label:'斜体',text:'I',run:()=>run('italic')},{id:'strike',label:'打ち消し',text:'S',run:()=>run('strike')},{id:'inlinecode',label:'コード',icon:'code',run:()=>run('inlinecode')}],pop):null});if(slash)popup.main?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
     }
     blockInsertionIndent(from,id){
       if(this._mode==='source'||!['table','codeblock','quote','rule','info','warn','alert','details0','details1','definition','comment','h1','h2','h3','h4','h5','h6'].includes(id))return 0;
@@ -715,37 +769,79 @@
       else cm.setCursor(0,0);
       return editor;
     }
-    _componentPicker(){const select=document.createElement('select');select.className='frb-component-picker';select.setAttribute('aria-label','コンポーネントを追加');for(const [value,label] of [['','＋ 部品'],['box','Box'],['row','Row'],['column','Column'],['diagram','Diagram'],['fieldset','Fieldset']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;select.append(opt);}select.disabled=this._readonly||!this._enabled;select.addEventListener('change',()=>{const kind=select.value;select.value='';if(kind)this.insertComponent(kind);});return select;}
-    /* Source position of the open document caret boundary between
-     * objects, committing the prose session first. A draft with
-     * text commits as a prose object and the boundary moves past
-     * it. Returns null when no document caret is open. */
-    _documentCaretInsertionPoint(){
+    _componentPicker(){const select=document.createElement('select');select.className='frb-component-picker';select.setAttribute('aria-label','コンポーネントを追加');for(const [value,label] of [['','＋ 部品'],['box','Box'],['row','Row（上下Box）'],['column','Column（左右Box）'],['diagram','Diagram'],['fieldset','Fieldset']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;select.append(opt);}select.disabled=this._readonly||!this._enabled;select.addEventListener('change',()=>{const kind=select.value;select.value='';if(kind)this.insertComponent(kind);});return select;}
+    /* The open document caret boundary between objects, committing
+     * the prose session first. A draft with text commits as a prose
+     * object and the boundary moves past it. The point is in the
+     * entry's surface coordinates (Body: this document; Box: the
+     * box segment), so callers that need a document position must
+     * check surface.kind. Null when no document caret is open. */
+    _documentCaretBoundary(){
       const session=this._inlineEdit,entry=session?.flowEntry;
       if(!entry)return null;
-      const entries=this._fieldComponentMarks||[],ordinal=entries.indexOf(entry),side=session.flowSide;
+      const surface=entry.surface||this._bodySurface();
+      const entries=surface.entries(),ordinal=entries.indexOf(entry),side=session.flowSide;
       const value=session.editor?.getValue?.()??'',isDraft=!side.startsWith('text'),before=side==='before';
       this.commitPendingEdits();
-      const all=this._fieldComponentMarks||[];
+      const all=surface.entries();
       if(isDraft&&value!==''){
         const inserted=all[before?ordinal:ordinal+1];
-        if(inserted?.flow)return inserted.range()?.to??null;
+        if(inserted?.flow)return {surface,entry:inserted,side:'after',point:inserted.range()?.to??null};
       }
       const current=all[ordinal];if(!current?.range)return null;
       const range=current.range();if(!range)return null;
-      return before||side==='text-start'?range.from:range.to;
+      return {surface,entry:current,side,point:before||side==='text-start'?range.from:range.to};
+    }
+    _documentCaretInsertionPoint(){
+      const boundary=this._documentCaretBoundary();
+      return boundary?.surface.kind==='body'?boundary.point:null;
+    }
+    /* Whole-document text for menu field-name uniqueness, chained
+     * through nested segment editors: each level adds its own
+     * uncommitted text to the body its parent handed down. */
+    _fieldComponentBodyText(){
+      const whole=this.options.fieldComponentBody?.(),own=this.getValue();
+      return typeof whole==='string'&&whole!==own?whole+'\n'+own:own;
+    }
+    /* Splice a block source at an object boundary of any surface,
+     * keeping one blank line between it and the neighbouring object. */
+    _insertSourceAtBoundary(boundary,source){
+      if(!boundary?.surface||!boundary.point||typeof source!=='string')return false;
+      return boundary.surface.replaceRange(boundary.point,boundary.point,
+        boundary.before?source+'\n\n':'\n\n'+source,'+input');
+    }
+    _insertSourceAtDocumentCaret(source){
+      const boundary=this._documentCaretBoundary();
+      if(!boundary||boundary.surface.kind==='body'||!boundary.point)return false;
+      return this._insertSourceAtBoundary({surface:boundary.surface,point:boundary.point,
+        before:boundary.side==='before'||boundary.side==='text-start'},source);
     }
     _insertSnippetAtDocumentCaret(id){
+      /* A field component or a frame chosen at the document caret
+       * belongs to the caret's surface: on the Body the snippet
+       * catalog applies at the document point, inside a frame the
+       * generated source (registry defaults, unique field name
+       * against the whole body) splices into the segment. */
+      const item=global.FRBMarkdownSnippets?.groups.flatMap(g=>g.items).find(c=>c.id===id);
+      const component=item&&(global.FRBLayoutCore?.templates?.[id]||global.FRBFieldRegistry?.fence(id));
+      const surface=this._inlineEdit?.flowEntry?.surface;
+      if(component&&surface&&surface.kind!=='body')
+        return this._insertSourceAtDocumentCaret(
+          typeof item.template==='function'?item.template(this):item.template);
       const at=this._documentCaretInsertionPoint();if(!at)return false;
       return !!global.FRBMarkdownSnippets?.apply(this,id,{from:at,to:at,text:''});
+    }
+    _allDocumentEntries(){
+      return [...(this._fieldComponentMarks||[]),
+        ...(this._boxSurfaces||[]).flatMap(surface=>surface?.currentEntries||[])];
     }
     /* Click geometry inside a component group -> the object
      * boundary it means (same midpoint rule as the empty-area
      * click that opens the document caret). Null outside a group. */
-    _groupInsertionPoint(e){
+    _groupInsertionBoundary(e){
       const container=e.target?.closest?.('.frb-field-widget-group');
-      if(!container||this.depth||this.options.compact)return null;
-      const items=(this._fieldComponentMarks||[])
+      if(!container)return null;
+      const items=this._allDocumentEntries()
         .filter(entry=>entry.wrap.parentNode===container)
         .map(entry=>({entry,rect:entry.wrap.getBoundingClientRect?.()}))
         .filter(item=>item.rect&&item.rect.width>=0&&item.rect.height>=0);
@@ -779,12 +875,20 @@
         }
         if(!placed)return null;
       }
-      const range=target.range?.();if(!range)return null;
-      return side==='before'?range.from:range.to;
+      const range=target.range?.();if(!range||!target.surface)return null;
+      return {surface:target.surface,target,side,
+        point:side==='before'?range.from:range.to};
+    }
+    _groupInsertionPoint(e){
+      const boundary=this._groupInsertionBoundary(e);
+      return boundary?.surface.kind==='body'?boundary.point:null;
     }
     insertComponent(kind){const template=global.FRBLayoutCore?.templates[kind];if(!template||!this.cm||this._readonly||!this._enabled)return false;
       /* Between controls, the document caret is the insertion
        * point; only with no caret open does the picker append. */
+      const caretSurface=this._inlineEdit?.flowEntry?.surface;
+      if(caretSurface&&caretSurface.kind!=='body')
+        return this._insertSourceAtDocumentCaret(template);
       const at=this._documentCaretInsertionPoint();const cm=this.cm;
       if(at){const prefix=at.ch>0?'\n\n':'',suffix=at.ch>0?'\n':'\n\n';
         cm.operation(()=>{cm.replaceRange(prefix+template+suffix,at,at,'+input');cm.setCursor(cm.posFromIndex(cm.indexFromPos(at)+prefix.length+template.length));});
@@ -804,8 +908,14 @@
     _startInline(host,editor,commit,restore,focus){
       if(this._inlineEdit)this._inlineEdit.finish(true);
       const session={host,editor};this._inlineEdit=session;
+      /* Inline-edit session marker on the host: an ancestor layout
+       * binding (the box this segment/source editor sits inside)
+       * must yield every key to the session -- Shift+Enter in the
+       * segment editor is a newline there, not the box's break
+       * toggle (2026-12-31). Removed when the session ends. */
+      if(host.dataset)host.dataset.frbInlineEdit='true';
       const check=()=>queueMicrotask(()=>{if(this._inlineEdit===session&&!host.contains(document.activeElement)&&!editor?.ownsFocus?.(document.activeElement)&&!this._propertyPopup?.isOpen){try{session.finish(true);}catch{/* invalid JSON remains visible for correction */}}});
-      const cleanup=()=>{document.removeEventListener('focusin',check);host.removeEventListener('focusout',check);host.removeEventListener('keydown',key);for(const n of events)host.removeEventListener(n,stop);};
+      const cleanup=()=>{if(host.dataset)delete host.dataset.frbInlineEdit;document.removeEventListener('focusin',check);host.removeEventListener('focusout',check);host.removeEventListener('keydown',key);for(const n of events)host.removeEventListener(n,stop);};
       const key=e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.preventDefault();e.stopPropagation();try{session.finish(e.key!=='Escape');}catch{} }};
       const events=['mousedown','mouseup','dblclick','click','keydown','keyup','keypress','contextmenu','copy','cut','paste'];const stop=e=>e.stopPropagation();
       session.finish=save=>{if(this._inlineEdit!==session)return;let apply;if(save){editor?.commitPendingEdits();apply=commit();}this._inlineEdit=null;cleanup();editor?.destroy();restore();if(apply)apply();};
@@ -816,6 +926,20 @@
     // Bounded source editors grow only by explicit action when content overflows.
     // Expansion is transient UI state, not part of Markdown or undo history.
     _sourceExpansion(input,{frame,controls=frame,placement='floating',notify=()=>{},measure=null,multiline=input.tagName==='TEXTAREA',observe=null}){
+      /* One button row per component (2026-12-31): an expansion
+       * created without explicit controls inside a component that
+       * already has a cluster (Box/Fieldset segment editor, legend,
+       * details, ...) joins that cluster as [expand][copy][</>][gear]
+       * instead of floating above it at top:-26px while the cluster
+       * sits inside the frame at top:3px. The nearest enclosing
+       * source object owns the row, so nested frames keep their own.
+       * No enclosing cluster keeps the floating fallback. */
+      if(placement==='floating'){
+        const host=controls.closest?.('.frb-source-object');
+        const cluster=host&&[...host.children].find(
+          child=>child.classList?.contains('frb-component-controls'));
+        if(cluster){controls=cluster;placement='cluster';}
+      }
       const cm=this.cm,button=document.createElement('button');button.className='frb-source-expand-'+placement;button.hidden=true;
       let expanded=false,disposed=false,previousStyle=null,previousScroll=null;
       const label=()=>global.FRBMarkdownCore.expandButton(button,expanded);label();
@@ -885,37 +1009,180 @@
       };
       this._bindInlineTarget(node,canEdit,begin,identity);
     }
+    /* Document surface (2026-12-30, Body/Box commonisation): the
+     * document caret and prose objects work on object entries, not
+     * on a particular parent. An entry carries raw/spec-or-flow,
+     * wrap, groupKey (blank-gap consecutive objects), range() and
+     * canEdit()/replace() in its surface's source coordinates, and
+     * a surface that knows how to list its current entries (they
+     * are rebuilt on every repaint, so identity is ordinal), splice
+     * its source, notify resize, and leave at the edge. Body (the
+     * top-level group marks in this CodeMirror document) and Box
+     * (a layout segment string spliced back into the block) are
+     * the two surfaces; _openFlowMarkdown, deletion, selection,
+     * boundary/vertical movement and the empty-area click are
+     * written once against this contract. Since 2026-12-30 the
+     * frame surface is every layout frame (box / fieldset); the
+     * surface kind names the frame. */
+    _bodySurface(){
+      if(this._bodySurfaceObj)return this._bodySurfaceObj;
+      const surface={kind:'body',
+        entries:()=>this._fieldComponentMarks||[],
+        replaceRange:(from,to,replacement,origin)=>
+          this._replaceDocumentObjectRange(from,to,replacement,origin),
+        notify:entry=>{if(entry?.mark?.find())entry.mark.changed();},
+        outside:(index,side,outside,keepGoal)=>{
+          const entry=surface.entries()[index],cm=this.cm,r=entry?.range();
+          if(!r||!cm)return;
+          const groupRange=entry.mark?.find()||r;
+          const line=outside<0?groupRange.from.line-1:groupRange.to.line+1;
+          if(line>=0&&line<cm.lineCount()){cm.setCursor(line,outside<0?cm.getLine(line).length:0);cm.focus();}
+          else this._openFlowMarkdown(entry,null,outside<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after','',keepGoal);
+        },
+        leave:from=>{
+          const cm=this.cm;if(!cm)return;
+          const line=Math.min(from?.line??0,cm.lastLine?.()??from?.line??0);
+          cm.setCursor?.(line,Math.min(from?.ch??0,cm.getLine?.(line)?.length??0));cm.focus?.();
+        }};
+      this._bodySurfaceObj=surface;return surface;
+    }
+    /* One mount for a field component entry on any surface: same
+     * host read/write/subscribe, settings, caption direct edit,
+     * source button, layout manager and document-caret callbacks.
+     * The caller only supplies wrap/range/canEdit/replace/surface. */
+    _mountFieldComponent(entry,host,readOnly){
+      const K=global.FRBFieldRegistry,wrap=entry.wrap,spec=entry.spec,raw=entry.raw;
+      const canEdit=()=>entry.canEdit(),replace=next=>entry.replace(next);
+      const title=K.get(spec?.type)?.label||'コンポーネント';
+      const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');
+      entry.edit=edit;edit.disabled=readOnly;
+      let controls,notice=entry.error||null,path,value='';
+      if(spec){const strategy=K.requireType(spec.type);entry.mode=strategy.layout?.lineMode||SINGLE_LINE;wrap.dataset.lineMode=entry.mode;
+        try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value,spec);}catch(e){notice=e.message;entry.invalid=true;}
+        entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,enumDefinitions:host.enumDefinitions??null,onError:host.onError,
+          onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
+          onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),onCaptionEdit:(label,captionPort)=>this._bindCaptionEdit(entry,label,captionPort),sourceButtons:[edit]});
+        controls=entry.adapter.controls;
+        if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
+      }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
+      if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
+      this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const parsed=K.parse(next);host.check(K.binding(parsed),K.requireType(parsed.type).valueKind);return true;}catch{return false;}},controls});
+      wrap.addEventListener('frb-diagram-resize',()=>entry.surface.notify(entry));
+      if(spec&&global.FRBComponentLayoutManager){
+        const strategy=K.requireType(spec.type);
+        entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:readOnly||entry.invalid,
+          onDocumentBoundary:direction=>this._fieldBoundary(entry,direction),
+          onDocumentVertical:(direction,goalX)=>this._fieldVertical(entry,direction,goalX),
+          onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
+          onResizeLive:()=>entry.surface.notify(entry),
+          onLayout:patch=>this._applyFlowLayout(entry,patch)});
+        /* Legacy text_after stays visible and migrates on click,
+         * on either surface (see _openFlowMarkdown). */
+        if(typeof spec.text_after==='string'&&spec.text_after!==''){
+          const legacy=document.createElement('div');legacy.className='frb-document-markdown-run frb-document-markdown-legacy';
+          legacy.textContent=spec.text_after;legacy.setAttribute('cm-ignore-events','true');
+          wrap.parentNode.insertBefore(legacy,wrap.nextSibling);
+          legacy.addEventListener('click',e=>{if(!entry.canEdit())return;e.preventDefault();e.stopPropagation();
+            const {text_after,break_after,...rest}=spec;
+            entry.replace(K.source(rest)+'\n\n'+flowSource(text_after,break_after===true));});
+        }
+      }
+      return entry;
+    }
+    /* One prose-object binding on any surface: no frame, no
+     * settings button, auto width; clicking edits it in place
+     * through the shared document caret. */
+    _bindFlowEntry(entry){
+      const wrap=entry.wrap;
+      wrap.className='frb-document-markdown-run';
+      wrap.dataset.lineMode=entry.mode;
+      const preview=()=>{
+        const content=document.createElement('div');content.className='frb-flow-markdown-content';
+        content.append(MarkdownEditor.renderCell(entry.text,{listSymbols:this.options.listSymbols},entry.previewDepth??1));
+        wrap.replaceChildren(content);
+      };
+      entry.preview=preview;preview();
+      this._bindMarkdownRunLayout(entry);
+      wrap.addEventListener('click',e=>{if(!entry.canEdit()||e.target.closest?.('.frb-markdown-editor')!==this.root||e.target.closest?.('button')||e.target.closest?.('.frb-layout-resize-handle'))return;
+        e.preventDefault();e.stopPropagation();this._openFlowMarkdown(entry,{x:e.clientX,y:e.clientY});});
+      return entry;
+    }
     _disposeBoxFieldEntry(entry){
       if(!entry||entry.disposed)return;entry.disposed=true;
       entry.unsubscribe?.();entry.adapter?.destroy();
       const all=this._boxFieldEntries||[],i=all.indexOf(entry);
       if(i>=0)all.splice(i,1);
     }
-    /* Box as a parent (2026-12-30, Box-only challenge): a box text
-     * segment may hold field components and prose objects beside
-     * ordinary Markdown prose. The box preview mounts them live --
-     * same host read/write/subscribe, settings, caption edit, source
-     * button and layout manager as a top-level component -- while
-     * prose chunks keep the click-to-edit segment editor. Source
-     * rewrites (caption/settings/layout/source) splice the segment
-     * back into the layout block; value writes go to the bound JSON
-     * through the host, never into the Markdown. Returns false when
-     * the segment holds no object, so plain box prose keeps the
-     * existing static preview exactly. */
-    _boxSegmentPreview(node,value,{canEdit,enter,replaceSegment,notify}){
+    /* Frame as a parent (2026-12-30; recursive objects 2026-12-31):
+     * a frame interior (box / fieldset) is one document surface
+     * (see _bodySurface) whose children are ordinary document
+     * objects -- field components, prose objects and child frames
+     * (a box inside a box, a box inside a fieldset) alike. A box is
+     * a simple object in the same layout flow as a control; the
+     * rounded frame border is its only difference. Entries carry
+     * interior coordinates and splice back into the layout block,
+     * so the shared document caret, typing, arrows, object
+     * selection and deletion work between nested boxes exactly as
+     * between controls at the top level. Ordinary prose chunks keep
+     * the click-to-edit interior editor and separate object groups,
+     * like a paragraph between top-level controls. Returns false
+     * when the interior holds no object, so plain frame prose keeps
+     * the existing static preview exactly. Without a field host,
+     * only child frames mount as objects (their width/break needs
+     * no host); controls stay static prose, as before. */
+    _boxSegmentPreview(node,value,{canEdit,enter,replaceSegment,notify,kind='box'}){
       const host=this.options.fieldComponentHost,K=global.FRBFieldRegistry;
       const nested=this.options.nestedFieldComponents===true;
-      if(!host||!K||this._mode==='source'||((this.depth||this.options.compact)&&!nested))return false;
+      if(this._mode==='source'||((this.depth||this.options.compact)&&!nested))return false;
       const segLines=value.split('\n'),structure=documentStructure(segLines,{});
-      const items=[...K.scan(value,structure),...flowRuns(segLines,structure)]
+      const layoutBlocks=[...new Set(structure.layouts?.values()||[])];
+      const frameItems=layoutBlocks
+        .filter(b=>!layoutBlocks.some(o=>o!==b&&b.start>o.start&&b.end<b.end))
+        .map(block=>({frame:block.kind,block,
+          raw:segLines.slice(block.start,block.end+1).join('\n'),
+          size:block.size,breakAfter:block.breakAfter===true,
+          borderOff:block.borderOff===true,spec:null,flow:false}));
+      const inFrame=item=>frameItems.some(f=>
+        item.block.start>f.block.start&&item.block.end<f.block.end);
+      const objects=host&&K?[...K.scan(value,structure),...flowRuns(segLines,structure)]
+        .filter(item=>!inFrame(item)):[];
+      const items=[...objects,...frameItems]
         .sort((a,b)=>a.block.start-b.block.start);
       if(!items.length)return false;
       const readOnly=this._readonly||!this._enabled;
       const container=document.createElement('div');
       container.className=(global.FRBComponentLayoutManager?'frb-layout-flow ':'')+'frb-field-widget-group frb-box-field-group';
+      container.dataset.frameKind=kind;
       container.setAttribute('cm-ignore-events','true');
       node.replaceChildren(container);
       const entries=[];
+      /* Surface identity is the segment's ordinal among
+       * object-bearing frame segments: a repaint rebuilds
+       * node/entries, and the caret code re-resolves its entry by
+       * ordinal after a source write. */
+      this._boxSurfaces??=[];
+      const ordinal=node._boxSurfaceOrdinal??this._boxSurfaces.length;
+      node._boxSurfaceOrdinal=ordinal;
+      const segmentIndex=point=>segLines.slice(0,point.line)
+        .reduce((n,line)=>n+line.length+1,0)+point.ch;
+      const surface={kind,ordinal,node,currentEntries:entries,
+        entries:()=>this._boxSurfaces?.[surface.ordinal]?.currentEntries||[],
+        replaceRange:(from,to,replacement)=>{
+          if(!canEdit())return false;
+          const next=value.slice(0,segmentIndex(from))+replacement+value.slice(segmentIndex(to));
+          return next!==value&&replaceSegment(next);
+        },
+        notify:()=>notify?.(),
+        /* The caret does not escape into the frame source lines:
+         * at the segment edge it stays on the boundary. */
+        outside:(index,side,outside,keepGoal)=>{
+          const entry=surface.entries()[index];
+          if(entry?.canEdit())this._openFlowMarkdown(entry,null,side,'',keepGoal);
+          else node.focus?.();
+        },
+        leave:()=>node.focus?.()};
+      this._boxSurfaces[ordinal]=surface;node._boxSurface=surface;
+      this._bindDocumentRowEmptyClick(container,surface);
       const proseChunk=text=>{
         if(!text.trim())return;
         const chunk=document.createElement('div');chunk.className='frb-box-prose';
@@ -923,109 +1190,60 @@
         container.append(chunk);
         if(canEdit()&&this.depth<MAX_TABLE_DEPTH){
           chunk.title='クリック / Enter で編集';
-          this._bindInlineTarget(chunk,canEdit,enter,'box-prose:'+text);
+          this._bindInlineTarget(chunk,canEdit,enter,'frame-prose:'+text);
         }
       };
-      let cursor=0;
+      const bindSource=(entry,item)=>{
+        entry.range=()=>({from:pos(item.block.start,0),
+          to:pos(item.block.end,segLines[item.block.end].length)});
+        entry.canEdit=()=>canEdit()&&
+          segLines.slice(item.block.start,item.block.end+1).join('\n')===entry.raw;
+        entry.replace=next=>{
+          if(!entry.canEdit()||next===entry.raw)return false;
+          const segment=[...segLines.slice(0,item.block.start),...next.split('\n'),
+            ...segLines.slice(item.block.end+1)].join('\n');
+          return replaceSegment(segment);
+        };
+        return entry;
+      };
+      let cursor=0,groupKey={},previous=null;
       for(const item of items){
         proseChunk(segLines.slice(cursor,item.block.start).join('\n'));
-        cursor=item.block.end+1;
-        if(item.flow){
-          const wrap=document.createElement('div');wrap.className='frb-document-markdown-run';
-          wrap.dataset.lineMode=item.mode;
-          const content=document.createElement('div');content.className='frb-flow-markdown-content';
-          content.append(MarkdownEditor.renderCell(item.text,{listSymbols:this.options.listSymbols},this.depth+1));
-          wrap.append(content);container.append(wrap);
-          const entry={flow:true,wrap,raw:item.raw,spec:null,readOnly};
+        if(previous&&segLines.slice(previous.block.end+1,item.block.start)
+            .some(line=>line.trim()))groupKey={};
+        previous=item;cursor=item.block.end+1;
+        const wrap=document.createElement('div');container.append(wrap);
+        if(item.frame){
+          /* A child frame is an entry on this surface, rendered by
+           * the same _layoutPreview as a top-level box: its interior
+           * is the next surface down. No special nested binding. */
+          const entry=bindSource({box:item.frame==='box',frame:item.frame,wrap,
+            raw:item.raw,spec:null,readOnly,breakAfter:item.breakAfter,
+            borderOff:item.borderOff,
+            size:item.size,specKey:item.frame+':'+item.raw,surface,groupKey},item);
           entries.push(entry);(node._boxEntries??=[]).push(entry);
-          global.FRBComponentLayoutManager?.bind(wrap,{spec:{break_after:item.breakAfter},
-            autoWidth:true,resizable:{width:false,height:false},readOnly});
-          if(canEdit()&&this.depth<MAX_TABLE_DEPTH){
-            wrap.title='クリック / Enter で編集';
-            this._bindInlineTarget(wrap,canEdit,enter,'box-flow:'+item.text);
-          }
+          wrap.className='frb-source-object frb-layout-widget '+
+            (item.frame==='box'?'frb-box-object':'frb-frame-object');
+          this._layoutPreview(item.block,segLines,entry);
+          continue;
+        }
+        if(item.flow){
+          const entry=bindSource({flow:true,wrap,raw:item.raw,spec:null,readOnly,
+            text:item.text,breakAfter:item.breakAfter,mode:item.mode,size:item.size,
+            specKey:null,surface,groupKey,previewDepth:this.depth+1},item);
+          entries.push(entry);(node._boxEntries??=[]).push(entry);
+          this._bindFlowEntry(entry);
           continue;
         }
         const {raw,spec,error}=item;
-        const wrap=document.createElement('div');
         wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');
         wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
-        container.append(wrap);
-        const entry={raw,wrap,adapter:null,invalid:!!error,spec,readOnly,flow:false,
-          specKey:spec?`${spec.dataPath??'$'}|${spec.field??''}|${spec.type??''}`:null};
+        const entry=bindSource({raw,wrap,adapter:null,invalid:!!error,error,spec,readOnly,flow:false,
+          specKey:spec?`${spec.dataPath??'$'}|${spec.field??''}|${spec.type??''}`:null,
+          surface,groupKey},item);
         entries.push(entry);(node._boxEntries??=[]).push(entry);
         (this._boxFieldEntries??=[]).push(entry);
-        const replaceItem=nextRaw=>{
-          if(!canEdit()||nextRaw===raw)return false;
-          const next=[...segLines.slice(0,item.block.start),...nextRaw.split('\n'),...segLines.slice(item.block.end+1)].join('\n');
-          return replaceSegment(next);
-        };
-        entry.replace=replaceItem;
-        const title=K.get(spec?.type)?.label||'コンポーネント';
-        const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');
-        entry.edit=edit;edit.disabled=readOnly;
-        let controls,notice=error,path,value2='';
-        if(spec){
-          const strategy=K.requireType(spec.type);
-          entry.mode=strategy.layout?.lineMode||SINGLE_LINE;wrap.dataset.lineMode=entry.mode;
-          try{path=K.binding(spec);value2=host.read(path,strategy.valueKind);
-            if(value2===undefined)value2=strategy.emptyValue;strategy.validateValue(value2,spec);}
-          catch(e){notice=e.message;entry.invalid=true;}
-          entry.adapter=K.mount(wrap,{spec,value:value2,readOnly:readOnly||entry.invalid,
-            provider:host.provider,checkValue:host.checkValueFor?.(spec,path),
-            itemDefinition:host.itemDefinitionFor?.(spec,path),
-            formatDefinitions:host.formatDefinitions??null,enumDefinitions:host.enumDefinitions??null,
-            onError:host.onError,
-            onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
-            onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,
-              apply:next=>{host.check(K.binding(next),strategy.valueKind);replaceItem(K.source(next));},onError:host.onError}),
-            onCaptionEdit:(label,captionPort)=>{
-              if(!label||typeof captionPort?.render!=='function')return;
-              let bound=false;
-              const captionCanEdit=()=>{if(!bound){bound=true;return true;}return canEdit()&&!entry.invalid;};
-              this._inlineTextTarget(label,{value:captionPort.getCaption?.()??'',label:'キャプション',
-                identity:'box-caption:'+entry.specKey,canEdit:captionCanEdit,overlay:true,render:captionPort.render,
-                apply:next=>{
-                  const caption=String(next??'').trim();
-                  if(caption===''&&!('caption' in spec))return;
-                  if(caption!==''&&spec.caption===caption)return;
-                  const nextSpec={...spec};
-                  if(caption==='')delete nextSpec.caption;else nextSpec.caption=caption;
-                  replaceItem(K.source(nextSpec));
-                }});
-            },
-            sourceButtons:[edit]});
-          controls=entry.adapter.controls;
-          if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
-        }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
-        if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
-        this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replaceItem,label:title+' の原文',
-          validate:next=>{try{const parsed=K.parse(next);host.check(K.binding(parsed),K.requireType(parsed.type).valueKind);return true;}catch{return false;}},controls});
-        wrap.addEventListener('frb-diagram-resize',()=>notify?.());
-        if(spec&&global.FRBComponentLayoutManager){
-          const strategy=K.requireType(spec.type);
-          entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,
-            commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,
-            defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,
-            readOnly:readOnly||entry.invalid,
-            // Boundary arrows move to the neighbouring control inside
-            // the same box; there is no document caret inside a box
-            // yet (prose is edited by clicking it), so at the box edge
-            // the caret simply stays instead of escaping the parent.
-            onDocumentBoundary:direction=>{
-              const controls2=entries.filter(e=>!e.flow),i=controls2.indexOf(entry);
-              const target=controls2[i+(direction==='before'?-1:1)];
-              const input=target?.wrap.querySelector?.('input:not([type="checkbox"]):not([type="radio"]),select,textarea');
-              (input||target?.wrap.querySelector?.('.frb-layout-resize-handle'))?.focus?.({preventScroll:true});
-            },
-            onResizeLive:()=>notify?.(),
-            onLayout:patch=>{
-              if(Object.entries(patch).every(([k,v])=>v===null?!(k in spec):spec[k]===v))return;
-              const next={...spec};
-              for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
-              replaceItem(K.source(next));
-            }});
-        }
+        this._mountFieldComponent(entry,host,readOnly);
       }
       proseChunk(segLines.slice(cursor).join('\n'));
       const align=()=>global.FRBComponentLayoutManager?.alignDocumentRows?.(container);
@@ -1033,66 +1251,118 @@
       notify?.();
       return true;
     }
-    _layoutPreview(block,lines){
-      const wrap=document.createElement('span');wrap.className='frb-layout-widget frb-source-object';const cm=this.cm;
+    /* A frame with a flow entry is a document object in its parent
+     * surface's layout flow (2026-12-31): the entry wrap is the
+     * layout item, a box's width and break-after are the common
+     * layout operation, and the document caret stands before/after
+     * it like beside a control -- at the top level and nested
+     * alike, because the parent surface hands every child frame
+     * here as an entry. Without an entry (a standalone widget in
+     * the CodeMirror paint) the same rendering binds the box
+     * operation on the widget wrap; only the document-caret ports
+     * are absent, since there is no parent surface. */
+    /* A frame is a Markdown editor surface too (2026-12-31): its
+     * top-right cluster carries the same editor-settings gear as
+     * the Body bar. The dialog itself stays owned by the host
+     * (markdown_field); the gear hands it a frame-scoped port, so
+     * the border toggle in that dialog writes this frame's
+     * border-off token only -- never an editor-wide preference
+     * that turns every Box off together. */
+    _editorSettingsButton(framePort=null){
+      if(typeof this.options.onOpenSettings!=='function')return null;
+      const button=document.createElement('button');button.type='button';
+      button.className='frb-markdown-settings-button';button.textContent='⚙';
+      button.title='マークダウンエディターの設定';
+      button.setAttribute('aria-label',button.title);
+      button.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});
+      button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();
+        this.options.onOpenSettings(framePort);});
+      return button;
+    }
+    /* Resolve this frame's current source at dialog-apply time:
+     * opening the dialog commits pending edits, which can repaint
+     * and rebuild entries, so the captured original may be stale.
+     * A flow entry re-resolves by surface ordinal (identity is
+     * ordinal across repaints); a standalone frame re-resolves by
+     * its ordinal among top-level layout blocks. */
+    _frameBorderPort(block,flowEntry,original,replaceWhole,canEdit){
+      const surface=flowEntry?.surface||null;
+      const index=surface?surface.entries().indexOf(flowEntry):-1;
+      let ordinal=-1;
+      if(!flowEntry&&this.cm){
+        const lines=this.cm.getValue().split('\n');
+        const blocks=[...new Set(documentStructure(lines,{}).layouts.values())];
+        ordinal=blocks.findIndex(b=>b.start===block.start&&b.kind===block.kind);
+      }
+      const resolve=()=>{
+        if(surface){
+          const current=surface.entries()[index];
+          if(current?.frame===block.kind&&current.canEdit?.())
+            return{raw:current.raw,replace:next=>current.replace(next)};
+          if(flowEntry.canEdit())return{raw:flowEntry.raw,replace:replaceWhole};
+          return null;
+        }
+        if(this.cm&&ordinal>=0&&!this._readonly&&this._enabled){
+          const lines=this.cm.getValue().split('\n');
+          const blocks=[...new Set(documentStructure(lines,{}).layouts.values())];
+          const current=blocks[ordinal];
+          if(current?.kind===block.kind){
+            const raw=lines.slice(current.start,current.end+1).join('\n');
+            return{raw,replace:next=>{
+              if(next===raw)return false;
+              this.cm.replaceRange(next,pos(current.start,0),
+                pos(current.end,lines[current.end].length),'frb-frame-border');
+              return true;}};
+          }
+        }
+        return canEdit()?{raw:original,replace:replaceWhole}:null;
+      };
+      return{kind:block.kind,
+        border:()=>{
+          const current=resolve();
+          if(!current)return block.borderOff!==true;
+          return global.FRBLayoutCore.parseFrameLine(
+            current.raw.split('\n')[0])?.borderOff!==true;},
+        setBorder:on=>{
+          const current=resolve();if(!current)return false;
+          const next=global.FRBLayoutCore.withLayout(current.raw,
+            {border_off:on!==true});
+          return next!==current.raw&&current.replace(next)!==false;}};
+    }
+    _layoutPreview(block,lines,flowEntry=null){
+      const wrap=flowEntry?flowEntry.wrap:document.createElement('span');
+      if(!flowEntry)wrap.className='frb-layout-widget frb-source-object';
+      /* Height growth inside a frame (a Box inserted into a Box
+       * that already holds controls, 2026-12-31) must reach the
+       * CodeMirror mark, or the lines below keep the old height
+       * and the document paints overlapped. Field wraps already
+       * forward this signal; a frame entry does the same, chaining
+       * through each parent surface to the Body mark. Standalone
+       * widgets forward in _markWidget instead. */
+      if(flowEntry)wrap.addEventListener('frb-diagram-resize',
+        ()=>flowEntry.surface?.notify(flowEntry));
+      const cm=this.cm;
       const original=lines.slice(block.start,block.end+1).join('\n');const from=pos(block.start,0),to=pos(block.end,lines[block.end].length);
-      const canEdit=()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original;
-      wrap.append(global.FRBLayoutCore.render(block,lines,(value,range)=>{
-        const node=document.createElement('span');node.className='frb-layout-text';if(range.kind==='fieldset')node.classList.add('frb-fieldset-body');
-        // Splice a rewritten box segment back into the layout block.
-        // The segment value is trimmed by layout_core; leading/trailing
-        // blank lines of the raw segment are preserved exactly.
-        const replaceSegment=nextValue=>{
-          if(!canEdit()||nextValue===value)return false;
-          const leading=range.raw.match(/^\n*/)[0],trailing=range.raw.slice(leading.length).match(/\n*$/)[0];
-          const raw=leading+nextValue+trailing;
-          const all=lines.slice(block.start,block.end+1);
-          all.splice(range.start-block.start,range.end-range.start,...raw.split('\n'));
-          cm.replaceRange(all.join('\n'),from,to,'frb-layout');
-          return true;
-        };
-        let boxItems=false;
-        const preview=()=>{
-          for(const entry of node._boxEntries||[])this._disposeBoxFieldEntry(entry);
-          node._boxEntries=[];
-          boxItems=range.kind==='box'&&(range.ancestors||['box']).every(kind=>kind==='box')&&this._boxSegmentPreview(node,value,{canEdit,enter,replaceSegment,notify:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});
-          if(!boxItems)node.replaceChildren(MarkdownEditor.renderCell(value,{},this.depth));
-        };
-        const enter=e=>{if(e.type==='keydown'&&(e.key!=='Enter'||e.target!==node))return;if(!canEdit()||this._inlineEdit||e.ctrlKey)return;e.preventDefault();e.stopPropagation();
-          this._gridFocusIntent=true;const rect=node.getBoundingClientRect();const oldStyle=node.getAttribute('style');Object.assign(node.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',position:'relative'});
-          for(const entry of node._boxEntries||[])this._disposeBoxFieldEntry(entry);node._boxEntries=[];
-          node.replaceChildren();
-          // Box only: the segment editor is a field-component surface,
-          // so a pasted <!--textbox ...--> becomes a live control
-          // inside the box while editing, exactly as at the top level.
-          // Row/column/fieldset prose keeps no host and stays prose.
-          const boxHost=range.kind==='box'&&(range.ancestors||['box']).every(kind=>kind==='box')&&this.options.fieldComponentHost?{fieldComponentHost:this.options.fieldComponentHost,nestedFieldComponents:true}:{};
-          const editor=new MarkdownEditor({value,theme:this._theme,compact:true,depth:this.depth+1,label:'レイアウト内の文章',...boxHost});editor.mount(node);editor.root.classList.add('frb-layout-fixed-editor');const nestedResize=()=>{editor.resize();wrap.dispatchEvent(new Event('frb-diagram-resize'));};const expansion=this._sourceExpansion(editor.cm.getInputField(),{frame:node,multiline:true,measure:()=>{const x=editor.cm.getScrollInfo();return x.height>x.clientHeight+1||x.width>x.clientWidth+1;},observe:editor.cm.getScrollerElement(),notify:nestedResize});const unsub=editor.on('change',()=>queueMicrotask(expansion.refresh));
-          const session=this._startInline(node,editor,()=>{const next=editor.getValue();if(next===value)return;return ()=>replaceSegment(next);},()=>{unsub();expansion.dispose();if(oldStyle===null)node.removeAttribute('style');else node.setAttribute('style',oldStyle);preview();wrap.dispatchEvent(new Event('frb-diagram-resize'));},()=>{editor.resize();editor.focus();if(e.type==='click')editor.cm.setCursor(editor.cm.coordsChar({left:e.clientX,top:e.clientY},'window'));});session.onDispose=()=>{unsub();expansion.dispose();};expansion.refresh();
-          this._gridFocusIntent=false;wrap.dispatchEvent(new Event('frb-diagram-resize'));
-        };
-        preview();
-        if(this.depth>=MAX_TABLE_DEPTH||!canEdit())return node;
-        node.tabIndex=0;node.title='クリック / Enter で編集';
-        if(boxItems){
-          // Controls own their clicks; only the empty segment surface
-          // (and the prose chunks, bound in the preview) opens the
-          // segment editor. Binding the whole node would preventDefault
-          // the control's own focus/selection.
-          node.addEventListener('click',e=>{if(e.target===node||e.target.classList?.contains('frb-box-field-group'))enter(e);});
-          node.addEventListener('keydown',enter);
-        }else this._bindInlineTarget(node,canEdit,enter,'layout:'+range.kind+':'+value);
-        return node;
-      },legend=>{
-        const label=document.createElement('span');label.className='frb-fieldset-legend';label.textContent=legend.value||' ';
-        if(!canEdit())return label;label.tabIndex=0;label.title='クリック / Enter でタイトル編集';
-        this._inlineTextTarget(label,{value:legend.value,label:'枠のタイトル',identity:'legend:'+legend.value,canEdit,overlay:true,sourceExpansion:true,validate:v=>!/[<>]/.test(v),render:()=>{label.textContent=legend.value||' ';},apply:next=>cm.replaceRange(next,pos(legend.line,legend.prefix.length),pos(legend.line,legend.prefix.length+legend.value.length),'frb-fieldset-legend'),after:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});return label;
-      },(diagram,raw)=>{
+      const canEdit=flowEntry?()=>flowEntry.canEdit()
+        :()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original;
+      const replaceWhole=next=>{
+        if(flowEntry)return flowEntry.replace(next);
+        if(canEdit()&&next!==original)cm.replaceRange(next,from,to,'frb-layout');
+        return true;};
+      /* One rendering for every frame, at any depth (2026-12-31):
+       * the frame node is only the rounded border; its interior is
+       * one document surface (_boxSegmentPreview) whose children
+       * are controls, prose and child boxes as ordinary objects.
+       * There is no nested-box special case: a child box arrives
+       * here again as an entry on its parent surface, exactly like
+       * a top-level box on the Body surface. Diagram keeps its own
+       * rendering (its body is Mermaid source, not a surface). */
+      const renderDiagram=(diagram,raw)=>{
         const node=document.createElement('span');node.className='frb-diagram-inline';
         node.append(global.FRBDiagramComponent.render(raw,{legacy:!diagram.fenced}));
         const resize=()=>wrap.dispatchEvent(new Event('frb-diagram-resize'));
         const adapter=global.FRBDiagramComponent,legacy=!diagram.fenced;
-        const apply=next=>{const all=lines.slice(block.start,block.end+1);all.splice(diagram.start+1-block.start,diagram.end-diagram.start-1,...next.split('\n'));cm.replaceRange(all.join('\n'),from,to,'frb-diagram-inline');};
+        const apply=next=>{const all=lines.slice(block.start,block.end+1);all.splice(diagram.start+1-block.start,diagram.end-diagram.start-1,...next.split('\n'));replaceWhole(all.join('\n'));};
         const labelTargets=()=>adapter.visualLabels(node.querySelector('.frb-layout-diagram'),raw,legacy);
         node.addEventListener('frb-diagram-resize',()=>{if(!canEdit()||this._inlineEdit?.host===node)return;for(const {group} of labelTargets())group.classList.add('frb-diagram-label-editable');});
         const tryVisual=e=>{
@@ -1112,9 +1382,135 @@
         // The explicit block source button is the only definition editor.
         if(canEdit())this._bindInlineTarget(node,canEdit,e=>{tryVisual(e);},'diagram:'+raw);
         return node;
-      }));
+      };
+      if(block.kind==='diagram'){
+        wrap.append(global.FRBLayoutCore.render(block,lines,
+          value=>MarkdownEditor.renderCell(value,{},this.depth),
+          legend=>{const label=document.createElement('span');label.className='frb-fieldset-legend';label.textContent=legend.value||' ';return label;},
+          renderDiagram));
+      }else{
+        const node=document.createElement('span');
+        node.className='frb-layout-text';
+        if(block.kind==='fieldset')node.classList.add('frb-fieldset-body');
+        const innerStart=block.legend?block.legend.line+1:block.start+1;
+        const rawInterior=lines.slice(innerStart,block.end).join('\n');
+        const value=rawInterior.replace(/^\n+|\n+$/g,'');
+        /* Splice a rewritten interior back into the frame source.
+         * The interior value is trimmed; leading/trailing blank
+         * lines of the raw interior are preserved exactly. */
+        const replaceSegment=nextValue=>{
+          if(!canEdit()||nextValue===value)return false;
+          const leading=rawInterior.match(/^\n*/)[0],
+            trailing=rawInterior.slice(leading.length).match(/\n*$/)[0];
+          const all=original.split('\n');
+          all.splice(innerStart-block.start,block.end-innerStart,
+            ...(leading+nextValue+trailing).split('\n'));
+          return replaceWhole(all.join('\n'))!==false;
+        };
+        let boxItems=false;
+        const disposeInterior=()=>{
+          for(const entry of [...(this._boxFieldEntries||[])])
+            if(node.contains?.(entry.wrap))this._disposeBoxFieldEntry(entry);
+          node._boxEntries=[];
+        };
+        const preview=()=>{
+          disposeInterior();
+          boxItems=this._boxSegmentPreview(node,value,{canEdit,enter,replaceSegment,
+            kind:block.kind,notify:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});
+          if(!boxItems)node.replaceChildren(MarkdownEditor.renderCell(value,{},this.depth));
+        };
+        const enter=e=>{if(e.type==='keydown'&&(e.key!=='Enter'||e.target!==node))return;if(!canEdit()||this._inlineEdit||e.ctrlKey)return;e.preventDefault();e.stopPropagation();
+          this._gridFocusIntent=true;const rect=node.getBoundingClientRect();const oldStyle=node.getAttribute('style');Object.assign(node.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',position:'relative'});
+          disposeInterior();
+          if(node._boxSurface)node._boxSurface.currentEntries=[];
+          node.replaceChildren();
+          /* The interior editor is a field-component surface, so a
+           * pasted or menu-inserted <!--textbox ...--> (or a nested
+           * box) becomes a live object inside the frame while
+           * editing, exactly as at the top level. fieldComponentBody
+           * lets the menu judge a unique field name against the
+           * whole document, not only this interior. */
+          const boxHost=this.options.fieldComponentHost?{fieldComponentHost:this.options.fieldComponentHost,nestedFieldComponents:true,fieldComponentBody:()=>this._fieldComponentBodyText()}:{};
+          const editor=new MarkdownEditor({value,theme:this._theme,compact:true,depth:this.depth+1,label:'レイアウト内の文章',onOpenSettings:this.options.onOpenSettings,...boxHost});editor.mount(node);editor.root.classList.add('frb-layout-fixed-editor');const nestedResize=()=>{editor.resize();wrap.dispatchEvent(new Event('frb-diagram-resize'));};const expansion=this._sourceExpansion(editor.cm.getInputField(),{frame:node,multiline:true,measure:()=>{const x=editor.cm.getScrollInfo();return x.height>x.clientHeight+1||x.width>x.clientWidth+1;},observe:editor.cm.getScrollerElement(),notify:nestedResize});const unsub=editor.on('change',()=>queueMicrotask(expansion.refresh));
+          const session=this._startInline(node,editor,()=>{const next=editor.getValue();if(next===value)return;return ()=>replaceSegment(next);},()=>{unsub();expansion.dispose();if(oldStyle===null)node.removeAttribute('style');else node.setAttribute('style',oldStyle);preview();wrap.dispatchEvent(new Event('frb-diagram-resize'));},()=>{editor.resize();editor.focus();if(e.type==='click')editor.cm.setCursor(editor.cm.coordsChar({left:e.clientX,top:e.clientY},'window'));});session.onDispose=()=>{unsub();expansion.dispose();};expansion.refresh();
+          this._gridFocusIntent=false;wrap.dispatchEvent(new Event('frb-diagram-resize'));
+        };
+        preview();
+        if(this.depth<MAX_TABLE_DEPTH&&canEdit()){
+          node.tabIndex=0;node.title='クリック / Enter で編集';
+          if(boxItems){
+            /* Objects own their clicks; only the empty surface
+             * (and the prose chunks, bound in the preview) opens
+             * the interior editor. The empty-area mousedown opens
+             * the document caret first, and enter() then yields to
+             * that caret session instead of replacing it. */
+            node.addEventListener('click',e=>{if(e.target===node||e.target.classList?.contains('frb-box-field-group'))enter(e);});
+            node.addEventListener('keydown',enter);
+          }else this._bindInlineTarget(node,canEdit,enter,'layout:'+block.kind+':'+value);
+        }
+        if(block.kind==='fieldset'){
+          const field=document.createElement('fieldset');
+          field.className='frb-layout-fieldset';
+          field.dataset.frameBorder=block.borderOff?'off':'on';
+          const legendEl=document.createElement('legend');
+          const label=document.createElement('span');
+          label.className='frb-fieldset-legend';
+          label.textContent=block.legend.value||' ';
+          if(canEdit()){label.tabIndex=0;label.title='クリック / Enter でタイトル編集';
+            this._inlineTextTarget(label,{value:block.legend.value,label:'枠のタイトル',identity:'legend:'+block.legend.value,canEdit,overlay:true,sourceExpansion:true,validate:v=>!/[<>]/.test(v),render:()=>{label.textContent=block.legend.value||' ';},apply:next=>{const all=original.split('\n');all[block.legend.line-block.start]=block.legend.prefix+next+block.legend.suffix;replaceWhole(all.join('\n'));},after:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});}
+          legendEl.append(label);field.append(legendEl,node);wrap.append(field);
+        }else{const frameNode=global.FRBBoxComponent.render([node]);
+          frameNode.dataset.frameBorder=block.borderOff?'off':'on';
+          wrap.append(frameNode);}
+      }
+      if(flowEntry&&block.kind==='box'){
+        /* Clicking the frame itself (border / padding, not an object
+         * inside it) stands the document caret after the box, like
+         * clicking a control frame focuses its value: the box is an
+         * object, and Enter there breaks after it. Interior objects
+         * and prose chunks keep their own clicks. */
+        wrap.addEventListener('click',e=>{
+          if(e.target!==wrap&&!e.target.classList?.contains('frb-layout-box'))return;
+          if(!flowEntry.canEdit())return;
+          e.preventDefault();e.stopPropagation();
+          this._openFlowMarkdown(flowEntry,null,
+            DocumentCursorManager.hasBreak(flowEntry)?'after-break':'after');
+        });
+      }
       const edit=document.createElement('button');edit.className='frb-layout-edit';global.FRBMarkdownCore.sourceButton(edit,'部品の原文を編集');edit.disabled=!this._enabled||this._readonly;wrap.append(edit);
-      this._bindBlockSource(wrap,edit,{original,canEdit,apply:next=>cm.replaceRange(next,from,to,'frb-layout-source')});this._markWidget(block,lines,wrap);
+      const settings=FRAME_KINDS.includes(block.kind)
+        ?this._editorSettingsButton(
+          this._frameBorderPort(block,flowEntry,original,replaceWhole,canEdit))
+        :null;
+      this._bindBlockSource(wrap,edit,{original,canEdit,apply:next=>replaceWhole(next),trailing:settings?[settings]:[]});
+      if(block.kind==='box')this._bindBoxLayout(wrap,block,
+        patch=>flowEntry?this._applyFlowLayout(flowEntry,patch)
+          :replaceWhole(global.FRBLayoutCore.withLayout(original,patch)),
+        canEdit,flowEntry);
+      if(!flowEntry)this._markWidget(block,lines,wrap);
+    }
+    /* One width/break binding for a box, on any surface: same layout
+     * manager, same bar, same Enter/Delete/drag as a control. The
+     * spec handed to the manager is the box's opening-line tokens;
+     * persistence is the caller's patch route. Default size FULL is
+     * the historical box width, so a token-less box is unchanged. */
+    _bindBoxLayout(node,block,onLayout,canEdit,flowEntry=null){
+      const manager=global.FRBComponentLayoutManager;if(!manager)return;
+      const host=this.options.fieldComponentHost;
+      const layout=manager.bind(node,{
+        spec:{size:block.size,break_after:block.breakAfter===true},
+        sizeDefinitions:host?.sizeDefinitions??null,defaultSize:'FULL',
+        resizable:{width:true,height:false},
+        readOnly:this._readonly||!this._enabled||!canEdit(),
+        onResizeLive:()=>flowEntry?flowEntry.surface.notify(flowEntry)
+          :node.dispatchEvent(new Event('frb-diagram-resize')),
+        ...(flowEntry?{
+          onDocumentBoundary:direction=>this._fieldBoundary(flowEntry,direction),
+          onDocumentVertical:(direction,goalX)=>this._fieldVertical(flowEntry,direction,goalX),
+          onDocumentText:text=>this._openFlowMarkdown(flowEntry,null,'after',text)}:{}),
+        onLayout});
+      if(flowEntry)flowEntry.layout=layout;
+      return layout;
     }
     _richTableSource(block,lines,wrap,grid){
       if(!this._enabled||this._inlineEdit)return;
@@ -1430,6 +1826,9 @@
     blur(){this.cm?.getInputField().blur();}
     resize(){this.cm?.refresh();if(this._findBar&&!this._findBar.hidden)this._revealFind();}
     setListSymbols(symbols){this.commitPendingEdits();this.options.listSymbols=Array.isArray(symbols)?symbols.slice():undefined;this._dirtyPaint=true;this._paint();}
+    /* Frame border on/off is per frame (border-off token on the
+     * opening line, written through _frameBorderPort); there is no
+     * editor-wide border preference. */
     setTheme(theme){const changed=this._theme!==theme;this._theme=theme;if(this.root){this.root.dataset.theme=theme;if(changed)global.FRBDiagramComponent?.refreshTheme(this.root,theme);}this._inlineEdit?.editor?.setTheme?.(theme);for(const grid of this._grids)grid.editing?.component?.setTheme?.(theme);}
     commentCount(){return this._commentCount;}
     setCommentsVisible(visible){const next=!!visible;if(next===this._commentsVisible)return;this._commentsVisible=next;this._dirtyPaint=true;this._paint();}
@@ -1445,13 +1844,13 @@
     _emit(event,value){for(const fn of this._events.get(event)||[])fn(value);}
     destroy(){if(this.cm){this._inlineEdit?.dispose();document.removeEventListener('mousemove',this._textMove,true);document.removeEventListener('mouseup',this._textUp,true);global.removeEventListener('blur',this._textWindowBlur);this._textGesture=null;this._clickRestore=null;this._raw=this.getValue();this._contextPopup?.close();this.root.removeEventListener('contextmenu',this._contextHandler,true);this.blur();this.root.removeEventListener('compositionstart',this._compositionStart,true);this.root.removeEventListener('compositionend',this._compositionEnd,true);this._clearPaint();this._clearImagePaint();this._clearLogosPaint();this._clearFieldComponents();this.root.remove();this.cm=null;this.root=null;}this._events.clear();this._lastKey=null;this._dirtyPaint=true;}
     _clearLogosPaint(){for(const entry of this._logosMarks){entry.cancelDrag?.();entry.component?.destroy();entry.mark?.clear();}this._logosMarks=[];}
-    _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}}this._fieldComponentMarks=[];}
+    _clearFieldComponents(){const cleared=new Set();for(const entry of this._fieldComponentMarks||[]){if(entry.box)this._disposeBoxInner?.(entry.wrap);entry.unsubscribe?.();entry.adapter?.destroy();if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}}this._fieldComponentMarks=[];}
     _syncFieldComponents(lines,structure){
       const cm=this.cm,host=this.options.fieldComponentHost,K=global.FRBFieldRegistry,used=new Set();
-      // A Box body segment editor is compact and nested, but it is a
-      // field-component surface in its own right (Box-only challenge,
-      // 2026-12-30): the parent passes nestedFieldComponents only for
-      // a box segment, never for row/column/fieldset prose.
+      // A frame body segment editor is compact and nested, but it is
+      // a field-component surface in its own right (2026-12-30): the
+      // parent passes nestedFieldComponents only for a frame
+      // segment (box / fieldset).
       const nested=this.options.nestedFieldComponents===true;
       if(!host||!K||this._mode==='source'||((this.depth||this.options.compact)&&!nested)){this._clearFieldComponents();return used;}
       const readOnly=this._readonly||!this._enabled;
@@ -1470,17 +1869,29 @@
       // flowRuns itself.
       const scanArg=structure?.comments?structure:{fences:structure};
       // Objects inside a layout belong to that layout's preview (a
-      // box mounts its own children); mounting them here too would
+      // frame mounts its own children); mounting them here too would
       // duplicate the control at the top level. Scan still returns
-      // box-internal objects so declarations/save checks see them.
+      // frame-internal objects so declarations/save checks see them.
       const layoutBlocks=structure?.layouts?[...new Set(structure.layouts.values())]:[];
       const inLayout=item=>layoutBlocks.some(b=>item.block.start>b.start&&item.block.end<b.end);
-      const scanned=[...K.scan(lines.join('\n'),scanArg),...flowRuns(lines,structure)].filter(item=>!inLayout(item)).sort((a,b)=>a.block.start-b.block.start);
+      /* A top-level Box is a document object in the same flow as
+       * controls and prose (2026-12-31): consecutive objects line up
+       * by size, and break-after alone decides the next line -- the
+       * left box's right-edge Enter puts the next box below it, no
+       * Row/Column container involved. Boxes nested in a frame bind
+       * inside that frame's rendering instead. */
+      const boxItems=layoutBlocks
+        .filter(b=>b.kind==='box'&&!layoutBlocks.some(o=>o!==b&&b.start>o.start&&b.end<o.end))
+        .map(block=>({box:true,block,raw:lines.slice(block.start,block.end+1).join('\n'),
+          size:block.size,breakAfter:block.breakAfter===true,
+          borderOff:block.borderOff===true,spec:null,flow:false}));
+      const scanned=[...K.scan(lines.join('\n'),scanArg),...flowRuns(lines,structure),...boxItems]
+        .filter(item=>item.box||!inLayout(item)).sort((a,b)=>a.block.start-b.block.start);
       const groups=[];
       for(const c of scanned){
         const prev=groups.at(-1),last=prev?.items.at(-1);
         const gap=last?lines.slice(last.block.end+1,c.block.start):[];
-        if(prev&&global.FRBComponentLayoutManager&&(c.spec||c.flow)&&(last.spec||last.flow)&&gap.every(l=>!l.trim())){c.gapBefore=gap.length;prev.items.push(c);prev.end=c.block.end;}
+        if(prev&&global.FRBComponentLayoutManager&&(c.spec||c.flow||c.box)&&(last.spec||last.flow||last.box)&&gap.every(l=>!l.trim())){c.gapBefore=gap.length;prev.items.push(c);prev.end=c.block.end;}
         else{c.gapBefore=0;groups.push({start:c.block.start,end:c.block.end,items:[c]});}
       }
       for(const g of groups){g.raw=lines.slice(g.start,g.end+1).join('\n');
@@ -1521,13 +1932,19 @@
         const container=document.createElement('div');
         container.className=(global.FRBComponentLayoutManager?'frb-layout-flow ':'')+'frb-field-widget-group';
         container.setAttribute('cm-ignore-events','true');
-        this._bindDocumentRowEmptyClick(container);
+        this._bindDocumentRowEmptyClick(container,this._bodySurface());
         const mark=cm.markText(pos(group.start,0),pos(group.end,lines[group.end].length),{replacedWith:container,clearOnEnter:false});
         if(global.ResizeObserver){
-          let previousWidth=-1;
+          let previousWidth=-1,previousHeight=-1;
           mark.frbRowObserver=new global.ResizeObserver(records=>{
             const width=records[0]?.contentRect?.width;
-            if(width===previousWidth)return;previousWidth=width;
+            const height=records[0]?.contentRect?.height;
+            /* Height counts too (2026-12-31): inserting a Box into
+             * a Box grows the group taller at the same width, and
+             * CodeMirror must re-measure or following lines overlap
+             * the frame. Width-only watching painted that broken. */
+            if(width===previousWidth&&height===previousHeight)return;
+            previousWidth=width;previousHeight=height;
             global.FRBComponentLayoutManager?.alignDocumentRows?.(container);
             const cursor=this._inlineEdit;
             if(cursor?.host?.parentNode===container&&cursor.host.classList.contains('frb-flow-caret-overlay'))
@@ -1539,76 +1956,39 @@
           const {block,raw,spec,error}=item;
           const wrap=document.createElement('div');wrap.className='frb-source-object frb-field-widget frb-component-hover-host '+(K.get(spec?.type)?.widgetClass||'');wrap.setAttribute('cm-ignore-events','true');wrap.setAttribute('data-frb-editor-enter','true');
           container.append(wrap);
-          const entry={raw,wrap,mark,adapter:null,invalid:!!error,groupSignature:group.signature,specKey:specKeyOf(spec),spec,readOnly,flow:item.flow===true};
+          const entry={raw,wrap,mark,adapter:null,invalid:!!error,error,groupSignature:group.signature,specKey:specKeyOf(spec),spec,readOnly,flow:item.flow===true,surface:this._bodySurface(),groupKey:mark};
           const startOffset=block.start-group.start,endOffset=block.end-group.start,lastLineLength=raw.split('\n').at(-1).length;
           const range=()=>{const r=mark.find();return r?{from:pos(r.from.line+startOffset,0),to:pos(r.from.line+endOffset,lastLineLength)}:null;};
           const canEdit=()=>{const r=range();return !!r&&this.cm===cm&&this._enabled&&!this._readonly&&cm.getRange(r.from,r.to)===raw;};
           const replace=next=>{const r=range();if(canEdit()&&next!==raw)cm.replaceRange(next,r.from,r.to,'frb-field-component-definition');};
           entry.range=range;entry.canEdit=canEdit;entry.replace=replace;
-          if(item.flow){
-            entry.text=item.text;entry.breakAfter=item.breakAfter;entry.mode=item.mode;entry.size=item.size;
-            /* No frame, no settings button (2026-12-30): prose that
-             * appears between controls is plain text on the row, not
-             * a boxed component. Clicking it edits it in place.
-             * It must NOT carry frb-source-object /
-             * frb-component-hover-host: those classes paint the
-             * component hover outline (.frb-markdown-editor
-             * .frb-source-object:hover), which outranked the prose
-             * no-frame rule and left a full textbox-like frame
-             * around cccc on the real machine. */
-            wrap.className='frb-document-markdown-run';
-            wrap.dataset.lineMode=entry.mode;
-            const preview=()=>{
-              const content=document.createElement('div');content.className='frb-flow-markdown-content';
-              content.append(MarkdownEditor.renderCell(entry.text,{listSymbols:this.options.listSymbols},1));
-              wrap.replaceChildren(content);
-            };
-            entry.preview=preview;preview();
-            this._bindMarkdownRunLayout(entry);
-            wrap.addEventListener('click',e=>{if(!entry.canEdit()||e.target.closest?.('.frb-markdown-editor')!==this.root||e.target.closest?.('button')||e.target.closest?.('.frb-layout-resize-handle'))return;
-              e.preventDefault();e.stopPropagation();this._openFlowMarkdown(entry,{x:e.clientX,y:e.clientY});});
+          if(item.box){
+            entry.box=true;entry.breakAfter=item.breakAfter;entry.size=item.size;
+            entry.borderOff=item.borderOff;
+            entry.specKey='box:'+raw;
+            wrap.className='frb-source-object frb-layout-widget frb-box-object';
+            this._layoutPreview(item.block,lines,entry);
             keep(entry,block);continue;
           }
-          const title=K.get(spec?.type)?.label||'コンポーネント';const edit=global.FRBMarkdownCore.sourceButton(document.createElement('button'),title+' の原文');entry.edit=edit;edit.disabled=readOnly;
-          let controls,notice=error,path,value='';
-          if(spec){const strategy=K.requireType(spec.type);entry.mode=strategy.layout?.lineMode||SINGLE_LINE;wrap.dataset.lineMode=entry.mode;
-            try{path=K.binding(spec);value=host.read(path,strategy.valueKind);if(value===undefined)value=strategy.emptyValue;strategy.validateValue(value,spec);}catch(e){notice=e.message;entry.invalid=true;}
-            entry.adapter=K.mount(wrap,{spec,value,readOnly:readOnly||entry.invalid,provider:host.provider,checkValue:host.checkValueFor?.(spec,path),itemDefinition:host.itemDefinitionFor?.(spec,path),formatDefinitions:host.formatDefinitions??null,enumDefinitions:host.enumDefinitions??null,onError:host.onError,
-              onChange:v=>{if(canEdit()&&!entry.invalid)host.write(path,v,strategy.valueKind);},
-              onSettings:current=>K.settings(current,{readOnly:!canEdit(),itemDefinitions:host.itemDefinitions,apply:next=>{host.check(K.binding(next),strategy.valueKind);replace(K.source(next));},onError:host.onError}),onCaptionEdit:(label,captionPort)=>this._bindCaptionEdit(entry,label,captionPort),sourceButtons:[edit]});
-            // Bounded source and Form settings share the exact same button cluster.
-            controls=entry.adapter.controls;
-            if(!entry.invalid)entry.unsubscribe=host.subscribe(path,v=>{if(entry.adapter.getValue()!==v)entry.adapter.setValue(v);});
-          }else{controls=global.FRBMarkdownCore.componentControls(edit);wrap.append(controls);}
-          if(notice){const message=document.createElement('div');message.className='frb-field-error';message.textContent=notice;wrap.append(message);}
-          this._bindBlockSource(wrap,edit,{original:raw,canEdit,apply:replace,label:title+' の原文',validate:next=>{try{const s=K.parse(next);host.check(K.binding(s),K.requireType(s.type).valueKind);return true;}catch{return false;}},controls});
-          wrap.addEventListener('frb-diagram-resize',()=>{if(mark.find())mark.changed();});
-          if(spec&&global.FRBComponentLayoutManager){
-            const strategy=K.requireType(spec.type);
-            entry.layout=global.FRBComponentLayoutManager.bind(wrap,{spec,commonViewDefs:host.viewDefinitions??null,sizeDefinitions:host.sizeDefinitions??null,defaultSize:strategy.layout?.defaultSize,resizable:strategy.layout?.resizable,readOnly:readOnly||entry.invalid,
-              onDocumentBoundary:direction=>this._fieldBoundary(entry,direction),
-              onDocumentVertical:(direction,goalX)=>this._fieldVertical(entry,direction,goalX),
-              onDocumentText:text=>this._openFlowMarkdown(entry,null,'after',text),
-              onResizeLive:()=>{if(mark.find())mark.changed();},
-              onLayout:patch=>this._applyFlowLayout(entry,patch)});
-            // Opening a legacy file migrates its Markdown text. If an
-            // explicit source Undo restores the old attribute, still show
-            // it losslessly and migrate on click, rather than hiding it.
-            if(typeof spec.text_after==='string'&&spec.text_after!==''){
-              const legacy=document.createElement('div');legacy.className='frb-document-markdown-run frb-document-markdown-legacy';
-              legacy.textContent=spec.text_after;legacy.setAttribute('cm-ignore-events','true');
-              wrap.parentNode.insertBefore(legacy,wrap.nextSibling);
-              legacy.addEventListener('click',e=>{if(!entry.canEdit())return;e.preventDefault();e.stopPropagation();
-                const {text_after,break_after,...rest}=spec;
-                entry.replace(K.source(rest)+'\n\n'+flowSource(text_after,break_after===true));});
-            }
+          if(item.flow){
+            entry.text=item.text;entry.breakAfter=item.breakAfter;entry.mode=item.mode;entry.size=item.size;
+            entry.previewDepth=1;
+            /* No frame, no settings button (2026-12-30): prose that
+             * appears between controls is plain text on the row, not
+             * a boxed component. _bindFlowEntry drops the
+             * frb-source-object / hover-host classes set above, whose
+             * hover outline left a textbox-like frame around cccc. */
+            this._bindFlowEntry(entry);
+            keep(entry,block);continue;
           }
+          this._mountFieldComponent(entry,host,readOnly);
           keep(entry,block);
         }
       }
       const cleared=new Set();
       for(const entry of this._fieldComponentMarks||[]){
         if(retainedSet.has(entry))continue;
+        if(entry.box)this._disposeBoxInner(entry.wrap);
         entry.unsubscribe?.();entry.adapter?.destroy();
         if(entry.mark&&!cleared.has(entry.mark)){cleared.add(entry.mark);entry.mark.frbRowObserver?.disconnect();entry.mark.clear();}
       }
@@ -1656,8 +2036,9 @@
     _applyCaption(entry,next){
       /* Pull the latest entry/spec by occurrence, like _applyFlowLayout,
        * so a stale spec captured at mount is never written back. */
-      const before=this._fieldComponentMarks||[],occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
-      const target=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey)[occ];
+      const surface=entry.surface||this._bodySurface();
+      const before=surface.entries(),occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
+      const target=surface.entries().filter(e=>e.specKey===entry.specKey)[occ];
       if(!target?.canEdit?.()||target.invalid)return;
       const spec=target.spec,caption=String(next??'').trim();
       if(caption===''&&!('caption' in spec))return;
@@ -1667,14 +2048,54 @@
       target.replace(global.FRBFieldRegistry.source(nextSpec));
     }
     _applyFlowLayout(entry,patch){
-      const before=this._fieldComponentMarks||[],occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
+      const surface=entry.surface||this._bodySurface();
+      const before=surface.entries(),occ=before.slice(0,before.indexOf(entry)).filter(e=>e.specKey===entry.specKey).length;
       this.commitPendingEdits();
-      const target=(this._fieldComponentMarks||[]).filter(e=>e.specKey===entry.specKey)[occ];
+      const target=surface.entries().filter(e=>e.specKey===entry.specKey)[occ];
       if(!target?.canEdit?.())return;
+      /* A layout patch rewrites the source and the repaint rebuilds
+       * the entry, dropping focus to the body: Enter at a box bar
+       * broke the line but left no bar focused for the Delete that
+       * joins it back (2026-12-31, nested boxes; the top-level
+       * input restore in _syncFieldComponents never covered bars
+       * or entries inside a frame). Remember where focus was
+       * inside this entry and restore the same place on the
+       * rebuilt entry, on any surface. */
+      const index=surface.entries().indexOf(target);
+      const active=document.activeElement;
+      const focusKind=active&&target.wrap.contains?.(active)
+        ?active.classList?.contains('frb-layout-resize-handle')?'handle'
+        :/^(INPUT|TEXTAREA)$/.test(active.tagName||'')?'input':null:null;
+      const selection=focusKind==='input'
+        ?[active.selectionStart,active.selectionEnd]:null;
+      const restoreFocus=()=>{
+        if(!focusKind)return;
+        const current=surface.entries()[index];
+        if(!current||current===target)return;
+        const el=focusKind==='handle'
+          ?current.wrap.querySelector('.frb-layout-resize-handle')
+          :current.wrap.querySelector('input:not([type="checkbox"]):not([type="radio"]),textarea');
+        if(!el)return;
+        el.focus({preventScroll:true});
+        if(selection&&typeof el.setSelectionRange==='function'){
+          const len=String(el.value??'').length;
+          try{el.setSelectionRange(Math.min(selection[0]??len,len),
+            Math.min(selection[1]??len,len));}catch{}
+        }
+      };
+      if(target.box){
+        /* The patch lands on the opening line only, through the
+         * layout core's token writer; content is never rewritten. */
+        const next=global.FRBLayoutCore.withLayout(target.raw,patch);
+        if(next!==target.raw){target.replace(next);restoreFocus();}
+        return;
+      }
       const spec=target.spec;
+      if(!spec)return;
       if(Object.entries(patch).every(([k,v])=>v===null?!(k in spec):spec[k]===v))return;
       const next={...spec};for(const [k,v] of Object.entries(patch)){if(v===null)delete next[k];else next[k]=v;}
       target.replace(global.FRBFieldRegistry.source(next));
+      restoreFocus();
     }
     /* Clicking the empty part of a document row (2026-12-30): the
      * area around a row's objects belongs to no object, so no click
@@ -1700,9 +2121,10 @@
       if(!target?.canEdit?.()||target.invalid)return false;
       const keyOf=entry=>entry.specKey||('flow:'+(entry.text??''));
       const key=keyOf(target);
-      const occurrence=(this._fieldComponentMarks||[]).filter(entry=>keyOf(entry)===key).indexOf(target);
+      const surface=target.surface||this._bodySurface();
+      const occurrence=surface.entries().filter(entry=>keyOf(entry)===key).indexOf(target);
       if(this._inlineEdit)this.commitPendingEdits();
-      const current=(this._fieldComponentMarks||[]).filter(entry=>keyOf(entry)===key)[occurrence];
+      const current=surface.entries().filter(entry=>keyOf(entry)===key)[occurrence];
       if(!current?.canEdit?.()||current.invalid)return false;
       e.preventDefault();e.stopPropagation();
       this._openFlowMarkdown(current,null,side);
@@ -1724,11 +2146,11 @@
     _bindDocumentRowMarginClick(){
       if(!this.root||this._rowMarginBound)return;this._rowMarginBound=true;
       this.root.addEventListener('mousedown',e=>{
-        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview'||this.depth||this.options.compact)return;
+        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview')return;
         if(e.target.closest?.('.frb-markdown-editor')!==this.root)return;
         if(e.target.closest?.('.frb-field-widget-group'))return;
         if(e.target.closest?.('input,textarea,select,button,.frb-layout-resize-handle,.frb-component-controls,.frb-flow-caret-overlay,.frb-doc-properties,.frb-inline-target'))return;
-        const items=(this._fieldComponentMarks||[])
+        const items=this._allDocumentEntries()
           .map(entry=>({entry,rect:entry.wrap.getBoundingClientRect?.()}))
           .filter(item=>item.rect&&item.rect.width>0&&item.rect.height>0);
         if(!items.length)return;
@@ -1748,10 +2170,10 @@
           this._openDocumentBoundary(sorted.at(-1).entry,sorted.at(-1).entry.flow?'text-end':'after',e);
       },true);
     }
-    _bindDocumentRowEmptyClick(container){
+    _bindDocumentRowEmptyClick(container,surface=this._bodySurface()){
       container.addEventListener('mousedown',e=>{
-        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview'||this.depth||this.options.compact)return;
-        const items=(this._fieldComponentMarks||[])
+        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview')return;
+        const items=surface.entries()
           .filter(entry=>entry.wrap.parentNode===container)
           .map(entry=>({entry,rect:entry.wrap.getBoundingClientRect?.()}))
           .filter(item=>item.rect&&item.rect.width>=0&&item.rect.height>=0);
@@ -1814,8 +2236,8 @@
       // Typing at the layout bar is different: it starts prose right
       // after the component on the same row (onDocumentText, 'after').
       if(direction!=='before'){this._openFlowMarkdown(entry,null,DocumentCursorManager.hasBreak(entry)?'after-break':'after');return;}
-      const all=this._fieldComponentMarks||[],prev=all[all.indexOf(entry)-1];
-      if(prev?.mark===entry.mark)this._openFlowMarkdown(prev,null,DocumentCursorManager.hasBreak(prev)?'after-break':'after');
+      const all=(entry.surface||this._bodySurface()).entries(),prev=all[all.indexOf(entry)-1];
+      if(prev?.groupKey===entry.groupKey)this._openFlowMarkdown(prev,null,DocumentCursorManager.hasBreak(prev)?'after-break':'after');
       else this._openFlowMarkdown(entry,null,'before');
     }
     /* Up/Down at a component's layout bar: move to the adjacent
@@ -1823,16 +2245,17 @@
      * document caret. No adjacent row leaves the group to the
      * surrounding Markdown, as an empty caret does. */
     _fieldVertical(entry,direction,goalX){
-      const all=this._fieldComponentMarks||[],index=all.indexOf(entry);
+      const surface=entry.surface||this._bodySurface();
+      const all=surface.entries(),index=all.indexOf(entry);
       if(index<0||!entry.canEdit?.())return;
-      const sameGroup=all.filter(e=>e.mark===entry.mark),base=index-sameGroup.indexOf(entry);
+      const sameGroup=all.filter(e=>e.groupKey===entry.groupKey),base=index-sameGroup.indexOf(entry);
       /* The bar is a fresh caret placement: its column is the goal. */
       const goal=goalX;this._verticalGoalX=goal;
       const r=entry.wrap.getBoundingClientRect?.();
       const target=DocumentCursorManager.vertical(sameGroup,entry.wrap,direction,
         {x:goal,y:(r?.top??0)-Number(entry.wrap.dataset.flowValueOffset||0)+1});
       if(target)this._openFlowMarkdown(all[base+target.index],target.point||null,target.side,'',true);
-      else this._gotoDocumentPosition(index,direction<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after',direction,null,true);
+      else this._gotoDocumentPosition(surface,index,direction<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after',direction,null,true);
     }
     _bindMarkdownRunLayout(entry){
       const manager=global.FRBComponentLayoutManager;if(!manager)return;
@@ -1844,29 +2267,31 @@
         autoWidth:true,resizable:{width:false,height:false},readOnly:entry.readOnly});
     }
     _queueDocumentBoundary(){
-      if(!this.options.fieldComponentHost||this.depth||this._mode!=='live-preview'||this._readonly||!this._enabled||this._inlineEdit||this._boundaryQueued)return;
+      if(!this.options.fieldComponentHost||(this.depth&&!this.options.nestedFieldComponents)||this._mode!=='live-preview'||this._readonly||!this._enabled||this._inlineEdit||this._boundaryQueued)return;
       this._boundaryQueued=true;
       queueMicrotask(()=>{
         this._boundaryQueued=false;
         const cm=this.cm;if(!cm||!cm.hasFocus()||cm.somethingSelected()||this._inlineEdit||this._composing||this._textGesture||this._mode!=='live-preview')return;
         const p=cm.getCursor(),all=this._fieldComponentMarks||[];
         const equals=q=>q&&q.line===p.line&&q.ch===p.ch;
-        const first=all.find((e,i)=>all[i-1]?.mark!==e.mark&&equals(e.range()?.from));
-        const last=all.find((e,i)=>all[i+1]?.mark!==e.mark&&equals(e.range()?.to));
+        const first=all.find((e,i)=>all[i-1]?.groupKey!==e.groupKey&&equals(e.range()?.from));
+        const last=all.find((e,i)=>all[i+1]?.groupKey!==e.groupKey&&equals(e.range()?.to));
         if(first?.canEdit())this._openFlowMarkdown(first,null,first.flow?'text-start':'before');
         else if(last?.canEdit())this._openFlowMarkdown(last,null,DocumentCursorManager.hasBreak(last)?'after-break':'after');
       });
     }
-    _gotoDocumentPosition(index,side,outside=0,point=null,keepGoal=false){
-      const all=this._fieldComponentMarks||[];
-      // Mark identity can change during a source commit. The global ordinal
-      // is what survives that rewrite; never focus a neighbouring value.
+    _gotoDocumentPosition(surface,index,side,outside=0,point=null,keepGoal=false){
+      const all=surface.entries();
+      // Entry identity can change during a source commit. The ordinal
+      // within the surface is what survives that rewrite; never
+      // focus a neighbouring value.
       const entry=all[index];
       if(!outside&&entry?.canEdit()){this._openFlowMarkdown(entry,point,side,'',keepGoal);return;}
-      const cm=this.cm,r=entry?.range();if(!r||!cm)return;
-      const groupRange=entry.mark.find()||r;const line=outside<0?groupRange.from.line-1:groupRange.to.line+1;
-      if(line>=0&&line<cm.lineCount()){cm.setCursor(line,outside<0?cm.getLine(line).length:0);cm.focus();}
-      else this._openFlowMarkdown(entry,null,outside<0?'before':DocumentCursorManager.hasBreak(entry)?'after-break':'after','',keepGoal);
+      // Step-out destinations carry no side; the boundary it left
+      // through is the side (before the group / after its break).
+      if(outside&&!side&&entry)side=outside<0?'before':
+        DocumentCursorManager.hasBreak(entry)?'after-break':'after';
+      surface.outside(index,side,outside,keepGoal);
     }
     _deleteAtomicAtCursor(p,key){
       if(this.depth||this.options.compact||!['Backspace','Delete'].includes(key))return false;
@@ -1882,29 +2307,30 @@
       return false;
     }
     _sourceWithDocumentBreak(entry,broken){
+      if(entry.box)return global.FRBLayoutCore.withLayout(entry.raw,{break_after:broken});
       if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode});
       const spec={...entry.spec};if(broken)spec.break_after=true;else delete spec.break_after;
       return global.FRBFieldRegistry.source(spec);
     }
     // One source transaction for every document component deletion. This
     // deliberately never writes or deletes a bound JSON data value.
-    _replaceDocumentObjectRange(from,to,replacement=''){
+    _replaceDocumentObjectRange(from,to,replacement='',origin='frb-document-component-delete'){
       if(!this.cm||this._readonly||!this._enabled)return false;
-      this.cm.replaceRange(replacement,from,to,'frb-document-component-delete');
+      this.cm.replaceRange(replacement,from,to,origin);
       return true;
     }
-    _deleteDocumentUnit(action,groupOffset,landing=null){
-      const all=this._fieldComponentMarks||[],index=groupOffset+action.index,entry=all[index];
+    _deleteDocumentUnit(action,groupOffset,landing=null,surface=this._bodySurface()){
+      const all=surface.entries(),index=groupOffset+action.index,entry=all[index];
       if(!entry?.canEdit?.())return;
       const range=entry.range(),prev=all[index-1],next=all[index+1],
-        previous=prev?.mark===entry.mark?prev:null,following=next?.mark===entry.mark?next:null;
+        previous=prev?.groupKey===entry.groupKey?prev:null,following=next?.groupKey===entry.groupKey?next:null;
       if(!range)return;
       // Deleting a break on an explicit empty-row placeholder removes
       // the placeholder too. All other break edits leave the object.
       const remove=action.kind==='object'||(entry.flow&&entry.text==='');
       if(!remove){
-        this._replaceDocumentObjectRange(range.from,range.to,this._sourceWithDocumentBreak(entry,false));
-        const current=(this._fieldComponentMarks||[])[index];
+        surface.replaceRange(range.from,range.to,this._sourceWithDocumentBreak(entry,false));
+        const current=surface.entries()[index];
         if(current)this._openFlowMarkdown(current,null,'after');
         return;
       }
@@ -1912,12 +2338,12 @@
       // If an object at the end of a nonempty row disappears, keep the
       // boundary between the remaining rows. A row with no objects is
       // removed along with its own boundary.
-      const transfer=action.kind==='object'&&DocumentCursorManager.hasBreak(entry)&&previous?.canEdit()&&(previous.flow||previous.spec)&&!DocumentCursorManager.hasBreak(previous);
+      const transfer=action.kind==='object'&&DocumentCursorManager.hasBreak(entry)&&previous?.canEdit()&&(previous.flow||previous.spec||previous.box)&&!DocumentCursorManager.hasBreak(previous);
       if(transfer){from=previous.range().from;replacement=this._sourceWithDocumentBreak(previous,true);}
       else if(following?.canEdit())to=following.range().from;
       else if(previous?.canEdit())from=previous.range().to;
-      this._replaceDocumentObjectRange(from,to,replacement);
-      const retained=this._fieldComponentMarks||[];
+      surface.replaceRange(from,to,replacement);
+      const retained=surface.entries();
       /* Explicit landing for blank-row deletion (2026-12-30): Delete
        * on a blank row must stand BEFORE the next control, not at
        * its far end and not in the previous object's after-break
@@ -1931,11 +2357,7 @@
       }else if(previous&&retained[index-1]?.canEdit()){
         const anchor=retained[index-1];this._openFlowMarkdown(anchor,null,DocumentCursorManager.hasBreak(anchor)?'after-break':'after');
       }else if(following&&retained[index]?.canEdit())this._openFlowMarkdown(retained[index],null,'before');
-      else {
-        // Last object in a group: return to ordinary document text.
-        const cm=this.cm,line=Math.min(from.line,cm.lastLine?.()??from.line);
-        cm.setCursor?.(line,Math.min(from.ch,cm.getLine?.(line)?.length??0));cm.focus?.();
-      }
+      else surface.leave(from); // last object: back to the surface's text
     }
     // Delete a selected run of document objects in one source
     // transaction (one Undo), with the same row-boundary rules as
@@ -1944,27 +2366,25 @@
     // the gap on the surviving side is eaten so no blank Markdown
     // lines are left behind. Bound JSON values are never touched.
     _deleteDocumentObjects(selected){
-      const all=this._fieldComponentMarks||[],first=selected[0],last=selected.at(-1);
+      const surface=selected[0]?.surface||this._bodySurface();
+      const all=surface.entries(),first=selected[0],last=selected.at(-1);
       const index=all.indexOf(first);
       if(index<0||!selected.every(e=>e.canEdit?.()))return;
       const prev=all[index-1],next=all[index+selected.length];
-      const previous=prev?.mark===first.mark?prev:null;
-      const following=next?.mark===last.mark?next:null;
+      const previous=prev?.groupKey===first.groupKey?prev:null;
+      const following=next?.groupKey===last.groupKey?next:null;
       let from=first.range().from,to=last.range().to,replacement='';
-      const transfer=DocumentCursorManager.hasBreak(last)&&previous?.canEdit()&&(previous.flow||previous.spec)&&!DocumentCursorManager.hasBreak(previous);
+      const transfer=DocumentCursorManager.hasBreak(last)&&previous?.canEdit()&&(previous.flow||previous.spec||previous.box)&&!DocumentCursorManager.hasBreak(previous);
       if(transfer){from=previous.range().from;replacement=this._sourceWithDocumentBreak(previous,true);}
       else if(following?.canEdit())to=following.range().from;
       else if(previous?.canEdit())from=previous.range().to;
-      this._replaceDocumentObjectRange(from,to,replacement);
-      const retained=this._fieldComponentMarks||[];
+      surface.replaceRange(from,to,replacement);
+      const retained=surface.entries();
       if(previous&&retained[index-1]?.canEdit()){
         const anchor=retained[index-1];
         this._openFlowMarkdown(anchor,null,DocumentCursorManager.hasBreak(anchor)?'after-break':'after');
       }else if(following&&retained[index]?.canEdit())this._openFlowMarkdown(retained[index],null,'before');
-      else{
-        const cm=this.cm,line=Math.min(from.line,cm.lastLine?.()??from.line);
-        cm.setCursor?.(line,Math.min(from.ch,cm.getLine?.(line)?.length??0));cm.focus?.();
-      }
+      else surface.leave(from);
     }
     _undoDocumentFromInline(session,redo){
       const cm=this.cm;session.finish(true);
@@ -1981,20 +2401,21 @@
       /* The vertical goal column survives only vertical movement;
        * a click or any other caret placement starts a new column. */
       if(!keepGoal)this._verticalGoalX=null;
-      const oldEntries=this._fieldComponentMarks||[],ordinal=oldEntries.indexOf(entry);
+      const surface=entry.surface||this._bodySurface();
+      const oldEntries=surface.entries(),ordinal=oldEntries.indexOf(entry);
       if(typeof entry.spec?.text_after==='string'&&entry.spec.text_after!==''){
         const {text_after,break_after,...rest}=entry.spec;
         entry.replace(global.FRBFieldRegistry.source(rest)+'\n\n'+flowSource(text_after,break_after===true));
-        const migrated=(this._fieldComponentMarks||[])[ordinal+1];
+        const migrated=surface.entries()[ordinal+1];
         if(migrated?.flow)this._openFlowMarkdown(migrated,point,'text-end',initialText,keepGoal);
         return;
       }
       if(this._inlineEdit){
         if(this._inlineEdit.flowEntry===entry&&this._inlineEdit.flowSide===side){this._inlineEdit.editor.focus();if(initialText)this._inlineEdit.editor.cm?.replaceSelection(initialText,'end','+input');return;}
         const goal=this._verticalGoalX;this.commitPendingEdits();if(keepGoal)this._verticalGoalX=goal;
-        if(!entry.canEdit()){entry=(this._fieldComponentMarks||[])[ordinal];if(!entry?.canEdit?.())return;}
+        if(!entry.canEdit()){entry=surface.entries()[ordinal];if(!entry?.canEdit?.())return;}
       }
-      const entries=this._fieldComponentMarks||[],index=entries.indexOf(entry),cm=this.cm,wrap=entry.wrap;
+      const entries=surface.entries(),index=entries.indexOf(entry),wrap=entry.wrap;
       const isDraft=!side.startsWith('text'),before=side==='before',afterBreak=side==='after-break';
       const mode=isDraft?DocumentCursorManager.inheritedMode():entry.text.includes('\n')?MULTI_LINE:SINGLE_LINE,original=isDraft?'':entry.text,initialValue=isDraft?initialText:entry.text+initialText;
       const hadBreak=DocumentCursorManager.hasBreak(entry);
@@ -2011,11 +2432,18 @@
       host.replaceChildren();host.classList.add('frb-document-markdown-active');
       const editor=new MarkdownEditor({value:initialValue,compact:true,depth:this.depth+1,theme:this._theme,
         singleLine:mode===SINGLE_LINE,listSymbols:this.options.listSymbols,label:'文書の文章',
+        /* The caret child may insert field components/frames at the
+         * boundary through blockInsertHost; the host and whole-body
+         * accessor are for the menu's registry source generation
+         * only -- depth guards keep this editor itself from mounting
+         * field components inside the prose text. */
+        fieldComponentHost:this.options.fieldComponentHost,
+        fieldComponentBody:()=>this._fieldComponentBodyText(),
         blockInsertHost:id=>this._insertSnippetAtDocumentCaret(id),
         onMultilineInput:()=>this.options.fieldComponentHost?.onError?.('複数行の文章は複数行モードのMarkdown Editorに貼り付けてください。')});
       if(isDraft)manager?.positionDocumentCaret?.(host,wrap,side);
       editor.mount(host);
-      const resize=()=>{manager?.alignDocumentRows?.(wrap.parentNode);if(isDraft&&host.classList.contains('frb-flow-caret-overlay'))manager?.positionDocumentCaret?.(host,wrap,side);if(entry.mark.find())entry.mark.changed();};
+      const resize=()=>{manager?.alignDocumentRows?.(wrap.parentNode);if(isDraft&&host.classList.contains('frb-flow-caret-overlay'))manager?.positionDocumentCaret?.(host,wrap,side);surface.notify(entry);};
       const syncRunBreak=()=>{
         if(isDraft){
           const hasText=editor.getValue()!=='';
@@ -2039,7 +2467,7 @@
        * Ctrl+X cuts. Pasting such blocks back at a document caret
        * inserts them as objects again (paste handler below). */
       let objectSelection=null;
-      const groupEntries=()=>entries.filter(e=>e.mark===entry.mark);
+      const groupEntries=()=>entries.filter(e=>e.groupKey===entry.groupKey);
       const selectionRange=()=>objectSelection?{lo:Math.min(objectSelection.anchor,objectSelection.head),hi:Math.max(objectSelection.anchor,objectSelection.head)}:null;
       const paintObjectSelection=()=>{
         const range=selectionRange();
@@ -2070,7 +2498,7 @@
         const group=groupEntries(),base=index-group.indexOf(entry);
         const objects=group.slice(range.lo,range.hi);
         session.finish(true);
-        if(objects.length===1)this._deleteDocumentUnit({kind:'object',index:range.lo},base);
+        if(objects.length===1)this._deleteDocumentUnit({kind:'object',index:range.lo},base,null,surface);
         else this._deleteDocumentObjects(objects);
         return true;
       };
@@ -2087,7 +2515,7 @@
         if(!target)return;
         const newIndex=target.index??index;
         const shifted=newIndex>index||(before&&newIndex===index)?newIndex+delta:newIndex;
-        this._gotoDocumentPosition(shifted,target.side,target.outside,target.point||null,keepGoal);
+        this._gotoDocumentPosition(surface,shifted,target.side,target.outside,target.point||null,keepGoal);
       };
       const consume=e=>{e.preventDefault();e.stopPropagation();e.stopImmediatePropagation?.();};
       const key=event=>{
@@ -2123,9 +2551,9 @@
               consume(event);
               const range=selectionRange(),group=groupEntries(),base=index-group.indexOf(entry);
               clearObjectSelection();
-              if(event.key==='ArrowLeft')this._gotoDocumentPosition(base+range.lo,'before');
-              else if(range.hi<group.length)this._gotoDocumentPosition(base+range.hi,'before');
-              else this._gotoDocumentPosition(base+range.hi-1,'after');
+              if(event.key==='ArrowLeft')this._gotoDocumentPosition(surface,base+range.lo,'before');
+              else if(range.hi<group.length)this._gotoDocumentPosition(surface,base+range.hi,'before');
+              else this._gotoDocumentPosition(surface,base+range.hi-1,'after');
               return;
             }
             // Typing / Enter starts prose at the caret; the objects
@@ -2145,19 +2573,19 @@
             // merges it back. Never create a newline-only Markdown run.
             if(before||afterBreak){
               operation={kind:'blank-row'};session.finish(true);
-              const blank=(this._fieldComponentMarks||[])[index+(before?0:1)];
+              const blank=surface.entries()[index+(before?0:1)];
               if(blank?.flow)this._openFlowMarkdown(blank,null,'after-break');
               return;
             }
             operation={kind:'break',value:true};
             session.finish(true);
-            const current=(this._fieldComponentMarks||[])[index];
+            const current=surface.entries()[index];
             if(current)this._openFlowMarkdown(current,null,'after-break');
           }else{
             const from=child.getCursor?.('from')||p,to=child.getCursor?.('to')||p;
             operation={kind:'split',head:value.slice(0,from.ch),tail:value.slice(to.ch)};
             session.finish(true);
-            const at=index+(isDraft&&!before?1:0),all=this._fieldComponentMarks||[];
+            const at=index+(isDraft&&!before?1:0),all=surface.entries();
             const next=all[at+1];
             if(operation.tail&&next?.flow)this._openFlowMarkdown(next,null,'text-start');
             else if(all[at])this._openFlowMarkdown(all[at],null,'after-break');
@@ -2173,32 +2601,32 @@
            * empty run takes this path; text deleted in this session
            * keeps the clear-run-break / commit semantics below. */
           consume(event);
-          const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
+          const sameGroup=entries.filter(e=>e.groupKey===entry.groupKey),local=sameGroup.indexOf(entry),base=index-local;
           session.finish(true);
-          this._deleteDocumentUnit({kind:'object',index:local},base,event.key==='Delete'?'following':'previous');
+          this._deleteDocumentUnit({kind:'object',index:local},base,event.key==='Delete'?'following':'previous',surface);
           return;
         }
         if(!isDraft&&event.key==='Delete'&&atEnd&&hadBreak){
           consume(event);runBreak=false;operation={kind:'clear-run-break'};
-          session.finish(true);const current=(this._fieldComponentMarks||[])[index];
+          session.finish(true);const current=surface.entries()[index];
           if(current)this._openFlowMarkdown(current,null,'after');
           return;
         }
         if(isDraft&&value===''&&(event.key==='Backspace'||event.key==='Delete')){
           consume(event);
-          const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
+          const sameGroup=entries.filter(e=>e.groupKey===entry.groupKey),local=sameGroup.indexOf(entry),base=index-local;
           const action=DocumentCursorManager.deletion(sameGroup,local,side,event.key);
           if(action){
             const target=sameGroup[action.index];
             const landing=event.key==='Delete'&&target?.flow&&target.text===''?'following':null;
-            session.finish(true);this._deleteDocumentUnit(action,base,landing);
+            session.finish(true);this._deleteDocumentUnit(action,base,landing,surface);
           }
           return;
         }
         if((event.key==='ArrowLeft'&&atStart)||(event.key==='ArrowRight'&&atEnd)){
           consume(event);const direction=event.key==='ArrowLeft'?-1:1;
           const currentSide=isDraft?side:direction<0?'before-text':'text-end';
-          const sameGroup=entries.filter(e=>e.mark===entry.mark),local=sameGroup.indexOf(entry),base=index-local;
+          const sameGroup=entries.filter(e=>e.groupKey===entry.groupKey),local=sameGroup.indexOf(entry),base=index-local;
           let dest;
           if(!isDraft&&direction>0)dest={index,side:'after'};
           else if(isDraft&&value!==''&&direction<0)dest={index,side:before?'before':'after'};
@@ -2206,12 +2634,12 @@
           else {const d=DocumentCursorManager.step(sameGroup,local,currentSide,direction);dest=d.outside?{index,outside:d.outside}:{...d,index:base+d.index};}
           if(isDraft&&value!==''&&direction>0){
             session.finish(true);
-            const inserted=(this._fieldComponentMarks||[])[index+(before?0:1)];
+            const inserted=surface.entries()[index+(before?0:1)];
             if(inserted?.flow)this._openFlowMarkdown(inserted,null,'after');
           }else nav(dest);return;
         }
         if((event.key==='ArrowUp'&&p.line===0||event.key==='ArrowDown'&&p.line===child.lastLine())&&!selected){
-          const sameGroup=entries.filter(e=>e.mark===entry.mark),base=index-sameGroup.indexOf(entry);
+          const sameGroup=entries.filter(e=>e.groupKey===entry.groupKey),base=index-sameGroup.indexOf(entry);
           const coords=child.cursorCoords?.(p,'window'),hostRect=host.getBoundingClientRect?.();
           const caretX=coords?.left??hostRect?.left??0;
           const caretY=coords?.top??((hostRect?.top??0)-Number(host.dataset.flowValueOffset||0));
@@ -2234,10 +2662,22 @@
       const paste=event=>{
         if(!isDraft||editor.getValue()!==''||this._readonly||!this._enabled)return;
         const text=event.clipboardData?.getData?.('text/plain')||'';
-        if(!text.includes('<!--'))return;
+        if(!text.includes('<!--')&&!/<(?:box|fieldset|diagram)[ >]/.test(text))return;
         const lines=normalized(text.trim()).split('\n');
         const fences=fenceInfo(lines);
-        const scanned=[...(global.FRBFieldRegistry?.scan(lines.join('\n'),{fences})||[]),...flowRuns(lines,fences)];
+        /* A copied box/fieldset/diagram pastes back as an object
+         * too, like a copied control or prose run: frame blocks at
+         * the paste top level count, objects inside them are their
+         * content, not separate paste units. */
+        const structure=documentStructure(lines,{});
+        const layoutBlocks=[...new Set(structure.layouts?.values()||[])];
+        const frames=layoutBlocks
+          .filter(b=>!layoutBlocks.some(o=>o!==b&&b.start>o.start&&b.end<b.end))
+          .map(block=>({block,raw:lines.slice(block.start,block.end+1).join('\n')}));
+        const inFrame=item=>frames.some(f=>
+          item.block.start>f.block.start&&item.block.end<f.block.end);
+        const scanned=[...(global.FRBFieldRegistry?.scan(lines.join('\n'),{fences})||[]),
+          ...flowRuns(lines,fences),...frames].filter(item=>!inFrame(item));
         if(!scanned.length||scanned.some(item=>item.error))return;
         const covered=new Set();
         for(const item of scanned)for(let i=item.block.start;i<=item.block.end;i++)covered.add(i);
@@ -2246,9 +2686,9 @@
         const source=lines.join('\n'),count=scanned.length;
         session.finish(true);
         const range=entry.range();if(!range)return;
-        if(before)this.cm.replaceRange(source+'\n\n',range.from,range.from,'frb-document-object-paste');
-        else this.cm.replaceRange('\n\n'+source,range.to,range.to,'frb-document-object-paste');
-        const all=this._fieldComponentMarks||[];
+        if(before)surface.replaceRange(range.from,range.from,source+'\n\n','frb-document-object-paste');
+        else surface.replaceRange(range.to,range.to,'\n\n'+source,'frb-document-object-paste');
+        const all=surface.entries();
         if(before){
           const target=all[index+count];
           if(target?.canEdit?.())this._openFlowMarkdown(target,null,'before');
@@ -2289,10 +2729,10 @@
         if(!operation&&value===original)return null;
         if(!result&&runBreak){
           const prev=entries[index-1];
-          if(prev?.canEdit()&&prev.mark===entry.mark){
+          if(prev?.canEdit()&&prev.groupKey===entry.groupKey){
             const end=entry.range().to,start=prev.range().from;
-            const replacement=prev.flow?flowSource(prev.text,true,{mode:prev.mode}):global.FRBFieldRegistry.source({...prev.spec,break_after:true});
-            return ()=>cm.replaceRange(replacement,start,end,'frb-markdown-flow');
+            const replacement=this._sourceWithDocumentBreak(prev,true);
+            return ()=>surface.replaceRange(start,end,replacement,'frb-markdown-flow');
           }
           // Keep a deliberately empty row boundary if there is no field to transfer it to.
           return ()=>entry.replace(source('',true));
@@ -2396,7 +2836,31 @@
         const up=ev=>finish(ev,true),cancel=ev=>finish(ev,false),abort=()=>finish(null,false);entry.cancelDrag=abort;wrap.classList.add('frb-component-resizing');grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);grip.addEventListener('lostpointercapture',cancel);global.addEventListener('blur',abort);grip.setPointerCapture(id);
       });entry.updateLayout();
     }
-    _clearPaint(){for(const entry of this._boxFieldEntries||[]){entry.unsubscribe?.();entry.adapter?.destroy();}this._boxFieldEntries=[];
+    /* Inner entries of a retained box group survive paint: the box
+     * DOM is not rebuilt, so disposing its controls would strand
+     * them. Retained surfaces are compacted with ordinals remapped,
+     * because caret code re-resolves by ordinal. */
+    /* Compact retained surfaces and remap ordinals, so the array
+     * never grows holes across paints and ordinal identity (the
+     * caret's re-resolution key) stays dense and stable. */
+    _retainBoxSurfaces(keep){
+      const kept=(this._boxSurfaces||[]).filter(surface=>surface&&keep(surface));
+      kept.forEach((surface,i)=>{surface.ordinal=i;
+        if(surface.node)surface.node._boxSurfaceOrdinal=i;});
+      this._boxSurfaces=kept;
+    }
+    _disposeBoxInner(wrap){
+      for(const entry of [...(this._boxFieldEntries||[])])
+        if(wrap.contains?.(entry.wrap))this._disposeBoxFieldEntry(entry);
+      this._retainBoxSurfaces(surface=>!wrap.contains?.(surface.node));
+    }
+    _clearPaint(){
+      const retainedBoxes=(this._fieldComponentMarks||[]).filter(e=>e.box).map(e=>e.wrap);
+      const insideRetained=node=>retainedBoxes.some(w=>w.contains?.(node));
+      for(const entry of this._boxFieldEntries||[])
+        if(!insideRetained(entry.wrap)){entry.unsubscribe?.();entry.adapter?.destroy();}
+      this._boxFieldEntries=(this._boxFieldEntries||[]).filter(e=>insideRetained(e.wrap));
+      this._retainBoxSurfaces(surface=>insideRetained(surface.node));
       this.root?.querySelectorAll('.frb-doc-properties').forEach(x=>x.disposePropertyCombo?.());this._propertyPopup?.destroy();this._propertyPopup=null;this._inlineEdit?.dispose();for(const grid of this._grids)grid.dispose();this._grids=[];for(const mark of this._marks)mark.clear();for(const [handle,cls] of this._classes)this.cm.removeLineClass(handle,'text',cls);this._marks=[];this._classes=[];this._findWidgets=[];}
     _line(i,cls){const name='frb-'+cls;const h=this.cm.addLineClass(i,'text',name);this._classes.push([h,name]);}
     _mark(i,a,b,options){if(a>=b)return;this._marks.push(this.cm.markText(pos(i,a),pos(i,b),options));}
@@ -2546,7 +3010,7 @@
       const pending=this._pendingTable?.start===block.start?this._pendingTable:null;
       const current=()=>cm.getRange(pos(block.start,0),pos(block.end,lines[block.end].length))===original;
       const source=p=>{if(this._enabled&&current())this._richTableSource(block,lines,wrap,grid);};
-      const grid=new global.FRBTableEditor({model:projected,layoutControls:!!this._layoutStore,scrollViewportHeight:!this.options.compact&&!this.depth?(Number.isFinite(this.options.tableScrollHeight)&&this.options.tableScrollHeight>0?this.options.tableScrollHeight:DEFAULT_DOCUMENT_TABLE_SCROLL_HEIGHT):null,selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>{const preview=MarkdownEditor.renderCell(v,{...options,listSymbols:this.options.listSymbols},this.depth+1);if(wrap.classList.contains('frb-document-table-auto')&&preview.children.length===1&&preview.firstElementChild.matches('.frb-md-line:not(.frb-md-list):not(.frb-md-heading):not(.frb-md-quote)')&&/^[\x21-\x7e]{1,8}$/.test(preview.textContent))preview.classList.add('frb-table-short-token');return preview;},createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1,listSymbols:this.options.listSymbols}),readOnly:this._readonly,disabled:!this._enabled,cellInsertions:[...(this.depth+1<MAX_TABLE_DEPTH?[{id:'table',label:'表の追加',value:'|  |  |\n| --- | --- |\n|  |  |'}]:[]),...Object.entries(global.FRBLayoutCore?.templates||{}).filter(([k])=>['box','row','column','diagram','fieldset'].includes(k)).map(([id,value])=>({id,label:({box:'Box',row:'Row',column:'Column',diagram:'Diagram',fieldset:'Fieldset'})[id],value}))],
+      const grid=new global.FRBTableEditor({model:projected,layoutControls:!!this._layoutStore,scrollViewportHeight:!this.options.compact&&!this.depth?(Number.isFinite(this.options.tableScrollHeight)&&this.options.tableScrollHeight>0?this.options.tableScrollHeight:DEFAULT_DOCUMENT_TABLE_SCROLL_HEIGHT):null,selection:pending?.selection,displayValue:v=>v.replace(/\\\|/g,'|'),renderValue:(v,options)=>{const preview=MarkdownEditor.renderCell(v,{...options,listSymbols:this.options.listSymbols},this.depth+1);if(wrap.classList.contains('frb-document-table-auto')&&preview.children.length===1&&preview.firstElementChild.matches('.frb-md-line:not(.frb-md-list):not(.frb-md-heading):not(.frb-md-quote)')&&/^[\x21-\x7e]{1,8}$/.test(preview.textContent))preview.classList.add('frb-table-short-token');return preview;},createCellEditor:(host,options)=>MarkdownEditor.mountCell(host,{...options,theme:this._theme,depth:this.depth+1,listSymbols:this.options.listSymbols}),readOnly:this._readonly,disabled:!this._enabled,cellInsertions:[...(this.depth+1<MAX_TABLE_DEPTH?[{id:'table',label:'表の追加',value:'|  |  |\n| --- | --- |\n|  |  |'}]:[]),...Object.entries(global.FRBLayoutCore?.templates||{}).filter(([k])=>['box','row','column','diagram','fieldset'].includes(k)).map(([id,value])=>({id,label:({box:'Box',row:'Row（上下Box）',column:'Column（左右Box）',diagram:'Diagram',fieldset:'Fieldset'})[id],value}))],
         onChange:(model,selection,restore)=>{if(!current()||this._readonly||!this._enabled)return;
           const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
           const sameContent=same(model.rows,base.rows)&&same(model.align,base.align);
@@ -2564,6 +3028,20 @@
       edit.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});edit.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();grid.showSource(grid.active);});
       this._markWidget(block,lines,wrap);
       if(pending){this._pendingTable=null;if(pending.restore){queueMicrotask(()=>{if(grid.root.isConnected)grid.focus();});}}
+    }
+    /* The low caret cap is for replaced-widget lines only
+     * (2026-12-31): on a text line the caret must span that line's
+     * own box -- a heading line includes its larger font and
+     * padding, so capping it at the body line height left the
+     * green bar floating above the glyphs. Widget lines (frame,
+     * table, html, comment, field-component group, properties)
+     * keep the low bar so it never resembles a resize handle. */
+    _caretOnWidgetLine(structure,logosLines,properties){
+      const line=this.cm.getCursor().line;
+      if(properties&&line<=properties.end)return true;
+      if(logosLines?.has(line))return true;
+      return [structure?.layouts,structure?.tables,structure?.html,
+        structure?.comments].some(map=>map?.has(line));
     }
     _paint(){
       if(!this.cm||this._painting||this._composing||this._inlineEdit||this._textGesture||(!this._dirtyPaint&&(this._propertyPopup?.isOpen||this._contextPopup||this.root?.querySelector('.frb-doc-properties')?.propertyComboOpen?.())))return;
@@ -2591,10 +3069,10 @@
       const paintStarted=startupMetrics?global.performance.now():0;
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
-        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this._clearImagePaint();this._clearFieldComponents();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
+        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this.root.classList.remove('frb-caret-widget-line');this._clearImagePaint();this._clearFieldComponents();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
         const parseStarted=startupMetrics?global.performance.now():0;
         const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
-        const structure=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),{lists,fences,tables,notes,html,layouts,comments,prefixAt}=structure,blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,structure))logosLines.add(i);this._syncCommentCount(new Set(comments.values()).size);
+        const structure=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),{lists,fences,tables,notes,html,layouts,comments,prefixAt}=structure,blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,structure))logosLines.add(i);this._syncCommentCount(new Set(comments.values()).size);this.root.classList.toggle('frb-caret-widget-line',this._caretOnWidgetLine(structure,logosLines,properties));
         if(startupMetrics)startupMetrics.markdown_parse_ms=(startupMetrics.markdown_parse_ms||0)+global.performance.now()-parseStarted;
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,

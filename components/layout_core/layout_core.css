@@ -9,7 +9,7 @@
 
 .frb-layout-widget .frb-layout-edit.frb-source-button{border:0;background:transparent;padding:3px;}
 .frb-layout-widget .frb-layout-edit.frb-source-button:hover{background:color-mix(in srgb,var(--frb-accent,#7954b3) 15%,var(--frb-bg,#fff));color:var(--frb-accent,#7954b3);}
-.frb-layout-fieldset{display:block;min-inline-size:0;box-sizing:border-box;margin:4px 0;padding:12px 14px 14px;border:1px solid var(--frb-muted,#999);border-radius:9px;background:transparent;color:inherit;overflow-wrap:anywhere;}
+.frb-layout-fieldset{display:flex;flex-wrap:wrap;gap:10px;min-inline-size:0;box-sizing:border-box;margin:4px 0;padding:12px 14px 14px;border:1px solid var(--frb-muted,#999);border-radius:9px;background:transparent;color:inherit;overflow-wrap:anywhere;}
 .frb-layout-fieldset>legend{font-weight:700;color:var(--frb-accent,#267357);padding:0 9px;max-width:calc(100% - 35px);}
 .frb-fieldset-legend[tabindex],.frb-fieldset-body[tabindex]{cursor:text;}
 .frb-fieldset-legend-input{font:inherit;color:inherit;background:transparent;border:0;outline:0;box-shadow:0 1px var(--frb-accent);min-width:0!important;min-height:0!important;padding:0!important;max-width:100%;}
@@ -18,3 +18,24 @@
 
 .frb-layout-widget.frb-source-object>.frb-layout-edit.frb-source-button{opacity:0;pointer-events:none;}
 .frb-layout-widget.frb-source-object:hover>.frb-layout-edit.frb-source-button,.frb-layout-widget.frb-source-object>.frb-layout-edit.frb-source-button:focus-visible{opacity:1;pointer-events:auto;}
+
+/* Frame children flow (2026-12-31): legend and text segments take a
+   full row; sized child boxes sit side by side inside the frame. */
+.frb-layout-fieldset>*{flex:1 1 100%;min-width:0;}
+.frb-layout-fieldset>.frb-layout-break{flex:0 0 100%;height:0;}
+.frb-box-object{min-width:0;}
+.frb-box-object>.frb-layout-box{width:100%;height:100%;box-sizing:border-box;}
+/* A frame object without a width operation (fieldset / diagram) is
+   still a document object in its parent surface flow: it takes the
+   full row, like a prose chunk. Its bar rests at the
+   frame's first line (no value anchor of its own), not at the
+   bottom of a tall frame. */
+.frb-box-field-group>.frb-frame-object{flex:0 0 100%;min-width:0;}
+/* No margin after a break spacer: the document surface row-gap
+   (markdown_editor.css) already separates the rows, and the spacer
+   line makes an explicit break two gap units. */
+/* Frame border off is per frame (border-off token, 2026-12-31):
+   transparent, not removed, so the 1px border box keeps the
+   layout unmoved, and a parent off never cascades into children. */
+.frb-layout-fieldset[data-frame-border=off]{border-color:transparent}
+.frb-box-object>.frb-layout-resize-handle::after{top:var(--frb-form-caret-top,10px);}

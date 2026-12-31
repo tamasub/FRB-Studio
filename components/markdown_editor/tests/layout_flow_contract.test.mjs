@@ -44,6 +44,10 @@ class El {
   addEventListener(name, fn, capture) { (this.listeners[name] ??= []).push({ fn, capture: !!capture }); }
   dispatchEvent(ev) { for (const l of this.listeners[ev.type] || []) l.fn(ev); return true; }
   contains(el) { return el === this || this.children.some(c => c.contains?.(el)); }
+  closest(sel) { let el = this;
+    while (el) { if (sel.startsWith('.') ? el._classes?.has(sel.slice(1))
+      : el.tagName === sel.toUpperCase()) return el; el = el.parentNode; }
+    return null; }
   querySelectorAll(sel) { const hit=this.querySelector(sel); return hit?[hit]:[]; }
   querySelector(sel) {
     const match = el => sel.startsWith('.') ? el._classes.has(sel.slice(1))
@@ -171,7 +175,8 @@ function makeEditor(bodyLines) {
     provider: null, checkValueFor: () => null, itemDefinitionFor: () => null,
     formatDefinitions: null, onError() {}, itemDefinitions: {}, viewDefinitions: null, sizeDefinitions: null };
   editor = Object.create(MarkdownEditor.prototype);
-  Object.assign(editor, { cm, options: { fieldComponentHost: host }, depth: 0,
+  Object.assign(editor, { cm, _raw: bodyLines.join('\n'),
+    options: { fieldComponentHost: host }, depth: 0,
     _mode: 'live-preview', _readonly: false, _enabled: true,
     _grids: [], _findWidgets: [], _fieldComponentMarks: [], root: new El('div') });
   document.body.append(editor.root);
@@ -1105,10 +1110,12 @@ test('box preview mounts a field component inside the box, prose beside it',()=>
   entry.wrap._mountOptions.onChange(222);
   assert.deepEqual(writes,[['box_age',222,'number']]);
   assert.match(cm.getValue(),/<box>/);
-  // Top-level sync must not mount a second copy of the box control.
+  // Top-level sync mounts the box as a flow object plus the outside
+  // control; the box control is not a second top-level copy.
   editor._findWidgets=[];
   editor._syncFieldComponents(cm.lines,structure);
-  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['amount']);
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.box?'box':e.spec?.field),
+    ['box','amount']);
   // Layout patch (bar double-click = break toggle) splices the spec
   // inside the box, tags and prose preserved.
   const handle=entry.wrap.querySelector('.frb-layout-resize-handle');
@@ -1124,7 +1131,7 @@ test('box preview mounts a field component inside the box, prose beside it',()=>
   assert.equal(editor._boxFieldEntries.length,0);
 });
 
-test('box segment editor is a field surface; fieldset segment is not',()=>{
+test('box segment editor is a field surface with whole-body access',()=>{
   globalThis.FRBLayoutCore=RealLayoutCore;
   const inBox={type:'number',dataPath:'$.data',field:'box_age',caption:'Box内年齢',size:'M'};
   const lines=['<box>','まえの文章','',...fence(inBox).split('\n'),'</box>'];
@@ -1143,6 +1150,8 @@ test('box segment editor is a field surface; fieldset segment is not',()=>{
   assert.ok(child,'segment editor opened');
   assert.equal(child.options.nestedFieldComponents,true,'box segment editor mounts field components');
   assert.equal(child.options.fieldComponentHost,editor.options.fieldComponentHost);
+  assert.equal(child.options.fieldComponentBody(),cm.getValue(),
+    'menu field names are judged against the whole document');
   // The child sync itself accepts the nested surface: the pasted tag
   // is already a live entry there, not literal marker text.
   child._findWidgets=[];child._fieldComponentMarks=[];
@@ -1152,14 +1161,1168 @@ test('box segment editor is a field surface; fieldset segment is not',()=>{
   editor.commitPendingEdits();
 });
 
-test('box inside row does not mount controls (box-only parent)',()=>{
+test('box inside box mounts controls (frames nest)',()=>{
   globalThis.FRBLayoutCore=RealLayoutCore;
   const inBox={type:'number',dataPath:'$.data',field:'box_age',caption:'Box内年齢',size:'M'};
-  globalThis.FRBRowComponent={render(children){const n=document.createElement('span');n.append(...children);return n;}};
-  const lines=['<row>','<box>',...fence(inBox).split('\n'),'</box>','</row>'];
+  const lines=['<box>','<box size=L>',...fence(inBox).split('\n'),'</box>','</box>'];
   const {cm,editor}=makeEditor(lines);
-  editor._marks=[];editor._classes=[];editor._grids=[];editor._boxFieldEntries=[];
+  editor._marks=[];editor._classes=[];editor._grids=[];editor._boxFieldEntries=[];editor._boxSurfaces=[];
   const structure=globalThis.FRBMarkdownDocumentStructure(cm.lines,{});
   editor._layoutPreview([...new Set(structure.layouts.values())][0],cm.lines);
-  assert.equal(editor._boxFieldEntries.length,0);
+  assert.equal(editor._boxFieldEntries.length,1,'box>box control is live');
+  assert.equal(editor._boxFieldEntries[0].surface.kind,'box');
+  editor._findWidgets=[];
+  editor._syncFieldComponents(cm.lines,structure);
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.box?'box':e.spec?.field),
+    ['box'],'outer box is the top-level object, inner control not duplicated');
+});
+
+/* Document surface commonisation (2026-12-30): the box segment is
+ * a surface like the Body, so the same caret/prose-object code
+ * runs inside <box>. The harness cm.replaceRange only syncs the
+ * top level, so repaint the box preview after each write to
+ * simulate the real paint that rebuilds box entries. */
+function makeBoxEditor(lines) {
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  const { cm, editor, sync } = makeEditor(lines);
+  editor._marks = []; editor._classes = []; editor._grids = [];
+  editor._boxFieldEntries = []; editor._boxSurfaces = [];
+  const paintBox = () => {
+    editor._clearPaint();
+    const structure = globalThis.FRBMarkdownDocumentStructure(cm.lines, {});
+    const block = [...new Set(structure.layouts.values())]
+      .find(b => b.kind === 'box');
+    if (block) editor._layoutPreview(block, cm.lines);
+  };
+  const replaceRange = cm.replaceRange.bind(cm);
+  cm.replaceRange = (...args) => { replaceRange(...args); paintBox(); };
+  paintBox();
+  const entries = () => editor._boxSurfaces[0]?.currentEntries || [];
+  return { cm, editor, sync, entries, paintBox };
+}
+const boxAge = { type: 'number', dataPath: '$.data', field: 'box_age', caption: 'Box内年齢', size: 'M', break_after: true };
+const boxAmount = { type: 'number', dataPath: '$.data', field: 'box_amount', caption: 'Box内金額', size: 'M' };
+const boxLines = () => ['<box>', '## 見出し', '', ...fence(boxAge).split('\n'), '',
+  ...fence(boxAmount).split('\n'), '', 'あとの文章', '</box>'];
+
+test('box caret: boundary arrow and empty click open it, typing inserts prose between controls', () => {
+  const { cm, editor, entries } = makeBoxEditor(boxLines());
+  assert.deepEqual(entries().map(e => e.spec?.field), ['box_age', 'box_amount']);
+  assert.equal(entries()[0].surface.kind, 'box');
+  assert.equal(entries()[0].groupKey, entries()[1].groupKey, 'blank-gap controls are one group');
+  // ArrowRight at the input end crosses to the document caret
+  // inside the box (after the break), not to the next control.
+  keydown(entries()[0], 'ArrowRight');
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_age');
+  assert.equal(editor._inlineEdit.flowSide, 'after-break');
+  assert.equal(editor._inlineEdit.host.parentNode.classList.contains('frb-box-field-group'), true);
+  assert.equal(editor._inlineEdit.host.classList.contains('frb-flow-caret-overlay'), true);
+  // Typing there starts a prose object between the controls.
+  editor._inlineEdit.editor._raw = 'あいだの文字';
+  editor.commitPendingEdits();
+  const value = cm.getValue();
+  assert.ok(value.indexOf('あいだの文字') > value.indexOf('"field": "box_age"'));
+  assert.ok(value.indexOf('あいだの文字') < value.indexOf('"field": "box_amount"'));
+  assert.match(value, /## 見出し/);
+  assert.match(value, /あとの文章/);
+  assert.deepEqual(entries().map(e => e.flow ? 'flow:' + e.text : e.spec.field),
+    ['box_age', 'flow:あいだの文字', 'box_amount']);
+  // Empty-area click at the row right end lands after the last object.
+  const container = entries()[0].wrap.parentNode;
+  const click = (target, clientX, clientY = 25) => {
+    let prevented = false;
+    const ev = { button: 0, target, clientX, clientY,
+      preventDefault() { prevented = true; }, stopPropagation() {} };
+    for (const l of [...(container.listeners.mousedown || [])]) l.fn(ev);
+    return prevented;
+  };
+  assert.equal(click(container, 800), true);
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_amount');
+  assert.equal(editor._inlineEdit.flowSide, 'after');
+  editor.commitPendingEdits();
+  // Left-edge click on the first control lands before it.
+  assert.equal(click(entries()[0].wrap, 4), true);
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_age');
+  assert.equal(editor._inlineEdit.flowSide, 'before');
+  editor.commitPendingEdits();
+  assert.equal(cm.getValue(), value, 'empty caret persists nothing');
+});
+
+test('box caret: Enter makes a blank row, Delete/Backspace remove objects inside the box', () => {
+  const noBreak = { ...boxAge, break_after: undefined };
+  delete noBreak.break_after;
+  const lines = () => ['<box>', ...fence(noBreak).split('\n'), '',
+    ...fence(boxAmount).split('\n'), '</box>'];
+  {
+    const { cm, editor, entries } = makeBoxEditor(lines());
+    editor._openFlowMarkdown(entries()[0], null, 'after');
+    send(editor._inlineEdit.host, 'Enter');
+    assert.match(cm.getValue(), /"break_after": true/, 'Enter sets the break inside the box');
+    assert.equal(editor._inlineEdit.flowSide, 'after-break');
+    send(editor._inlineEdit.host, 'Enter');
+    assert.ok(entries().some(e => e.flow && e.text === ''), 'second Enter makes a blank row object');
+    editor._inlineEdit.editor._raw = '次の行';
+    editor.commitPendingEdits();
+    assert.ok(entries().some(e => e.flow && e.text === '次の行'));
+    assert.ok(cm.getValue().indexOf('次の行') < cm.getValue().indexOf('</box>'));
+  }
+  {
+    // Delete at the caret after the first control removes the second.
+    const { cm, editor, entries } = makeBoxEditor(lines());
+    editor._openFlowMarkdown(entries()[0], null, 'after');
+    send(editor._inlineEdit.host, 'Delete');
+    assert.doesNotMatch(cm.getValue(), /"field": "box_amount"/);
+    assert.match(cm.getValue(), /"field": "box_age"/);
+    editor.commitPendingEdits();
+  }
+  {
+    // Backspace before the second control removes the first.
+    const { cm, editor, entries } = makeBoxEditor(lines());
+    editor._openFlowMarkdown(entries()[1], null, 'before');
+    send(editor._inlineEdit.host, 'Backspace');
+    assert.doesNotMatch(cm.getValue(), /"field": "box_age"/);
+    assert.match(cm.getValue(), /"field": "box_amount"/);
+    editor.commitPendingEdits();
+  }
+});
+
+test('box caret: Shift+Arrow selects objects; copy, delete and paste stay inside the box', async () => {
+  const { cm, editor, entries } = makeBoxEditor(boxLines());
+  let copied = null;
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator',
+    { configurable: true, value: { clipboard: { writeText: async text => { copied = text; } } } });
+  try {
+    editor._openFlowMarkdown(entries()[1], null, 'before');
+    send(editor._inlineEdit.host, 'ArrowRight', { shiftKey: true });
+    assert.equal(entries()[1].wrap.classList.contains('frb-document-object-selected'), true);
+    send(editor._inlineEdit.host, 'c', { ctrlKey: true });
+    await Promise.resolve();
+    assert.match(copied, /"field": "box_amount"/);
+    send(editor._inlineEdit.host, 'Delete');
+    assert.doesNotMatch(cm.getValue(), /"field": "box_amount"/);
+    assert.match(cm.getValue(), /あとの文章/, 'prose chunk survives object deletion');
+    const host = editor._inlineEdit.host;
+    const pasteEvent = { clipboardData: { getData: () => copied },
+      preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} };
+    for (const l of [...(host.listeners.paste || [])]) if (l.capture) l.fn(pasteEvent);
+    assert.match(cm.getValue(), /<box>[\s\S]*"field": "box_amount"[\s\S]*<\/box>/);
+    assert.deepEqual(entries().map(e => e.spec?.field), ['box_age', 'box_amount']);
+    editor.commitPendingEdits();
+  } finally {
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+    else delete globalThis.navigator;
+  }
+});
+
+test('box prose chunk separates groups and the caret clamps at the segment edge', () => {
+  const lines = ['<box>', ...fence(boxAge).split('\n'), '', 'あいだの文章', '',
+    ...fence(boxAmount).split('\n'), '</box>'];
+  const { editor, entries } = makeBoxEditor(lines);
+  assert.notEqual(entries()[0].groupKey, entries()[1].groupKey,
+    'ordinary prose between controls is a group boundary, like a paragraph');
+  editor._openFlowMarkdown(entries()[0], null, 'after');
+  send(editor._inlineEdit.host, 'ArrowRight');
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_age',
+    'caret does not escape into the <box> source or jump the prose chunk');
+  editor.commitPendingEdits();
+  // ArrowLeft before the first control clamps the same way.
+  editor._openFlowMarkdown(entries()[0], null, 'before');
+  send(editor._inlineEdit.host, 'ArrowLeft');
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_age');
+  assert.equal(editor._inlineEdit.flowSide, 'before');
+  editor.commitPendingEdits();
+});
+
+test('box prose object click edits it in place, like the top level', () => {
+  const lines = ['<box>', ...fence(boxAge).split('\n'), '',
+    ...Flow.source('cccc', true, { mode: 'single_line' }).split('\n'), '',
+    ...fence(boxAmount).split('\n'), '</box>'];
+  const { cm, editor, entries } = makeBoxEditor(lines);
+  const run = entries()[1];
+  assert.equal(run.flow, true);
+  assert.equal(run.wrap.classList.contains('frb-source-object'), false, 'no frame in the box either');
+  for (const l of run.wrap.listeners.click || []) l.fn({
+    target: { closest: selector => selector === '.frb-markdown-editor' ? editor.root : null },
+    clientX: 10, clientY: 10, preventDefault() {}, stopPropagation() {} });
+  assert.equal(editor._inlineEdit.flowEntry, run);
+  assert.equal(editor._inlineEdit.editor.getValue(), 'cccc');
+  editor._inlineEdit.editor._raw = 'dddd';
+  editor.commitPendingEdits();
+  assert.match(cm.getValue(), /<box>[\s\S]*dddd[\s\S]*<\/box>/);
+  assert.equal(entries()[1].text, 'dddd');
+});
+
+test('box caret: ArrowDown/Up move between box rows at the goal column', () => {
+  const { cm, editor, entries } = makeBoxEditor(boxLines());
+  const rect = (top, left, right) => () =>
+    ({ top, bottom: top + 50, left, right, width: right - left, height: 50 });
+  entries()[0].wrap.getBoundingClientRect = rect(0, 0, 220);
+  entries()[1].wrap.getBoundingClientRect = rect(60, 0, 220);
+  const initial = cm.getValue();
+  editor._openFlowMarkdown(entries()[0], null, 'after');
+  editor._inlineEdit.host.getBoundingClientRect = rect(0, 100, 100);
+  send(editor._inlineEdit.host, 'ArrowDown');
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_amount');
+  assert.equal(editor._inlineEdit.flowSide, 'before', 'inside an object lands at its head');
+  editor._inlineEdit.host.getBoundingClientRect = rect(60, 0, 0);
+  send(editor._inlineEdit.host, 'ArrowUp');
+  assert.equal(editor._inlineEdit.flowEntry.spec.field, 'box_age');
+  assert.equal(editor._inlineEdit.flowSide, 'before');
+  editor.commitPendingEdits();
+  assert.equal(cm.getValue(), initial, 'vertical movement persists nothing');
+});
+
+test('box segment editor empty-area click opens the document caret too', () => {
+  const lines = ['<box>', 'まえの文章', '', ...fence(boxAge).split('\n'), '</box>'];
+  const { editor, entries } = makeBoxEditor(lines);
+  const prose = entries()[0].wrap.parentNode.children
+    .find(c => c.classList.contains('frb-box-prose'));
+  const click = prose.listeners.click?.[0]?.fn;
+  click({ type: 'click', button: 0, ctrlKey: false, metaKey: false, clientX: 10, clientY: 10,
+    target: prose, preventDefault() {}, stopPropagation() {} });
+  const child = editor._inlineEdit?.editor;
+  assert.ok(child, 'segment editor opened');
+  child._findWidgets = []; child._fieldComponentMarks = []; child._boxSurfaces = [];
+  const childLines = child._raw.split('\n');
+  child._syncFieldComponents(childLines,
+    globalThis.FRBMarkdownDocumentStructure(childLines, {}));
+  const entry = child._fieldComponentMarks[0];
+  assert.equal(entry.spec.field, 'box_age');
+  const container = entry.wrap.parentNode;
+  const ev = { button: 0, target: container, clientX: 800, clientY: 25,
+    preventDefault() {}, stopPropagation() {} };
+  for (const l of [...(container.listeners.mousedown || [])]) l.fn(ev);
+  assert.equal(child._inlineEdit?.flowEntry, entry,
+    'nested surface container click is not depth-guarded away');
+  assert.equal(child._inlineEdit.flowSide, 'after');
+  child.commitPendingEdits();
+  editor.commitPendingEdits();
+});
+
+/* Next frames + context menu (2026-12-30): inside a Box the
+ * コンポーネント submenu listed only Box/Row/Column/Fieldset/
+ * Details/コメント -- the snippet catalog already carried every
+ * registered field component, but allowed() rejected them in the
+ * compact segment editor and the document caret child editor, and
+ * row/column/fieldset claimed their whole range so nothing inside
+ * them was a component at all. Now every layout frame is a surface
+ * and the menu inserts field components on each insertion route. */
+function loadSnippets() {
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  const strategies = [
+    { fence: 'textbox', label: 'TextBox', type: 'text', defaultField: 'text_value',
+      defaults: { caption: 'テキスト' }, valueKind: 'string' },
+    { fence: 'number-box', label: 'NumberBox', type: 'number', defaultField: 'number_value',
+      defaults: { caption: '数値' }, valueKind: 'number' },
+  ];
+  globalThis.FRBFieldRegistry.list = () => strategies;
+  globalThis.FRBFieldRegistry.fence = id => strategies.find(s => s.fence === id);
+  globalThis.FRBFieldRegistry.source = spec =>
+    '<!--' + strategies.find(s => s.type === spec.type).fence + '\n' +
+    JSON.stringify(spec, null, 2) + '\n-->';
+  new Function(readFileSync(new URL('../../slash_menu/slash_menu.js', import.meta.url), 'utf8'))();
+  return globalThis.FRBMarkdownSnippets;
+}
+const nextField = (body, base) => {
+  let i = 1;
+  while (body.includes('"field": "' + (i === 1 ? base : base + '_' + i) + '"')) i++;
+  return i === 1 ? base : base + '_' + i;
+};
+
+test('fieldset preview mounts field components like box', () => {
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  for (const kind of ['fieldset']) {
+    const spec = { type: 'number', dataPath: '$.data', field: kind + '_age',
+      caption: kind + '内年齢', size: 'M' };
+    const lines = ['<' + kind + '>',
+      ...(kind === 'fieldset' ? ['<legend>枠のタイトル</legend>'] : []),
+      'まえの文章', '', ...fence(spec).split('\n'), '', 'あとの文章', '</' + kind + '>'];
+    const { cm, editor } = makeEditor(lines);
+    editor._marks = []; editor._classes = []; editor._grids = [];
+    editor._boxFieldEntries = []; editor._boxSurfaces = [];
+    const structure = globalThis.FRBMarkdownDocumentStructure(cm.lines, {});
+    editor._layoutPreview([...new Set(structure.layouts.values())][0], cm.lines);
+    assert.equal(editor._boxFieldEntries.length, 1, kind + ' control is live');
+    const entry = editor._boxFieldEntries[0];
+    assert.equal(entry.surface.kind, kind);
+    assert.equal(entry.wrap.parentNode.dataset.frameKind, kind);
+    assert.equal(entry.wrap.querySelector('input').value, '111', kind + ' host value');
+    // Top level does not mount a second copy.
+    editor._findWidgets = [];
+    editor._syncFieldComponents(cm.lines, structure);
+    assert.deepEqual(editor._fieldComponentMarks, [], kind + ' no top-level duplicate');
+    // The prose chunk opens a segment editor that is a field surface.
+    const prose = entry.wrap.parentNode.children
+      .find(c => c.classList.contains('frb-box-prose'));
+    assert.ok(prose, kind + ' prose chunk');
+    prose.listeners.click[0].fn({ type: 'click', button: 0, ctrlKey: false,
+      metaKey: false, clientX: 10, clientY: 10, target: prose,
+      preventDefault() {}, stopPropagation() {} });
+    const child = editor._inlineEdit?.editor;
+    assert.ok(child, kind + ' segment editor opened');
+    assert.equal(child.options.nestedFieldComponents, true, kind + ' segment is a field surface');
+    assert.equal(child.options.fieldComponentBody(), cm.getValue());
+    editor.commitPendingEdits();
+  }
+});
+
+test('context menu lists field components on every insertion route', () => {
+  const catalog = loadSnippets();
+  const group = catalog.groups.find(g => g.label === 'コンポーネント');
+  const host = { nextField };
+  const labels = editor => group.items.filter(c => catalog.allowed(editor, c))
+    .map(c => c.label);
+  const body = { depth: 0, options: { fieldComponentHost: host } };
+  const segment = { depth: 1, options: { compact: true, nestedFieldComponents: true,
+    fieldComponentHost: host } };
+  const caretChild = { depth: 1, options: { compact: true, fieldComponentHost: host,
+    blockInsertHost: () => true } };
+  const cell = { depth: 1, options: { compact: true } };
+  for (const [name, editor] of [['body', body], ['segment', segment], ['caret', caretChild]]) {
+    assert.ok(labels(editor).includes('TextBox'), name + ' menu has TextBox');
+    assert.ok(labels(editor).includes('NumberBox'), name + ' menu has NumberBox');
+    assert.ok(labels(editor).includes('Fieldset'), name + ' menu keeps frames');
+  }
+  assert.ok(!labels(cell).includes('TextBox'), 'table cell stays excluded');
+});
+
+test('segment menu insertion generates a unique field against the whole body', () => {
+  const catalog = loadSnippets();
+  let inserted = null;
+  const cm = { getOption: () => false, getCursor: () => ({ line: 0, ch: 0 }),
+    getSelection: () => '', getLine: () => '', indexFromPos: () => 0,
+    posFromIndex: i => ({ line: 0, ch: i }), operation: fn => fn(),
+    replaceRange: text => { inserted = text; }, setCursor() {}, focus() {} };
+  const editor = { depth: 1, cm, getValue: () => 'セグメントの文章',
+    options: { compact: true, nestedFieldComponents: true,
+      fieldComponentHost: { nextField },
+      fieldComponentBody: () => '<!--textbox\n{"field": "text_value"}\n-->' } };
+  assert.equal(catalog.apply(editor, 'textbox',
+    { from: { line: 0, ch: 0 }, to: { line: 0, ch: 0 }, text: '' }), true);
+  assert.match(inserted, /^<!--textbox\n\{/);
+  assert.match(inserted, /"dataPath": "\$"/);
+  assert.match(inserted, /"field": "text_value_2"/,
+    'text_value already exists in the body, so the segment insert is _2');
+  assert.match(inserted, /"caption": "テキスト"/, 'registry defaults');
+});
+
+test('document caret menu insertion lands inside the frame and on the body', () => {
+  loadSnippets();
+  // Inside a box, between the two controls.
+  const box = makeBoxEditor(boxLines());
+  box.editor.options.fieldComponentHost.nextField = nextField;
+  box.editor._openFlowMarkdown(box.entries()[0], null, 'after');
+  const child = box.editor._inlineEdit.editor;
+  assert.equal(child.options.fieldComponentHost,
+    box.editor.options.fieldComponentHost, 'caret child carries the host for the menu');
+  assert.equal(box.editor._insertSnippetAtDocumentCaret('number-box'), true);
+  const inBox = box.cm.getValue();
+  assert.ok(inBox.indexOf('"field": "number_value"') > inBox.indexOf('"field": "box_age"'));
+  assert.ok(inBox.indexOf('"field": "number_value"') < inBox.indexOf('"field": "box_amount"'),
+    'inserted between the box controls, inside the box');
+  assert.ok(inBox.indexOf('"field": "number_value"') < inBox.indexOf('</box>'));
+  // On the body, between the two controls.
+  const { cm, editor, sync } = makeEditor(body()); sync();
+  editor.options.fieldComponentHost.nextField = nextField;
+  cm.getOption = () => false;
+  cm.operation = fn => fn();
+  cm.indexFromPos = q => cm.lines.slice(0, q.line)
+    .reduce((n, l) => n + l.length + 1, 0) + q.ch;
+  cm.posFromIndex = i => { let line = 0;
+    while (line < cm.lines.length && i > cm.lines[line].length) {
+      i -= cm.lines[line].length + 1; line++; }
+    return { line, ch: i }; };
+  editor._openFlowMarkdown(editor._fieldComponentMarks[0], null, 'after');
+  assert.equal(editor._insertSnippetAtDocumentCaret('textbox'), true);
+  const onBody = cm.getValue();
+  assert.ok(onBody.indexOf('"field": "text_value"') > onBody.indexOf('"field": "age"'));
+  assert.ok(onBody.indexOf('"field": "text_value"') < onBody.indexOf('"field": "amount"'));
+});
+
+test('frame preview gap right-click menu inserts at the click boundary', () => {
+  loadSnippets();
+  const { cm, editor, entries } = makeBoxEditor(boxLines());
+  editor.options.fieldComponentHost.nextField = nextField;
+  const [a, b] = entries();
+  a.wrap.getBoundingClientRect = () =>
+    ({ left: 0, right: 100, top: 0, bottom: 50, width: 100, height: 50 });
+  b.wrap.getBoundingClientRect = () =>
+    ({ left: 200, right: 300, top: 0, bottom: 50, width: 100, height: 50 });
+  const container = a.wrap.parentNode;
+  container.closest = sel => sel === '.frb-field-widget-group' ? container : null;
+  const boundary = editor._groupInsertionBoundary(
+    { clientX: 120, clientY: 25, target: container });
+  assert.ok(boundary, 'gap click resolves inside the frame');
+  assert.equal(boundary.surface.kind, 'box');
+  assert.equal(boundary.side, 'after');
+  // The menu built for that boundary offers block components only
+  // and splices the chosen one into the segment.
+  let opened = null;
+  globalThis.FRBContextMenu = class { open(opts) { opened = opts; } close() {} };
+  editor.cm.getOption = () => false;
+  try {
+    editor._openCommandMenu({ original: cm.getValue(), anchor: { x: 120, y: 25 },
+      selection: { from: boundary.point, to: boundary.point, text: '',
+        frameBoundary: { surface: boundary.surface, point: boundary.point,
+          before: false } } });
+  } finally { delete globalThis.FRBContextMenu; }
+  assert.ok(opened, 'menu opened');
+  const paste = opened.items.find(i => i.id === 'paste');
+  assert.equal(paste.disabled, true, 'paste has no segment target');
+  const components = opened.items.find(i => i.label === 'コンポーネント');
+  assert.ok(components, 'component submenu present');
+  const labels = components.children.map(c => c.label);
+  assert.ok(labels.includes('TextBox') && labels.includes('NumberBox'),
+    'field components listed inside the box: ' + labels.join('/'));
+  components.children.find(c => c.label === 'NumberBox').run();
+  const value = cm.getValue();
+  assert.ok(value.indexOf('"field": "number_value"') > value.indexOf('"field": "box_age"'));
+  assert.ok(value.indexOf('"field": "number_value"') < value.indexOf('"field": "box_amount"'),
+    'spliced at the clicked boundary inside the box');
+});
+
+
+/* Box as a width-changeable document object (2026-12-31): Row/Column
+ * are insertion definitions only. Two sized boxes with no break sit
+ * side by side in one flow; break-after on the left box (Enter at
+ * its right edge) puts the next box below it, Delete joins it back.
+ * The size/break state is the opening-line token pair, rewritten by
+ * the layout manager patch and nothing else. */
+function makeFlowEditor(lines) {
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  const { cm, editor } = makeEditor(lines);
+  editor._marks = []; editor._classes = []; editor._grids = [];
+  editor._boxFieldEntries = []; editor._boxSurfaces = [];
+  const syncFlow = () => {
+    editor._clearPaint();
+    editor._findWidgets = [];
+    return editor._syncFieldComponents(cm.lines,
+      globalThis.FRBMarkdownDocumentStructure(cm.lines, {}));
+  };
+  const replaceRange = cm.replaceRange.bind(cm);
+  // makeEditor's replaceRange already syncs with a fenceInfo map;
+  // repaint through the full structure like the real paint does.
+  cm.replaceRange = (next, from, to, origin) => {
+    const docLines = cm.lines;
+    replaceRange(next, from, to, origin);
+    if (cm.lines !== docLines) syncFlow();
+  };
+  syncFlow();
+  return { cm, editor, syncFlow };
+}
+const boxObj = (head, text) => [head, text, '</box>'];
+
+test('two sized boxes form one flow side by side, no break spacer', () => {
+  const lines = [...boxObj('<box size=L>', '**左側AA**'), '',
+    ...boxObj('<box size=L>', '**右側BB**')];
+  const { editor } = makeFlowEditor(lines);
+  const [aa, bb] = editor._fieldComponentMarks;
+  assert.equal(aa.box, true); assert.equal(bb.box, true);
+  assert.equal(aa.wrap.parentNode, bb.wrap.parentNode);
+  assert.equal(aa.wrap.parentNode.classList.contains('frb-layout-flow'), true);
+  assert.equal(aa.wrap.style.width, '360px', 'size L from the opening line');
+  assert.equal(aa.wrap.nextElementSibling, bb.wrap, 'no break: BB is beside AA');
+  assert.ok(aa.wrap.querySelector('.frb-layout-resize-handle'), 'width bar exists');
+  assert.equal(Cursor.hasBreak(aa), false);
+});
+
+test('Enter at the left box right edge breaks; next box goes below, Delete joins', () => {
+  const lines = [...boxObj('<box size=L>', '**左側AA**'), '',
+    ...boxObj('<box size=L>', '**右側BB**')];
+  const { cm, editor } = makeFlowEditor(lines);
+  let [aa, bb] = editor._fieldComponentMarks;
+  const handle = aa.wrap.querySelector('.frb-layout-resize-handle');
+  send(aa.wrap, 'Enter', { target: handle });
+  assert.match(cm.getValue(), /^<box size=L break-after>/m,
+    'break-after token written, size kept');
+  [aa, bb] = editor._fieldComponentMarks;
+  assert.equal(Cursor.hasBreak(aa), true);
+  assert.equal(aa.wrap.nextElementSibling.classList.contains('frb-layout-break'), true,
+    'spacer after AA: BB wraps below');
+  assert.equal(aa.wrap.nextElementSibling.nextElementSibling, bb.wrap);
+  // Delete behind AA clears the break; BB joins the line again.
+  const handle2 = aa.wrap.querySelector('.frb-layout-resize-handle');
+  send(aa.wrap, 'Delete', { target: handle2 });
+  assert.match(cm.getValue(), /^<box size=L>$/m);
+  [aa, bb] = editor._fieldComponentMarks;
+  assert.equal(aa.wrap.nextElementSibling, bb.wrap);
+});
+
+test('Shift+Arrow at the box bar steps the size class and persists it', () => {
+  const lines = [...boxObj('<box size=M>', 'AA'), '', ...boxObj('<box size=M>', 'BB')];
+  const { cm, editor } = makeFlowEditor(lines);
+  const [aa] = editor._fieldComponentMarks;
+  const handle = aa.wrap.querySelector('.frb-layout-resize-handle');
+  send(aa.wrap, 'ArrowRight', { target: handle, shiftKey: true });
+  assert.match(cm.getValue(), /^<box size=L>$/m, 'M -> L written to the opening line');
+  assert.equal(editor._fieldComponentMarks[0].wrap.style.width, '360px');
+});
+
+test('token-less box keeps the historical FULL width; box and control share a row', () => {
+  const lines = [...boxObj('<box>', 'AA'), '', ...fence(amount).split('\n')];
+  const { editor } = makeFlowEditor(lines);
+  const [aa, ctl] = editor._fieldComponentMarks;
+  assert.equal(aa.box, true);
+  assert.equal(aa.wrap.style.width, '100%');
+  assert.equal(aa.wrap.parentNode, ctl.wrap.parentNode);
+});
+
+test('controls inside a flow box mount once, on the box surface', () => {
+  const lines = ['<box size=L>', ...fence(boxAge).split('\n'), '</box>', '',
+    ...boxObj('<box size=L>', 'BB')];
+  const { editor } = makeFlowEditor(lines);
+  assert.deepEqual(editor._fieldComponentMarks.map(e => e.box ? 'box' : e.spec?.field),
+    ['box', 'box'], 'inner control is not a top-level entry');
+  const inner = editor._boxSurfaces.flatMap(s => s?.currentEntries || []);
+  assert.deepEqual(inner.map(e => e.spec?.field), ['box_age']);
+  assert.equal(inner[0].surface.kind, 'box');
+});
+
+test('old row/column tags are ordinary source, not layout objects', () => {
+  const lines = ['<row>', ...boxObj('<box size=L>', 'AA'), '</row>'];
+  const structure = globalThis.FRBMarkdownDocumentStructure(lines, {});
+  const blocks = [...new Set(structure.layouts.values())];
+  assert.deepEqual(blocks.map(b => b.kind), ['box'],
+    'only the inner box parses; <row> stays visible source');
+});
+
+test('retained box group keeps its inner control across paint', () => {
+  const lines = ['<box size=L>', ...fence(boxAge).split('\n'), '</box>'];
+  const { editor, syncFlow } = makeFlowEditor(lines);
+  const inner = editor._boxFieldEntries[0];
+  assert.equal(inner.spec.field, 'box_age');
+  let destroyed = 0; inner.adapter.destroy = () => destroyed++;
+  syncFlow();
+  assert.equal(destroyed, 0, 'box DOM retained, inner adapter not disposed');
+  assert.equal(editor._boxFieldEntries[0], inner, 'same inner entry');
+  editor._clearFieldComponents();
+  assert.equal(destroyed, 1, 'clearing the group disposes the inner control');
+  assert.equal(editor._boxFieldEntries.length, 0);
+});
+
+/* Box as a simple document object, recursively (2026-12-31, Trial v8
+ * report): nested boxes side by side, cursor bar between them, Enter
+ * could not break. The inner boxes were not entries on any document
+ * surface -- only a special renderBox binding with no caret, no
+ * typing, no arrows, and its break spacer never inserted because the
+ * parent was not a layout flow. Now a frame interior is one surface
+ * whose children are controls, prose and boxes alike. */
+const nestedBoxLines = () => ['<box>', '外側Boxの中です。', '',
+  ...boxObj('<box size=L>', '**内側左**'), '',
+  ...boxObj('<box size=L>', '**内側右**'), '', '</box>'];
+const innerBoxEntries = editor => (editor._boxSurfaces || [])
+  .flatMap(s => s?.currentEntries || []).filter(e => e.box);
+
+test('nested boxes are document objects: Enter at inner left bar breaks, Delete joins, focus stays on bar', () => {
+  const { cm, editor } = makeFlowEditor(nestedBoxLines());
+  let [left, right] = innerBoxEntries(editor);
+  assert.ok(left && right, 'inner boxes are entries on the outer box surface');
+  assert.equal(left.surface.kind, 'box');
+  assert.equal(left.wrap.parentNode, right.wrap.parentNode);
+  assert.equal(left.wrap.parentNode.classList.contains('frb-layout-flow'), true);
+  assert.equal(left.wrap.nextElementSibling, right.wrap, 'side by side, no spacer');
+  const handle = left.wrap.querySelector('.frb-layout-resize-handle');
+  document.activeElement = handle;
+  send(left.wrap, 'Enter', { target: handle });
+  assert.match(cm.getValue(), /<box size=L break-after>\n\*\*内側左\*\*/,
+    'break-after token on the inner left box only');
+  [left, right] = innerBoxEntries(editor);
+  assert.equal(Cursor.hasBreak(left), true);
+  assert.equal(left.wrap.nextElementSibling.classList.contains('frb-layout-break'), true,
+    'spacer after inner left: inner right wraps below');
+  assert.equal(left.wrap.nextElementSibling.nextElementSibling, right.wrap);
+  assert.equal(document.activeElement,
+    left.wrap.querySelector('.frb-layout-resize-handle'),
+    'bar focus survives the repaint, so Delete can follow');
+  send(left.wrap, 'Delete', { target: document.activeElement });
+  assert.doesNotMatch(cm.getValue(), /break-after/);
+  [left, right] = innerBoxEntries(editor);
+  assert.equal(left.wrap.nextElementSibling, right.wrap, 'joined again');
+});
+
+test('document caret between nested boxes: Enter breaks, typing inserts prose, arrows and Shift selection work', () => {
+  const { cm, editor } = makeFlowEditor(nestedBoxLines());
+  let [left, right] = innerBoxEntries(editor);
+  // Caret after inner left, Enter = break-after, caret below the break.
+  editor._openFlowMarkdown(left, null, 'after');
+  send(editor._inlineEdit.host, 'Enter');
+  assert.match(cm.getValue(), /<box size=L break-after>\n\*\*内側左\*\*/);
+  assert.equal(editor._inlineEdit.flowSide, 'after-break');
+  // Backspace at the after-break caret removes the break, not the box.
+  send(editor._inlineEdit.host, 'Backspace');
+  assert.doesNotMatch(cm.getValue(), /break-after/);
+  assert.match(cm.getValue(), /内側右/);
+  editor.commitPendingEdits();
+  // Typing at the caret between the boxes inserts a prose object there.
+  [left, right] = innerBoxEntries(editor);
+  editor._openFlowMarkdown(left, null, 'after');
+  editor._inlineEdit.editor._raw = 'あいだ';
+  editor.commitPendingEdits();
+  const value = cm.getValue();
+  assert.ok(value.indexOf('あいだ') > value.indexOf('内側左'));
+  assert.ok(value.indexOf('あいだ') < value.indexOf('内側右'));
+  assert.ok(value.indexOf('あいだ') < value.lastIndexOf('</box>'), 'prose stays inside outer box');
+  // ArrowRight from after the prose lands after inner right; back again.
+  const entries = () => (editor._boxSurfaces || [])
+    .flatMap(s => s?.currentEntries || []);
+  const prose = entries().find(e => e.flow && e.text === 'あいだ');
+  editor._openFlowMarkdown(prose, null, 'after');
+  send(editor._inlineEdit.host, 'ArrowRight');
+  assert.match(editor._inlineEdit.flowEntry.raw, /内側右/);
+  send(editor._inlineEdit.host, 'ArrowLeft');
+  assert.equal(editor._inlineEdit.flowEntry.flow, true, 'back to the prose object');
+  editor.commitPendingEdits();
+  // Shift+Arrow selects the inner right box as one object; Delete removes it.
+  [left, right] = innerBoxEntries(editor);
+  editor._openFlowMarkdown(right, null, 'before');
+  send(editor._inlineEdit.host, 'ArrowRight', { shiftKey: true });
+  assert.equal(right.wrap.classList.contains('frb-document-object-selected'), true);
+  send(editor._inlineEdit.host, 'Delete');
+  assert.doesNotMatch(cm.getValue(), /内側右/);
+  assert.match(cm.getValue(), /内側左/);
+  editor.commitPendingEdits();
+});
+
+test('typing at a nested box bar starts prose behind it; width step persists', () => {
+  const { cm, editor } = makeFlowEditor(nestedBoxLines());
+  const [left] = innerBoxEntries(editor);
+  const handle = left.wrap.querySelector('.frb-layout-resize-handle');
+  send(left.wrap, 'x', { target: handle });
+  assert.ok(editor._inlineEdit, 'draft caret opened from the bar');
+  assert.equal(editor._inlineEdit.editor.getValue(), 'x');
+  editor._inlineEdit.editor._raw = 'xyz';
+  editor.commitPendingEdits();
+  assert.ok(cm.getValue().indexOf('xyz') > cm.getValue().indexOf('内側左'));
+  assert.ok(cm.getValue().indexOf('xyz') < cm.getValue().indexOf('内側右'));
+  const [left2] = innerBoxEntries(editor);
+  const handle2 = left2.wrap.querySelector('.frb-layout-resize-handle');
+  send(left2.wrap, 'ArrowLeft', { target: handle2, shiftKey: true });
+  assert.match(cm.getValue(), /<box size=M>\n\*\*内側左\*\*/, 'L -> M on the opening line');
+});
+
+test('boxes inside a fieldset are document objects on the fieldset surface', () => {
+  const lines = ['<fieldset>', '<legend>枠</legend>', '',
+    ...boxObj('<box size=L>', '**Fieldset内左**'), '',
+    ...boxObj('<box size=L>', '**Fieldset内右**'), '', '</fieldset>'];
+  const { cm, editor } = makeFlowEditor(lines);
+  // A top-level fieldset is a standalone paint widget (not a flow
+  // entry); the paint loop calls _layoutPreview for it. Simulate
+  // that paint, and the repaint after the source write.
+  const paintFieldset = () => {
+    const structure = globalThis.FRBMarkdownDocumentStructure(cm.lines, {});
+    const block = [...new Set(structure.layouts.values())]
+      .find(b => b.kind === 'fieldset');
+    editor._layoutPreview(block, cm.lines);
+  };
+  paintFieldset();
+  let [left, right] = innerBoxEntries(editor);
+  assert.ok(left && right, 'fieldset inner boxes are entries');
+  assert.equal(left.surface.kind, 'fieldset');
+  const handle = left.wrap.querySelector('.frb-layout-resize-handle');
+  document.activeElement = handle;
+  send(left.wrap, 'Enter', { target: handle });
+  assert.match(cm.getValue(), /<box size=L break-after>\n\*\*Fieldset内左\*\*/);
+  editor._boxSurfaces = [];
+  paintFieldset();
+  [left, right] = innerBoxEntries(editor);
+  assert.equal(left.wrap.nextElementSibling.classList.contains('frb-layout-break'), true);
+  assert.equal(left.wrap.nextElementSibling.nextElementSibling, right.wrap);
+});
+
+test('inner control keys are not stolen by the surrounding boxes', () => {
+  const lines = ['<box>', '<box size=L>', ...fence(boxAge).split('\n'), '</box>', '',
+    ...boxObj('<box size=L>', '**右**'), '', '</box>'];
+  const { cm, editor } = makeFlowEditor(lines);
+  const control = editor._boxFieldEntries.find(e => e.spec?.field === 'box_age');
+  assert.ok(control, 'control inside nested box is live');
+  const input = control.wrap.querySelector('input');
+  const [innerLeft] = innerBoxEntries(editor);
+  const outer = editor._fieldComponentMarks.find(e => e.box);
+  const before = cm.getValue();
+  // Capture handlers of both surrounding boxes must yield to the input.
+  send(outer.wrap, 'Enter', { target: input });
+  send(innerLeft.wrap, 'Enter', { target: input });
+  send(outer.wrap, 'Delete', { target: input });
+  assert.equal(cm.getValue(), before, 'no box break from the control input');
+  // The control's own Shift+Enter toggles its break, not the box's,
+  // and focus returns to the rebuilt control input.
+  document.activeElement = input;
+  send(control.wrap, 'Enter', { target: input, shiftKey: true });
+  assert.doesNotMatch(cm.getValue(), /"break_after": true/,
+    'control break toggled off');
+  assert.doesNotMatch(cm.getValue(), /<box[^>]*break-after/,
+    'no box break token appeared');
+  const rebuilt = editor._boxFieldEntries.find(e => e.spec?.field === 'box_age');
+  assert.equal(document.activeElement, rebuilt.wrap.querySelector('input'),
+    'input focus survives the repaint inside nested boxes');
+});
+
+test('empty-area click between nested boxes opens the caret there; bar arrows cross to it', () => {
+  const { cm, editor } = makeFlowEditor(nestedBoxLines());
+  const [left, right] = innerBoxEntries(editor);
+  const rect = (leftPx, rightPx) => () =>
+    ({ left: leftPx, right: rightPx, top: 0, bottom: 50, width: rightPx - leftPx, height: 50 });
+  left.wrap.getBoundingClientRect = rect(0, 360);
+  right.wrap.getBoundingClientRect = rect(372, 732);
+  const container = left.wrap.parentNode;
+  const ev = { button: 0, target: container, clientX: 364, clientY: 25,
+    preventDefault() {}, stopPropagation() {} };
+  for (const l of [...(container.listeners.mousedown || [])]) l.fn(ev);
+  assert.ok(editor._inlineEdit, 'caret opened from the gap click');
+  assert.match(editor._inlineEdit.flowEntry.raw, /内側左/);
+  assert.equal(editor._inlineEdit.flowSide, 'after');
+  send(editor._inlineEdit.host, 'Enter');
+  assert.match(cm.getValue(), /<box size=L break-after>\n\*\*内側左\*\*/,
+    'Enter at the gap caret breaks the inner left box');
+  editor.commitPendingEdits();
+  // ArrowRight at the inner left bar crosses to the document caret.
+  const [left2] = innerBoxEntries(editor);
+  const handle = left2.wrap.querySelector('.frb-layout-resize-handle');
+  send(left2.wrap, 'ArrowRight', { target: handle });
+  assert.match(editor._inlineEdit.flowEntry.raw, /内側左/);
+  assert.equal(editor._inlineEdit.flowSide, 'after-break');
+  editor.commitPendingEdits();
+});
+
+test('right-click boundary between nested boxes splices inside the outer box', () => {
+  const { cm, editor } = makeFlowEditor(nestedBoxLines());
+  const [left, right] = innerBoxEntries(editor);
+  const rect = (leftPx, rightPx) => () =>
+    ({ left: leftPx, right: rightPx, top: 0, bottom: 50, width: rightPx - leftPx, height: 50 });
+  left.wrap.getBoundingClientRect = rect(0, 360);
+  right.wrap.getBoundingClientRect = rect(372, 732);
+  const container = left.wrap.parentNode;
+  container.closest = sel => sel === '.frb-field-widget-group' ? container : null;
+  const boundary = editor._groupInsertionBoundary(
+    { clientX: 364, clientY: 25, target: container });
+  assert.ok(boundary, 'gap resolves to a boundary');
+  assert.equal(boundary.surface.kind, 'box');
+  assert.equal(boundary.side, 'after');
+  const inserted = editor._insertSourceAtBoundary(
+    { surface: boundary.surface, point: boundary.point, before: false },
+    '<box size=S>\n**まんなか**\n</box>');
+  assert.equal(inserted, true);
+  const value = cm.getValue();
+  assert.ok(value.indexOf('まんなか') > value.indexOf('内側左'));
+  assert.ok(value.indexOf('まんなか') < value.indexOf('内側右'));
+  assert.equal(innerBoxEntries(editor).length, 3, 'inserted box is an object too');
+});
+
+test('pasting a copied box at the caret between nested boxes inserts it as an object', () => {
+  const { cm, editor } = makeFlowEditor(nestedBoxLines());
+  const [left] = innerBoxEntries(editor);
+  editor._openFlowMarkdown(left, null, 'after');
+  const host = editor._inlineEdit.host;
+  const pasteEvent = {
+    clipboardData: { getData: () => '<box size=S>\n**貼り付け**\n</box>' },
+    preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} };
+  for (const l of [...(host.listeners.paste || [])]) if (l.capture) l.fn(pasteEvent);
+  const value = cm.getValue();
+  assert.ok(value.indexOf('貼り付け') > value.indexOf('内側左'));
+  assert.ok(value.indexOf('貼り付け') < value.indexOf('内側右'));
+  assert.equal(innerBoxEntries(editor).length, 3);
+  editor.commitPendingEdits();
+});
+
+test('interior editor of a box with nested boxes mounts them as objects', () => {
+  const { editor } = makeFlowEditor(nestedBoxLines());
+  const [left] = innerBoxEntries(editor);
+  const container = left.wrap.parentNode;
+  const prose = container.children.find(c => c.classList.contains('frb-box-prose'));
+  assert.ok(prose, 'outer prose chunk is the interior-edit entrance');
+  prose.listeners.click[0].fn({ type: 'click', button: 0, ctrlKey: false,
+    metaKey: false, clientX: 10, clientY: 10, target: prose,
+    preventDefault() {}, stopPropagation() {} });
+  const child = editor._inlineEdit?.editor;
+  assert.ok(child, 'interior editor opened');
+  assert.match(child.getValue(), /内側左/);
+  child._findWidgets = []; child._fieldComponentMarks = []; child._boxSurfaces = [];
+  const childLines = child._raw.split('\n');
+  child._syncFieldComponents(childLines,
+    globalThis.FRBMarkdownDocumentStructure(childLines, {}));
+  assert.deepEqual(child._fieldComponentMarks.map(e => e.box ? 'box' : e.spec?.field),
+    ['box', 'box'], 'nested boxes are top-level objects in the interior editor');
+  editor.commitPendingEdits();
+});
+
+test('top-level boxes: caret Enter breaks, bar focus survives for Delete', () => {
+  const lines = [...boxObj('<box size=L>', '**左側AA**'), '',
+    ...boxObj('<box size=L>', '**右側BB**')];
+  const { cm, editor } = makeFlowEditor(lines);
+  let [aa] = editor._fieldComponentMarks;
+  editor._openFlowMarkdown(aa, null, 'after');
+  send(editor._inlineEdit.host, 'Enter');
+  assert.match(cm.getValue(), /^<box size=L break-after>/m);
+  editor.commitPendingEdits();
+  [aa] = editor._fieldComponentMarks;
+  const handle = aa.wrap.querySelector('.frb-layout-resize-handle');
+  document.activeElement = handle;
+  send(aa.wrap, 'Delete', { target: handle });
+  assert.doesNotMatch(cm.getValue(), /break-after/);
+  [aa] = editor._fieldComponentMarks;
+  assert.equal(document.activeElement,
+    aa.wrap.querySelector('.frb-layout-resize-handle'));
+});
+
+test('clicking a nested box frame stands the caret after it', () => {
+  const { editor } = makeFlowEditor(nestedBoxLines());
+  const [left] = innerBoxEntries(editor);
+  const frame = left.wrap.children.find(c => c.classList.contains('frb-layout-box'));
+  assert.ok(frame, 'rounded frame node inside the entry wrap');
+  for (const l of [...(left.wrap.listeners.click || [])])
+    l.fn({ target: frame, preventDefault() {}, stopPropagation() {} });
+  assert.ok(editor._inlineEdit, 'caret opened');
+  assert.match(editor._inlineEdit.flowEntry.raw, /内側左/);
+  assert.equal(editor._inlineEdit.flowSide, 'after');
+  editor.commitPendingEdits();
+});
+
+test('document surface rows keep vertical breathing room (2026-12-31)', () => {
+  // Regression: the surface flow had column-gap only, so boxes that
+  // wrapped below a neighbour touched its bottom border (red-circled
+  // overlap in Trial v9). One row-gap unit separates every visual
+  // row; the break spacer is its own line, so an explicit break
+  // reads as two units and needs no extra margin on the next box.
+  const css = readFileSync(new URL('../markdown_editor.css', import.meta.url), 'utf8');
+  assert.match(css, /\.frb-field-widget-group\{[^}]*row-gap:10px/);
+  const layoutCss = readFileSync(new URL('../../layout_core/layout_core.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(layoutCss, /\.frb-layout-break\+\.frb-box-object[^{]*\{margin-top:/);
+});
+
+test('frame border is per-box: off on A leaves B, parent and child on (2026-12-31)', () => {
+  // Regression: the border toggle was an editor-wide preference, so
+  // turning it off from one Box's gear turned every Box off. The
+  // state now rides on that frame's opening line as a border-off
+  // token (same vocabulary family as break-after, no new attribute
+  // name), and only that frame's border node carries data off.
+  const lines = ['<box>', '外側A', '', ...boxObj('<box size=L>', '内側'), '',
+    '</box>', '', ...boxObj('<box>', 'B')];
+  const { cm, editor } = makeFlowEditor(lines);
+  const ports = [];
+  editor.options.onOpenSettings = port => ports.push(port);
+  // Rebuild so the gears capture the host port (a retained group
+  // would keep the gear-less DOM from the first build).
+  editor._clearPaint(); editor._findWidgets = [];
+  editor._fieldComponentMarks = []; editor._boxSurfaces = [];
+  editor._boxFieldEntries = [];
+  editor._syncFieldComponents(cm.lines,
+    globalThis.FRBMarkdownDocumentStructure(cm.lines, {}));
+  const [a, b] = editor._fieldComponentMarks;
+  const frameOf = wrap => wrap.children.find(c =>
+    c.classList.contains('frb-layout-box'));
+  assert.equal(frameOf(a.wrap).dataset.frameBorder, 'on');
+  assert.equal(frameOf(b.wrap).dataset.frameBorder, 'on');
+  // Outer A's gear is the last gear inside A's wrap (the nested
+  // box's cluster is built first, inside the interior).
+  const gears = findButtons(a.wrap)
+    .filter(x => x.title === 'マークダウンエディターの設定');
+  assert.equal(gears.length, 2, 'outer and nested box each carry a gear');
+  for (const l of gears.at(-1).listeners.click || [])
+    l.fn({ preventDefault() {}, stopPropagation() {} });
+  const port = ports.at(-1);
+  assert.ok(port, 'gear hands the host a frame-scoped port');
+  assert.equal(port.kind, 'box');
+  assert.equal(port.border(), true);
+  assert.equal(port.setBorder(false), true);
+  const value = cm.getValue();
+  assert.match(value, /^<box border-off>$/m, 'token on A only');
+  assert.match(value, /^<box size=L>$/m, 'nested box untouched');
+  assert.equal((value.match(/border-off/g) || []).length, 1);
+  const [a2, b2] = editor._fieldComponentMarks;
+  assert.equal(frameOf(a2.wrap).dataset.frameBorder, 'off');
+  assert.equal(frameOf(b2.wrap).dataset.frameBorder, 'on',
+    'B keeps its border');
+  const inner = innerBoxEntries(editor)[0];
+  assert.equal(frameOf(inner.wrap).dataset.frameBorder, 'on',
+    'child keeps its border when the parent goes off');
+  // Off keeps the 1px border box (transparent), so toggling never
+  // shifts the document; the rule names the frame node itself, so
+  // a parent off cannot cascade into a child frame.
+  const boxCss = readFileSync(new URL('../../box_component/box_component.css', import.meta.url), 'utf8');
+  assert.match(boxCss, /\.frb-layout-box\[data-frame-border="?off"?\]\{border-color:transparent\}/);
+  assert.doesNotMatch(boxCss, /data-frame-border="?off"?\] \.frb-layout-box/);
+  const layoutCss = readFileSync(new URL('../../layout_core/layout_core.css', import.meta.url), 'utf8');
+  assert.match(layoutCss, /\.frb-layout-fieldset\[data-frame-border="?off"?\]\{border-color:transparent\}/);
+});
+
+test('border-off token parses and rewrites for box and fieldset (2026-12-31)', () => {
+  const core = RealLayoutCore;
+  assert.equal(core.parseBoxLine('<box size=L break-after border-off>').borderOff, true);
+  assert.equal(core.parseBoxLine('<box>').borderOff, false);
+  assert.equal(core.withLayout('<box size=L>\nA\n</box>', { border_off: true }),
+    '<box size=L border-off>\nA\n</box>');
+  assert.equal(core.withLayout('<box size=L border-off>\nA\n</box>', { border_off: false }),
+    '<box size=L>\nA\n</box>');
+  assert.equal(core.withLayout('<fieldset>\n<legend>x</legend>\n</fieldset>', { border_off: true }),
+    '<fieldset border-off>\n<legend>x</legend>\n</fieldset>');
+  const structure = globalThis.FRBMarkdownDocumentStructure(
+    ['<fieldset border-off>', '<legend>x</legend>', '本文', '</fieldset>'], {});
+  const block = [...new Set(structure.layouts.values())][0];
+  assert.equal(block.kind, 'fieldset');
+  assert.equal(block.borderOff, true);
+});
+
+test('editor settings dialog border toggle is frame-scoped, not global (2026-12-31)', () => {
+  const host = readFileSync(new URL('../../generic_editor/markdown_field.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(host, /frb\.markdown\.frameBorder/);
+  assert.doesNotMatch(host, /frb-frame-border-changed/);
+  assert.match(host, /この.*枠線を表示する/);
+  assert.match(host, /setBorder/);
+});
+
+test('caption keeps a readable width at small size classes (2026-12-31)', () => {
+  // Regression (Trial v11 screenshot): a size=S date control is
+  // 120px wide and its caption reserved a fixed 76px for the hover
+  // cluster, leaving 44px -- the caption wrapped vertically. The
+  // reservation now yields so the caption keeps at least 112px
+  // (or the full width when narrower than that).
+  const css = readFileSync(new URL(
+    '../../component_layout_manager/component_layout_manager.css', import.meta.url), 'utf8');
+  assert.match(css, /\.frb-layout-flow>\.frb-layout-item>label\{[^}]*padding-right:min\(76px,max\(0px,calc\(100% - 112px\)\)\)/);
+});
+
+test('menu insertion settles the document caret first (2026-12-31)', () => {
+  // Regression (Trial v11, still broken after the height fix):
+  // stand the document caret in the empty area of a Box holding
+  // controls, right-click, insert a Box. The menu buttons
+  // preventDefault on mousedown, so focus stayed in the caret and
+  // the session survived the insertion; _paint refuses to repaint
+  // while an inline edit is open, so the inserted Box never
+  // appeared (stale DOM), and committing the caret afterwards
+  // threw "entry changed". The menu command must settle the
+  // caret before splicing, on every surface.
+  loadSnippets();
+  const lines = ['<box>', '## 見出し', '',
+    ...fence({ type: 'number', dataPath: '$', field: 'date_value',
+      caption: '日付', size: 'S' }).split('\n'), '',
+    ...fence({ type: 'number', dataPath: '$', field: 'text_value',
+      caption: 'テキスト', size: 'M' }).split('\n'),
+    '</box>'];
+  const { cm, editor } = makeFlowEditor(lines);
+  const entries = () => (editor._boxSurfaces || [])
+    .flatMap(s => s?.currentEntries || []);
+  const last = entries().at(-1);
+  cm.getOption = () => false;
+  editor._openFlowMarkdown(last, null, 'after');
+  assert.ok(editor._inlineEdit?.flowEntry, 'caret stands after the text control');
+  // Record whether the caret was still open at splice time: in the
+  // real editor that is exactly what blocks _paint (this harness
+  // repaints synchronously, so post-state alone cannot see it).
+  let caretOpenAtSplice = null;
+  const replaceRange = last.surface.replaceRange;
+  last.surface.replaceRange = (...args) => {
+    caretOpenAtSplice = !!editor._inlineEdit;
+    return replaceRange(...args);
+  };
+  let popup = null;
+  globalThis.FRBContextMenu = class {
+    constructor() { popup = this; }
+    open({ items }) { this.items = items; }
+    close() {}
+  };
+  try {
+    editor._openCommandMenu({
+      selection: { from: last.range().to, to: last.range().to, text: '',
+        frameBoundary: { surface: last.surface, point: last.range().to, before: false } },
+      original: cm.getValue(), anchor: { x: 0, y: 0 } });
+    const group = popup.items.find(i => i.label === 'コンポーネント');
+    const boxItem = group.children.find(i => i.label === 'Box');
+    boxItem.run();
+  } finally { delete globalThis.FRBContextMenu; }
+  assert.equal(caretOpenAtSplice, false,
+    'caret settled before insertion, so repaint is not blocked');
+  assert.equal(editor._inlineEdit, null);
+  assert.deepEqual(entries().map(e => e.spec?.field || (e.box ? 'box' : '?')),
+    ['date_value', 'text_value', 'box'], 'inserted box is a live entry');
+  assert.ok(cm.getValue().indexOf('ここに文章を書く。') <
+    cm.getValue().lastIndexOf('</box>'), 'inside the outer box');
+});
+
+/* Box settings button + nested insertion height (2026-12-31 report):
+ * tamasub reads a Box as a Markdown editor too, so its top-right
+ * cluster carries the same editor-settings gear as the Body bar
+ * (frame border on/off lives in that dialog). And inserting a Box
+ * into a Box that already holds controls grows the frame height:
+ * that growth must reach CodeMirror (mark.changed), or the lines
+ * below keep the old height and the document paints broken. */
+const findButtons = el => [el, ...el.children.flatMap(findButtons)]
+  .filter(n => n.tagName === 'BUTTON');
+
+test('frame cluster carries the editor settings gear (2026-12-31)', () => {
+  const { editor } = makeFlowEditor(boxObj('<box>', '**枠**'));
+  // Rebuild with the host port present, like markdown_field mounts it.
+  const ports = [];
+  editor.options.onOpenSettings = port => ports.push(port);
+  const lines = boxObj('<box>', '**枠**');
+  const structure = globalThis.FRBMarkdownDocumentStructure(lines, {});
+  editor._layoutPreview([...new Set(structure.layouts.values())][0], lines);
+  const wrap = editor._findWidgets.at(-1).wrap;
+  const gear = findButtons(wrap)
+    .find(b => b.title === 'マークダウンエディターの設定');
+  assert.ok(gear, 'box top-right cluster has the settings gear');
+  assert.equal(gear.textContent, '⚙');
+  for (const l of gear.listeners.click || [])
+    l.fn({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(ports.length, 1, 'gear opens the existing settings dialog');
+  assert.equal(ports[0].kind, 'box', 'with this frame scoped port');
+  assert.equal(ports[0].border(), true);
+  // The host owns the one dialog; the frame gear only calls the port.
+  const host = readFileSync(
+    new URL('../../generic_editor/markdown_field.mjs', import.meta.url), 'utf8');
+  assert.match(host, /onOpenSettings/);
+  assert.match(host, /settings\.onclick=\(\)=>openSettings\(null\)/);
+});
+
+test('inserting a Box into a Box with controls notifies height (2026-12-31)', () => {
+  loadSnippets();
+  const lines = ['<box>', '## 見出し', '',
+    ...fence({ type: 'number', dataPath: '$', field: 'date_value',
+      caption: '日付' }).split('\n'), '',
+    ...fence({ type: 'number', dataPath: '$', field: 'text_value',
+      caption: 'テキスト' }).split('\n'),
+    '</box>'];
+  const { cm, editor } = makeFlowEditor(lines);
+  const entries = () => (editor._boxSurfaces || [])
+    .flatMap(s => s?.currentEntries || []);
+  assert.deepEqual(entries().map(e => e.spec?.field),
+    ['date_value', 'text_value']);
+  const last = entries().at(-1);
+  assert.equal(editor._insertSourceAtBoundary(
+    { surface: last.surface, point: last.range().to, before: false },
+    globalThis.FRBLayoutCore.templates.box), true);
+  const value = cm.getValue();
+  assert.ok(value.indexOf('ここに文章を書く。') >
+    value.indexOf('"field": "text_value"'), 'inner box after the controls');
+  assert.ok(value.indexOf('ここに文章を書く。') <
+    value.lastIndexOf('</box>'), 'inner box inside the outer box');
+  assert.deepEqual(entries().map(e => e.spec?.field || (e.box ? 'box' : '?')),
+    ['date_value', 'text_value', 'box']);
+  // Height growth inside the frame reaches the CodeMirror mark:
+  // a resize signal on the outer (and inner) box wrap forwards to
+  // the surface, exactly like a field component wrap already does.
+  const outer = editor._fieldComponentMarks.find(e => e.box);
+  let changed = 0;
+  outer.mark.changed = () => changed++;
+  outer.wrap.dispatchEvent(new Event('frb-diagram-resize'));
+  assert.ok(changed > 0, 'outer box resize notifies the mark');
+  const inner = entries().find(e => e.box);
+  changed = 0;
+  inner.wrap.dispatchEvent(new Event('frb-diagram-resize'));
+  assert.ok(changed > 0, 'inner box resize chains to the mark');
+});
+
+test('group ResizeObserver reports height-only growth (2026-12-31)', () => {
+  const observers = [];
+  globalThis.ResizeObserver = class {
+    constructor(fn) { this.fn = fn; observers.push(this); }
+    observe() {} disconnect() {}
+  };
+  try {
+    const { editor } = makeFlowEditor(boxObj('<box>', '**枠**'));
+    const outer = editor._fieldComponentMarks.find(e => e.box);
+    let changed = 0;
+    outer.mark.changed = () => changed++;
+    const observer = observers.at(-1);
+    assert.ok(observer, 'group container is observed');
+    observer.fn([{ contentRect: { width: 800, height: 100 } }]);
+    const afterFirst = changed;
+    observer.fn([{ contentRect: { width: 800, height: 220 } }]);
+    assert.ok(changed > afterFirst,
+      'same width, taller frame still notifies CodeMirror');
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+/* Button row + heading caret (2026-12-31 report, Trial v12):
+ * (1) Editing a Box interior (segment editor) showed the expand
+ * button floating above/outside the Box cluster [copy][</>][gear]:
+ * that editor created its expansion with no controls, so it fell
+ * back to the floating placement (top:-26px) while the cluster
+ * sits inside the frame (top:3px). An expansion that lives inside
+ * a component with a cluster joins that cluster as its first
+ * button, like bounded source already did -- for every surface
+ * (Box/Fieldset segment, legend, details, ...), not Box only.
+ * (2) The green caret on a heading line sat far above the glyphs:
+ * the low-caret cap (max-height:1.7em, meant for the tall replaced
+ * group line) also truncated text lines, whose line box includes
+ * the heading font-size and padding, and it leaked by descendant
+ * selector into nested compact editors. The cap now applies only
+ * while the caret is on a replaced-widget line, scoped to this
+ * editor's own CodeMirror. Horizontal position was measured exact
+ * in headless Chromium; the displacement was vertical. */
+test('expansion inside a component joins its cluster (2026-12-31)', () => {
+  const editor = Object.create(MarkdownEditor.prototype);
+  editor.cm = { getWrapperElement: () => ({ clientWidth: 800, clientHeight: 400 }),
+    getScrollInfo: () => ({ left: 0, top: 0 }), scrollTo() {} };
+  const wrap = new El('div'); wrap.className = 'frb-source-object';
+  const cluster = new El('span'); cluster.className = 'frb-component-controls';
+  const copy = new El('button'); cluster.append(copy);
+  const node = new El('span'); node.className = 'frb-layout-text';
+  wrap.append(cluster, node);
+  const input = new El('textarea');
+  Object.assign(input, { clientWidth: 100, clientHeight: 50,
+    scrollWidth: 100, scrollHeight: 200 });
+  const expansion = editor._sourceExpansion(input,
+    { frame: node, multiline: true, notify() {} });
+  const expand = cluster.children[0];
+  assert.ok(expand && expand !== copy,
+    'expand is prepended into the existing cluster');
+  assert.ok(expand.classList.contains('frb-source-expand-cluster'),
+    'cluster placement, not floating');
+  assert.ok(!expand.classList.contains('frb-source-expand-floating'));
+  assert.equal(node.children.includes(expand), false,
+    'expand no longer floats on the interior node');
+  expansion.dispose();
+  assert.equal(cluster.children.includes(expand), false,
+    'dispose removes it from the cluster');
+  // No enclosing cluster: the floating fallback is unchanged.
+  const lone = new El('span'); const loneInput = new El('textarea');
+  Object.assign(loneInput, { clientWidth: 100, clientHeight: 50,
+    scrollWidth: 100, scrollHeight: 200 });
+  const loneExpansion = editor._sourceExpansion(loneInput,
+    { frame: lone, multiline: true, notify() {} });
+  assert.ok(lone.children[0]?.classList
+    .contains('frb-source-expand-floating'));
+  loneExpansion.dispose();
+});
+
+test('low caret cap only on replaced-widget lines (2026-12-31)', () => {
+  const editor = Object.create(MarkdownEditor.prototype);
+  let line = 0;
+  editor.cm = { getCursor: () => ({ line, ch: 0 }) };
+  const structure = {
+    layouts: new Map([[5, {}], [6, {}]]),
+    tables: new Map([[8, {}]]),
+    html: new Map([[10, {}]]),
+    comments: new Map([[12, {}]]),
+  };
+  const logosLines = new Set([14, 15]);
+  const properties = { end: 2 };
+  line = 3;
+  assert.equal(editor._caretOnWidgetLine(structure, logosLines, properties),
+    false, 'heading line is a text line');
+  line = 4;
+  assert.equal(editor._caretOnWidgetLine(structure, logosLines, properties),
+    false, 'plain text line');
+  for (const widgetLine of [1, 5, 8, 10, 12, 14]) {
+    line = widgetLine;
+    assert.equal(
+      editor._caretOnWidgetLine(structure, logosLines, properties), true,
+      'widget line ' + widgetLine + ' keeps the low caret');
+  }
+  const css = readFileSync(new URL('../markdown_editor.css', import.meta.url),
+    'utf8');
+  assert.doesNotMatch(css,
+    /:not\(\.frb-markdown-compact\)>\.CodeMirror \.CodeMirror-cursors/,
+    'cap no longer leaks into nested compact editors');
+  assert.match(css,
+    /\.frb-caret-widget-line>\.CodeMirror>\.CodeMirror-scroll>\.CodeMirror-sizer>div>\.CodeMirror-lines>div>\.CodeMirror-cursors>\.CodeMirror-cursor\{max-height:1\.7em\}/,
+    'cap scoped to this editor and widget caret state');
+  assert.match(css,
+    /\.frb-component-controls>\.frb-source-expand\{width:23px;height:23px\}/,
+    'expand matches the 23px cluster buttons');
+  const js = readFileSync(new URL('../markdown_editor.js', import.meta.url),
+    'utf8');
+  assert.match(js, /frb-caret-widget-line/,
+    'paint toggles the widget-caret state');
 });

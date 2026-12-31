@@ -357,6 +357,11 @@ test('cursor focus does not tint the background, bar sits right of the edge', ()
   // painted the grab area blue-grey on hover/focus; other controls do
   // not tint on focus, so every handle state stays transparent.
   assert.match(css,/\.frb-layout-item>\.frb-layout-resize-handle:is\(:hover,:focus,:focus-visible,:active\)\{background:transparent/);
+  // The handle is a full-height focusable span at the right edge; without
+  // outline:none the UA focus outline paints a tall orange frame
+  // there (2026-12-31). The blinking bar is the focus indicator.
+  assert.match(css,/\.frb-layout-resize-handle\{[^}]*outline:none/);
+  assert.match(css,/\.frb-layout-item>\.frb-layout-resize-handle:is\(:hover,:focus,:focus-visible,:active\)\{[^}]*outline:none/);
   // Bar measured from the right edge: handle left edge is 8px inside
   // the item, left:10px puts the 2px bar at +2..+4px outside it.
   assert.match(css,/\.frb-layout-resize-handle::after\{[^}]*left:10px;width:2px/);
@@ -498,4 +503,63 @@ test('layout bar is the low 24px cursor everywhere, aligned to the value row',()
     listeners.focusin.fn({target:wrap});
     assert.equal(vars['--frb-form-caret-top'],'23.5px');
   }finally{delete globalThis.document;}
+});
+
+test('bind: inline-edit entrance inside the item owns plain keys, Shift+Enter stays layout', () => {
+  const listeners={};
+  const wrap={style:{},dataset:{},children:[],
+    classList:{add(){},toggle(){},contains:()=>false},
+    append(el){this.children.push(el);},
+    addEventListener(name,fn,capture){listeners[name]={fn,capture};}};
+  const handle={style:{},dataset:{},setAttribute(){},addEventListener(){},focus(){}};
+  globalThis.document={createElement:()=>handle};
+  try{
+    const patches=[],boundaries=[],texts=[];
+    L.bind(wrap,{spec:{size:'L'},sizeDefinitions,
+      onLayout:p=>patches.push(p),onDocumentBoundary:d=>boundaries.push(d),
+      onDocumentText:t=>texts.push(t)});
+    // A prose chunk / frame interior inside a box: the host marks it
+    // data-frb-inline-target; Enter there opens its editor.
+    const chunk={tagName:'DIV',parentNode:wrap,getAttribute:()=>null,
+      closest:sel=>sel==='[data-frb-inline-target]'?chunk:null};
+    let prevented=0,stopped=0;
+    const ev=(key,extra={})=>({key,target:chunk,isComposing:false,...extra,
+      preventDefault:()=>prevented++,stopPropagation:()=>stopped++,
+      stopImmediatePropagation:()=>stopped++});
+    listeners.keydown.fn(ev('Enter'));
+    listeners.keydown.fn(ev('Delete'));
+    listeners.keydown.fn(ev('a'));
+    listeners.keydown.fn(ev('ArrowRight'));
+    assert.deepEqual(patches,[]);
+    assert.deepEqual(boundaries,[]);
+    assert.deepEqual(texts,[]);
+    assert.equal(prevented,0); assert.equal(stopped,0);
+    // Shift+Enter from the same spot is still the break toggle.
+    listeners.keydown.fn(ev('Enter',{shiftKey:true}));
+    assert.deepEqual(patches,[{break_after:true}]);
+  }finally{delete globalThis.document;}
+});
+
+test('document caret beside a frame ignores anchors of items inside it', () => {
+  const mk=(rect,anchor,parentItem)=>({style:{},dataset:{},parentNode:null,
+    getBoundingClientRect:()=>rect,
+    querySelector:sel=>sel==='[data-frb-flow-value-anchor]'?anchor:null,
+    closest:sel=>sel==='.frb-layout-item'?parentItem:null});
+  const group=mk({left:0,right:800,top:0,bottom:200,width:800,height:200},null,null);
+  // Box object: its only value anchor belongs to a control inside it.
+  const innerItem={};
+  const innerAnchor=mk({left:20,right:200,top:120,bottom:150,width:180,height:30},null,innerItem);
+  const box=mk({left:0,right:360,top:10,bottom:190,width:360,height:180},innerAnchor,null);
+  box.parentNode=group;box.contains=el=>el===innerAnchor;
+  const host=mk({left:0,right:0,top:0,bottom:0,width:0,height:0},null,null);
+  L.positionDocumentCaret(host,box,'after');
+  assert.equal(host.style.left,'363px');
+  assert.equal(host.style.top,'10px','caret at the box top, not the inner control row');
+  // A control's own anchor still aligns the caret to its value row.
+  const control=mk({left:0,right:220,top:10,bottom:70,width:220,height:60},null,null);
+  const ownAnchor=mk({left:0,right:220,top:36,bottom:66,width:220,height:30},null,control);
+  control.querySelector=sel=>sel==='[data-frb-flow-value-anchor]'?ownAnchor:null;
+  control.parentNode=group;
+  L.positionDocumentCaret(host,control,'after');
+  assert.equal(host.style.top,'39px');
 });

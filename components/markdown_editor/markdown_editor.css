@@ -390,7 +390,14 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
 
 /* Independent Markdown runs in the field flow. The actual CodeMirror
    input/caret is used while editing; the rest is a rendered preview. */
-.frb-field-widget-group{position:relative;width:100%;white-space:normal}
+/* Vertical breathing room between document-object rows (2026-12-31):
+   the flow had column-gap only, so a box wrapping below its
+   neighbour touched that neighbour's bottom border. row-gap gives
+   every visual row the same 10px the frame interiors already use;
+   a break-after spacer is its own flex line, so an explicit break
+   reads as two units (20px) with no extra margin. Form fields are
+   not a field-widget-group, so their spacing is unchanged. */
+.frb-field-widget-group{position:relative;width:100%;white-space:normal;row-gap:10px}
 /* Box as a parent (2026-12-30): ordinary prose inside a box segment
    is a full-width chunk of the segment flow; field components and
    prose objects sit in the same flow at their own size/break. */
@@ -422,8 +429,16 @@ textarea.frb-inline-value-input{display:block;resize:vertical;min-height:2.7em!i
    (Shift+Arrow) still paints, that is a selection, not a frame. */
 .frb-markdown-editor .frb-document-markdown-run:not(.frb-document-object-selected):is(:hover,:focus-within){outline:none;border:0;box-shadow:none}
 /* A replaced source group may have a tall line box. Its native outer
-   caret is never allowed to resemble a full-height resize handle. */
-.frb-markdown-editor:not(.frb-markdown-compact)>.CodeMirror .CodeMirror-cursors>.CodeMirror-cursor{max-height:1.7em}
+   caret is never allowed to resemble a full-height resize handle.
+   The cap applies only while the caret is on such a widget line
+   (frb-caret-widget-line, toggled by _paint) and only to this
+   editor's own CodeMirror: the old descendant rule also truncated
+   heading text lines (bar floating above the glyphs, 2026-12-31)
+   and leaked into nested compact editors inside a document. */
+.frb-markdown-editor.frb-caret-widget-line>.CodeMirror>.CodeMirror-scroll>.CodeMirror-sizer>div>.CodeMirror-lines>div>.CodeMirror-cursors>.CodeMirror-cursor{max-height:1.7em}
+/* Expand joins the cluster row at the cluster's own button size,
+   not the 20px floating size, so the row aligns (2026-12-31). */
+.frb-markdown-editor .frb-component-controls>.frb-source-expand{width:23px;height:23px}
 .frb-document-markdown-run>.frb-markdown-editor.frb-markdown-compact{width:100%;min-width:0;border:0;outline:none;box-shadow:none;background:transparent}
 .frb-document-markdown-run .frb-markdown-compact .CodeMirror{border:0;outline:none;box-shadow:none;background:transparent}
 .frb-document-markdown-run .frb-markdown-compact .CodeMirror-scroll{overflow:hidden!important}
