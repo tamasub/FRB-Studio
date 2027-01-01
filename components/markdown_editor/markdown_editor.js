@@ -244,6 +244,44 @@
     for(const block of new Set(structure?.layouts?.values()||[]))claimLayout(block);
     return claimed;
   }
+  /* A real comment is an ordinary document object (2026-12-31):
+   * the same entry shape as a field component, a prose run and a
+   * frame, so every surface -- Body, box, fieldset, nested frame
+   * -- mounts it in the layout flow with the shared document
+   * caret, selection and deletion. Before this, only the Body
+   * paint loop knew comments; inside a frame the segment items
+   * were field/prose/frame only, so a comment fell into a prose
+   * chunk (or the static preview when alone) and the marker
+   * itself showed as literal text. Only a standalone comment at
+   * the surface's own level is an object: a comment owned by a
+   * list item keeps the paint-widget path, and comments inside a
+   * child frame belong to that frame's segment. The break after
+   * a comment is inherent (it is a block); there is no token. */
+  function commentItems(lines,structure){
+    const full=structure?.comments?structure:documentStructure(lines,{});
+    return [...new Set(full.comments.values())]
+      .filter(block=>!block.owner&&!block.base&&!block.sourceIndent)
+      .map(block=>({comment:true,block,
+        raw:lines.slice(block.start,block.end+1).join('\n'),
+        text:block.text,spec:null,flow:false,breakAfter:true}));
+  }
+  /* Comment count for the toggle badge: frame interiors are
+   * their own surfaces, so their comments count too -- the top
+   * structure claims a frame's whole range and never sees them. */
+  function countComments(lines,structure){
+    const full=structure?.comments?structure:documentStructure(lines,{});
+    let count=new Set(full.comments.values()).size;
+    const blocks=[...new Set(full.layouts?.values()||[])]
+      .filter(b=>FRAME_KINDS.includes(b.kind)
+        &&![...new Set(full.layouts?.values()||[])]
+          .some(o=>o!==b&&b.start>o.start&&b.end<o.end));
+    for(const block of blocks){
+      const innerStart=block.legend?block.legend.line+1:block.start+1;
+      const inner=lines.slice(innerStart,block.end);
+      count+=countComments(inner,documentStructure(inner,{}));
+    }
+    return count;
+  }
   function flowRuns(lines,structure){
     // Accept a full document structure, a {fences} wrapper, or a bare
     // fenceInfo map (legacy callers/tests); upgrade to the full
@@ -295,7 +333,7 @@
      * whose text already contains newlines keeps multi_line only
      * so its text is not lost; see _openFlowMarkdown. */
     inheritedMode(){return SINGLE_LINE;},
-    hasBreak(entry){return entry?.flow||entry?.box?!!entry.breakAfter:entry?.spec?.break_after===true;},
+    hasBreak(entry){return entry?.flow||entry?.box||entry?.comment?!!entry.breakAfter:entry?.spec?.break_after===true;},
     step(entries,index,side,direction){
       if(direction>0){
         if(side==='before')return {index,side:entries[index].flow?'text-start':'after'};
@@ -1017,9 +1055,14 @@
        * generated source (registry defaults, unique field name
        * against the whole body) splices into the segment. */
       const item=global.FRBMarkdownSnippets?.groups.flatMap(g=>g.items).find(c=>c.id===id);
-      const component=item&&(global.FRBLayoutCore?.templates?.[id]||global.FRBFieldRegistry?.fence(id));
       const surface=this._inlineEdit?.flowEntry?.surface;
-      if(component&&surface&&surface.kind!=='body')
+      /* Every block snippet belongs to the caret's surface, not
+       * only field components and frames (2026-12-31): a comment
+       * chosen at a frame caret used to fall through to the Body
+       * insertion point, which is null inside a frame, and the
+       * catalog then applied at the parent cursor -- outside the
+       * box, or nowhere. */
+      if(item?.block&&surface&&surface.kind!=='body')
         return this._insertSourceAtDocumentCaret(
           typeof item.template==='function'?item.template(this):item.template);
       const at=this._documentCaretInsertionPoint();if(!at)return false;
@@ -1299,6 +1342,20 @@
       };
       entry.preview=preview;preview();
       this._bindMarkdownRunLayout(entry);
+      /* A blank prose row has no text to select, so a drag that
+       * starts on it is an object-row drag from its head boundary
+       * (2026-12-31): the caret above the next prose row often
+       * stands on this blank row, and dragging down from there
+       * selected nothing. A plain click still opens the blank row
+       * for editing through the click handler below; only a drag
+       * past the threshold converts to object selection. Prose
+       * with text keeps its text click/selection untouched. */
+      if(entry.text==='')wrap.addEventListener('mousedown',e=>{
+        if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||this._readonly||!this._enabled||this._mode!=='live-preview')return;
+        if(e.target.closest?.('button,.frb-layout-resize-handle,.frb-component-controls,input,textarea,select'))return;
+        if(!entry.canEdit())return;
+        this._armObjectDrag({surface:entry.surface||this._bodySurface(),entry,side:'before',x:e.clientX,y:e.clientY});
+      });
       wrap.addEventListener('click',e=>{if(!entry.canEdit()||e.target.closest?.('.frb-markdown-editor')!==this.root||e.target.closest?.('button')||e.target.closest?.('.frb-layout-resize-handle'))return;
         e.preventDefault();e.stopPropagation();this._openFlowMarkdown(entry,{x:e.clientX,y:e.clientY});});
       return entry;
@@ -1342,7 +1399,12 @@
         item.block.start>f.block.start&&item.block.end<f.block.end);
       const objects=host&&K?[...K.scan(value,structure),...flowRuns(segLines,structure)]
         .filter(item=>!inFrame(item)):[];
-      const items=[...objects,...frameItems]
+      /* Comments mount with or without a field host, like child
+       * frames: they need no host, and leaving them to the prose
+       * chunk is what showed the marker as literal text. */
+      const comments=commentItems(segLines,structure)
+        .filter(item=>!inFrame(item));
+      const items=[...objects,...comments,...frameItems]
         .sort((a,b)=>a.block.start-b.block.start);
       if(!items.length)return false;
       const readOnly=this._readonly||!this._enabled;
@@ -1421,6 +1483,14 @@
           wrap.className='frb-source-object frb-layout-widget '+
             (item.frame==='box'?'frb-box-object':'frb-frame-object');
           this._layoutPreview(item.block,segLines,entry);
+          continue;
+        }
+        if(item.comment){
+          const entry=bindSource({comment:true,wrap,raw:item.raw,spec:null,
+            readOnly,text:item.text,breakAfter:true,
+            specKey:'comment:'+item.raw,surface,groupKey},item);
+          entries.push(entry);(node._boxEntries??=[]).push(entry);
+          this._bindCommentObject(entry);
           continue;
         }
         if(item.flow){
@@ -2112,17 +2182,18 @@
         .map(block=>({box:true,block,raw:lines.slice(block.start,block.end+1).join('\n'),
           size:block.size,breakAfter:block.breakAfter===true,
           borderOff:block.borderOff===true,spec:null,flow:false}));
-      const scanned=[...K.scan(lines.join('\n'),scanArg),...flowRuns(lines,structure),...boxItems]
+      const scanned=[...K.scan(lines.join('\n'),scanArg),...flowRuns(lines,structure),
+        ...commentItems(lines,structure),...boxItems]
         .filter(item=>item.box||!inLayout(item)).sort((a,b)=>a.block.start-b.block.start);
       const groups=[];
       for(const c of scanned){
         const prev=groups.at(-1),last=prev?.items.at(-1);
         const gap=last?lines.slice(last.block.end+1,c.block.start):[];
-        if(prev&&global.FRBComponentLayoutManager&&(c.spec||c.flow||c.box)&&(last.spec||last.flow||last.box)&&gap.every(l=>!l.trim())){c.gapBefore=gap.length;prev.items.push(c);prev.end=c.block.end;}
+        if(prev&&global.FRBComponentLayoutManager&&(c.spec||c.flow||c.box||c.comment)&&(last.spec||last.flow||last.box||last.comment)&&gap.every(l=>!l.trim())){c.gapBefore=gap.length;prev.items.push(c);prev.end=c.block.end;}
         else{c.gapBefore=0;groups.push({start:c.block.start,end:c.block.end,items:[c]});}
       }
       for(const g of groups){g.raw=lines.slice(g.start,g.end+1).join('\n');
-        g.signature=JSON.stringify(g.items.map(c=>[c.gapBefore,c.raw]));}
+        g.signature=JSON.stringify([this._commentsVisible!==false,g.items.map(c=>[c.gapBefore,c.raw])]);}
       const retained=[],retainedSet=new Set();
       const specKeyOf=spec=>spec?`${spec.dataPath??'$'}|${spec.field??''}|${spec.type??''}`:null;
       const keep=(entry,block)=>{retained.push(entry);retainedSet.add(entry);this._findWidgets.push({block,wrap:entry.wrap,entry});};
@@ -2195,6 +2266,12 @@
             entry.specKey='box:'+raw;
             wrap.className='frb-source-object frb-layout-widget frb-box-object';
             this._layoutPreview(item.block,lines,entry);
+            keep(entry,block);continue;
+          }
+          if(item.comment){
+            entry.comment=true;entry.text=item.text;entry.breakAfter=true;
+            entry.specKey='comment:'+raw;
+            this._bindCommentObject(entry);
             keep(entry,block);continue;
           }
           if(item.flow){
@@ -2371,7 +2448,218 @@
       if(!current?.canEdit?.()||current.invalid)return false;
       e.preventDefault();e.stopPropagation();
       this._openFlowMarkdown(current,null,side);
+      /* The same mousedown may become a drag: arm object-row drag
+       * selection from the boundary it just opened, so dragging
+       * down from the document caret selects the rows it crosses
+       * (2026-12-31). A click without drag changes nothing. */
+      this._armObjectDrag({surface,entry:current,side,x:e.clientX,y:e.clientY});
       return true;
+    }
+    /* Visual rows of one object group, for row selection. Geometry
+     * is the truth (a row may wrap without a break), grouped by
+     * top like vertical movement; when geometry cannot be real
+     * (no layout yet, or a break whose next object is not below
+     * it), the break_after segmentation is the row definition. */
+    _documentObjectRows(group){
+      const items=group.map((entry,index)=>{
+        const r=entry.wrap?.getBoundingClientRect?.();
+        const offset=Number(entry.wrap?.dataset?.flowValueOffset||0);
+        return {entry,index,left:r?.left,right:r?.right,
+          top:r?r.top-offset:undefined,bottom:r?r.bottom-offset:undefined};
+      });
+      const geometry=items.length>0
+        &&items.every(i=>[i.left,i.right,i.top,i.bottom].every(Number.isFinite)&&i.bottom>i.top)
+        &&group.every((entry,index)=>index===group.length-1
+          ||!DocumentCursorManager.hasBreak(entry)||items[index+1].top>items[index].top+4);
+      if(!geometry){
+        const rows=[];let start=0;
+        group.forEach((entry,index)=>{
+          if(DocumentCursorManager.hasBreak(entry)||index===group.length-1){
+            rows.push({start,end:index+1,top:items[start]?.top,
+              bottom:items[index]?.bottom,items:items.slice(start,index+1)});
+            start=index+1;
+          }
+        });
+        return rows;
+      }
+      const rows=[];
+      for(const item of items.slice().sort((a,b)=>a.top-b.top||a.left-b.left)){
+        let row=rows.find(r=>Math.abs(r.top-item.top)<12);
+        if(!row){row={top:item.top,bottom:item.bottom,items:[]};rows.push(row);}
+        row.bottom=Math.max(row.bottom,item.bottom);row.items.push(item);
+      }
+      rows.sort((a,b)=>a.top-b.top);
+      for(const row of rows){
+        row.items.sort((a,b)=>a.left-b.left);
+        row.start=Math.min(...row.items.map(i=>i.index));
+        row.end=Math.max(...row.items.map(i=>i.index))+1;
+      }
+      return rows;
+    }
+    /* Head boundary for a drag point: objects are units, so the
+     * object under the pointer is included in the drag direction
+     * (dragging down into a row selects from the row head up to
+     * the object under the pointer, at least the row's first
+     * object -- the caret drag starts at the left margin, left of
+     * every object in the row below). A point in the gap between
+     * rows is the boundary between them, so a row is selected
+     * only once the drag actually enters it. */
+    _objectDragHead(group,anchor,start,point){
+      const rows=this._documentObjectRows(group);
+      if(!rows.length||!rows.every(r=>Number.isFinite(r.top)&&Number.isFinite(r.bottom)))
+        return anchor;
+      const {x,y}=point,dx=x-start.x,dy=y-start.y;
+      if(y<rows[0].top)return dy<0?0:anchor;
+      if(y>rows.at(-1).bottom)return dy>0?group.length:anchor;
+      const row=rows.find(r=>y>=r.top&&y<=r.bottom);
+      if(!row){
+        const above=rows.filter(r=>r.bottom<y).at(-1);
+        return above?above.end:anchor;
+      }
+      const vertical=Math.abs(dy)>=Math.abs(dx);
+      if(vertical?dy>0:dx>0){
+        const included=row.items.filter(i=>i.left<=x);
+        const head=included.length
+          ?Math.max(...included.map(i=>i.index))+1:row.start+1;
+        return Math.max(anchor,Math.min(group.length,head));
+      }
+      if(vertical?dy<0:dx<0){
+        const included=row.items.filter(i=>i.right>=x);
+        const head=included.length
+          ?Math.min(...included.map(i=>i.index)):row.end-1;
+        return Math.min(anchor,Math.max(0,head));
+      }
+      return anchor;
+    }
+    /* Arm a possible object-row drag. The mousedown itself already
+     * did its click work (opened the caret, or nothing on a blank
+     * row); only movement past the click threshold turns it into
+     * a selection, through the open caret session's selection
+     * port, so Delete/Ctrl+C/X afterwards are the existing object
+     * selection operations. Move/up listen in capture on the root
+     * and the document, so dragging over controls, prose or out
+     * of the group still tracks, and the post-drag click is
+     * suppressed once so it cannot reopen what was selected. */
+    _armObjectDrag({surface,entry,side,x,y}){
+      if(this._readonly||!this._enabled||this._mode!=='live-preview')return;
+      if(!Number.isFinite(x)||!Number.isFinite(y))return;
+      this._cancelObjectDrag();
+      const entries=surface.entries(),ordinal=entries.indexOf(entry);
+      if(ordinal<0)return;
+      const group=entries.filter(e=>e.groupKey===entry.groupKey);
+      const local=group.indexOf(entry);
+      const keyOf=e=>e.specKey||('flow:'+(e.text??''));
+      const drag={surface,ordinal,groupKey:entry.groupKey,key:keyOf(entry),
+        occurrence:entries.filter(e=>keyOf(e)===keyOf(entry)).indexOf(entry),
+        anchor:(side==='before'||side==='text-start')?local:local+1,
+        startX:x,startY:y,active:false,converting:false,
+        session:this._inlineEdit?.flowEntry===entry?this._inlineEdit:null};
+      this._objectDrag=drag;
+      drag.move=e=>{
+        if(e._frbObjectDragHandled===drag)return;
+        e._frbObjectDragHandled=drag;this._objectDragMove(drag,e);
+      };
+      drag.up=e=>{
+        if(e._frbObjectDragHandled===drag)return;
+        e._frbObjectDragHandled=drag;this._objectDragUp(drag,e);
+      };
+      this.root?.addEventListener('mousemove',drag.move,true);
+      this.root?.addEventListener('mouseup',drag.up,true);
+      document.addEventListener?.('mousemove',drag.move,true);
+      document.addEventListener?.('mouseup',drag.up,true);
+    }
+    _cancelObjectDrag(drag=this._objectDrag){
+      if(!drag)return;
+      this.root?.removeEventListener('mousemove',drag.move,true);
+      this.root?.removeEventListener('mouseup',drag.up,true);
+      document.removeEventListener?.('mousemove',drag.move,true);
+      document.removeEventListener?.('mouseup',drag.up,true);
+      this.root?.classList.remove('frb-object-dragging');
+      if(this._objectDrag===drag)this._objectDrag=null;
+    }
+    _ensureObjectDragSession(drag){
+      const session=this._inlineEdit;
+      if(session?.setDocumentObjectSelection&&session.flowEntry
+        &&session.flowEntry.groupKey===drag.groupKey
+        &&session.editor?.getValue?.()===''){
+        /* Keep the open caret only when it already stands at the
+         * drag anchor; a caret elsewhere in the group (or another
+         * group) must move to where the drag started. */
+        const group=drag.surface.entries()
+          .filter(e=>e.groupKey===drag.groupKey);
+        const local=group.indexOf(session.flowEntry);
+        const boundary=local<0?-1
+          :(session.flowSide==='before'||session.flowSide==='text-start'
+            ?local:local+1);
+        if(boundary===drag.anchor){drag.session=session;return true;}
+      }
+      /* The drag started at a prose text end (click right of a
+       * prose object) or on a blank row with no session: convert
+       * to the empty document caret at the drag anchor first, so
+       * the selection keys act on objects, not on prose text.
+       * Re-resolve the entry by identity + occurrence, as a
+       * commit may have rebuilt the group. */
+      const keyOf=e=>e.specKey||('flow:'+(e.text??''));
+      const entries=drag.surface.entries();
+      const entry=entries.filter(e=>keyOf(e)===drag.key)[drag.occurrence]
+        ||entries[drag.ordinal];
+      if(!entry?.canEdit?.())return false;
+      const group=entries.filter(e=>e.groupKey===entry.groupKey);
+      const local=group.indexOf(entry);
+      drag.converting=true;
+      try{this._openFlowMarkdown(entry,null,drag.anchor<=local?'before':'after');}
+      finally{drag.converting=false;}
+      drag.session=this._inlineEdit;
+      return !!drag.session?.setDocumentObjectSelection;
+    }
+    _updateObjectDrag(drag,e){
+      const entries=drag.surface.entries();
+      const entry=drag.session?.flowEntry;
+      const group=entry?entries.filter(en=>en.groupKey===entry.groupKey):[];
+      if(!group.length)return;
+      const head=this._objectDragHead(group,drag.anchor,
+        {x:drag.startX,y:drag.startY},{x:e.clientX,y:e.clientY});
+      drag.session.setDocumentObjectSelection(drag.anchor,head);
+      global.getSelection?.()?.removeAllRanges?.();
+    }
+    _objectDragMove(drag,e){
+      if(this._objectDrag!==drag)return;
+      if(e.buttons!==undefined&&!(e.buttons&1)){this._cancelObjectDrag(drag);return;}
+      if(!drag.active){
+        if(Math.abs(e.clientX-drag.startX)<=4
+          &&Math.abs(e.clientY-drag.startY)<=4)return;
+        drag.active=true;
+        this.root?.classList.add('frb-object-dragging');
+        if(!this._ensureObjectDragSession(drag)){this._cancelObjectDrag(drag);return;}
+      }
+      e.preventDefault?.();e.stopPropagation?.();e.stopImmediatePropagation?.();
+      this._updateObjectDrag(drag,e);
+    }
+    _objectDragUp(drag,e){
+      if(this._objectDrag!==drag)return;
+      const wasActive=drag.active;
+      if(wasActive){
+        this._updateObjectDrag(drag,e);
+        e.preventDefault?.();e.stopPropagation?.();e.stopImmediatePropagation?.();
+        drag.session?.editor?.focus?.();
+      }
+      this._cancelObjectDrag(drag);
+      if(wasActive)this._suppressObjectDragClick();
+    }
+    _suppressObjectDragClick(){
+      const cleanup=()=>{
+        this.root?.removeEventListener('click',suppress,true);
+        document.removeEventListener?.('click',suppress,true);
+      };
+      const suppress=e=>{
+        if(e._frbObjectDragClick)return;
+        e._frbObjectDragClick=true;
+        e.preventDefault?.();e.stopPropagation?.();e.stopImmediatePropagation?.();
+        cleanup();
+      };
+      this.root?.addEventListener('click',suppress,true);
+      document.addEventListener?.('click',suppress,true);
+      setTimeout(cleanup,0);
     }
     /* The visible left margin of a row-head control is mostly NOT
      * inside the row container: the container starts at the first
@@ -2566,6 +2854,7 @@
       return false;
     }
     _sourceWithDocumentBreak(entry,broken){
+      if(entry.comment)return entry.raw; // inherent break, no token
       if(entry.box)return global.FRBLayoutCore.withLayout(entry.raw,{break_after:broken});
       if(entry.flow)return flowSource(entry.text,broken,{mode:entry.mode,size:entry.size});
       const spec={...entry.spec};if(broken)spec.break_after=true;else delete spec.break_after;
@@ -2597,7 +2886,7 @@
       // If an object at the end of a nonempty row disappears, keep the
       // boundary between the remaining rows. A row with no objects is
       // removed along with its own boundary.
-      const transfer=action.kind==='object'&&DocumentCursorManager.hasBreak(entry)&&previous?.canEdit()&&(previous.flow||previous.spec||previous.box)&&!DocumentCursorManager.hasBreak(previous);
+      const transfer=action.kind==='object'&&DocumentCursorManager.hasBreak(entry)&&previous?.canEdit()&&(previous.flow||previous.spec||previous.box||previous.comment)&&!DocumentCursorManager.hasBreak(previous);
       if(transfer){from=previous.range().from;replacement=this._sourceWithDocumentBreak(previous,true);}
       else if(following?.canEdit())to=following.range().from;
       else if(previous?.canEdit())from=previous.range().to;
@@ -2633,7 +2922,7 @@
       const previous=prev?.groupKey===first.groupKey?prev:null;
       const following=next?.groupKey===last.groupKey?next:null;
       let from=first.range().from,to=last.range().to,replacement='';
-      const transfer=DocumentCursorManager.hasBreak(last)&&previous?.canEdit()&&(previous.flow||previous.spec||previous.box)&&!DocumentCursorManager.hasBreak(previous);
+      const transfer=DocumentCursorManager.hasBreak(last)&&previous?.canEdit()&&(previous.flow||previous.spec||previous.box||previous.comment)&&!DocumentCursorManager.hasBreak(previous);
       if(transfer){from=previous.range().from;replacement=this._sourceWithDocumentBreak(previous,true);}
       else if(following?.canEdit())to=following.range().from;
       else if(previous?.canEdit())from=previous.range().to;
@@ -2715,12 +3004,16 @@
       };
       const unsub=editor.on('change',syncRunBreak);
       let operation=null;
-      /* Document object selection (2026-12-30): from an empty
-       * document caret, Shift+Arrow selects whole objects (component
-       * or prose) as units, exactly like Shift+Arrow over characters
-       * in a text editor. The selection is a boundary range inside
-       * this group; the anchor is the caret boundary, the head moves
-       * one object per press, opposite direction shrinks. Delete /
+      /* Document object selection (2026-12-30; rows and drag
+       * 2026-12-31): from an empty document caret, Shift+Arrow
+       * selects whole objects (component or prose) as units,
+       * exactly like Shift+Arrow over characters in a text editor.
+       * The selection is a boundary range inside this group; the
+       * anchor is the caret boundary, Shift+Left/Right moves the
+       * head one object per press, Shift+Up/Down moves it one
+       * visual row (a blank row is one row, as a blank text line
+       * is), and dragging from the caret moves it to the object
+       * under the pointer. Opposite direction shrinks. Delete /
        * Backspace remove the selected objects (source only, never
        * the bound JSON value), Ctrl+C copies their component source,
        * Ctrl+X cuts. Pasting such blocks back at a document caret
@@ -2788,12 +3081,32 @@
           if((redo?local?.redo:local?.undo)||value!==original)return;
           consume(event);this._undoDocumentFromInline(session,redo);return;
         }
-        if(isDraft&&value===''){
-          if(event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&(event.key==='ArrowRight'||event.key==='ArrowLeft')){
+        /* An empty draft caret, or the empty blank row's own
+         * session (its anchor is the row head): both are document
+         * caret positions with no text to select, so Shift+Arrow
+         * and Delete act on objects there. Prose with text keeps
+         * native text selection. */
+        if((isDraft||original==='')&&value===''){
+          if(event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey
+            &&['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(event.key)){
             consume(event);
             const group=groupEntries(),local=group.indexOf(entry);
-            if(!objectSelection){const boundary=before?local:local+1;objectSelection={anchor:boundary,head:boundary};}
-            objectSelection.head=Math.max(0,Math.min(group.length,objectSelection.head+(event.key==='ArrowRight'?1:-1)));
+            if(!objectSelection){
+              const boundary=isDraft?(before?local:local+1):local;
+              objectSelection={anchor:boundary,head:boundary};
+            }
+            if(event.key==='ArrowRight'||event.key==='ArrowLeft')
+              objectSelection.head=Math.max(0,Math.min(group.length,
+                objectSelection.head+(event.key==='ArrowRight'?1:-1)));
+            else if(event.key==='ArrowDown'){
+              const row=this._documentObjectRows(group)
+                .find(r=>r.start>=objectSelection.head);
+              if(row)objectSelection.head=row.end;
+            }else{
+              const row=this._documentObjectRows(group).slice().reverse()
+                .find(r=>r.end<=objectSelection.head);
+              if(row)objectSelection.head=row.start;
+            }
             if(objectSelection.head===objectSelection.anchor)objectSelection=null;
             paintObjectSelection();return;
           }
@@ -2805,12 +3118,13 @@
           if(objectSelection&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
             if(event.key==='Delete'||event.key==='Backspace'){consume(event);deleteObjectSelection();return;}
             if(event.key==='Escape'){consume(event);clearObjectSelection();return;}
-            if(!event.shiftKey&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){
+            if(!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){
               // Collapse to the selection edge, text-editor style.
               consume(event);
               const range=selectionRange(),group=groupEntries(),base=index-group.indexOf(entry);
               clearObjectSelection();
-              if(event.key==='ArrowLeft')this._gotoDocumentPosition(surface,base+range.lo,'before');
+              if(event.key==='ArrowLeft'||event.key==='ArrowUp')
+                this._gotoDocumentPosition(surface,base+range.lo,'before');
               else if(range.hi<group.length)this._gotoDocumentPosition(surface,base+range.hi,'before');
               else this._gotoDocumentPosition(surface,base+range.hi-1,'after');
               return;
@@ -2915,9 +3229,9 @@
        * only field/prose component blocks (what Ctrl+C on an object
        * selection puts there), insert them as objects at the caret
        * boundary instead of as literal marker text inside a prose
-       * draft. Ordinary text paste -- including real comments
-       * ('<!-- ... -->') and broken/unregistered component claims --
-       * is left to the child editor untouched. */
+       * draft. A real comment pastes as an object too (it is one
+       * on every surface); ordinary text and broken/unregistered
+       * component claims are left to the child editor untouched. */
       const paste=event=>{
         if(!isDraft||editor.getValue()!==''||this._readonly||!this._enabled)return;
         const text=event.clipboardData?.getData?.('text/plain')||'';
@@ -2936,7 +3250,8 @@
         const inFrame=item=>frames.some(f=>
           item.block.start>f.block.start&&item.block.end<f.block.end);
         const scanned=[...(global.FRBFieldRegistry?.scan(lines.join('\n'),{fences})||[]),
-          ...flowRuns(lines,fences),...frames].filter(item=>!inFrame(item));
+          ...flowRuns(lines,fences),...commentItems(lines,structure),
+          ...frames].filter(item=>!inFrame(item));
         if(!scanned.length||scanned.some(item=>item.error))return;
         const covered=new Set();
         for(const item of scanned)for(let i=item.block.start;i<=item.block.end;i++)covered.add(i);
@@ -2958,7 +3273,8 @@
         }
       };
       host.addEventListener('paste',paste,true);
-      const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.removeEventListener('paste',paste,true);clearObjectSelection();host.classList.remove('frb-document-markdown-active');};
+      const dispose=()=>{unsub();host.removeEventListener('keydown',key,true);host.removeEventListener('paste',paste,true);clearObjectSelection();host.classList.remove('frb-document-markdown-active');
+        if(this._objectDrag?.session===session&&!this._objectDrag.converting)this._cancelObjectDrag();};
       /* Rewriting this run keeps its width; a run born in this
        * session (draft, split tail, inserted blank row) starts
        * auto, the prose default. */
@@ -3009,6 +3325,14 @@
         syncRunBreak();
       });
       session.flowEntry=entry;session.flowSide=side;session.onDispose=()=>{dispose();if(isDraft)host.remove();};
+      session.documentObjectSelection=null;
+      /* Pointer drag port: the drag tracker (armed at the caret
+       * mousedown) sets the same boundary selection Shift+Arrow
+       * builds, so paint, Delete and copy share one path. */
+      session.setDocumentObjectSelection=(anchor,head)=>{
+        objectSelection=anchor===head?null:{anchor,head};
+        paintObjectSelection();
+      };
     }
     _syncLogosWidgets(lines,fences){
       const cm=this.cm,host=this.options.logosHost,mode=this._mode,used=new Set();
@@ -3145,19 +3469,43 @@
       input.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(this._readonly||!this._enabled)return;const raw=this.cm.getLine(i).slice(ch,ch+3);if(!/^\[[ xX]\]$/.test(raw))return;this.cm.replaceRange(raw[1]===' '?'[x]':'[ ]',pos(i,ch),pos(i,ch+3),'+input');});
       this._mark(i,ch,ch+3,{replacedWith:input,clearOnEnter:true});
     }
+    /* One comment rendering for every surface: the marker, the
+     * common controls cluster, click-to-edit of the body only
+     * (the <!-- --> form is re-applied on commit) and the bounded
+     * source editor. The caller owns where the source lands --
+     * a CodeMirror range on the Body paint path, an entry
+     * replace on a document surface. */
+    _renderCommentInto(wrap,{text,original,canEdit,applyText,applySource}){
+      wrap.className='frb-comment-preview frb-source-object';
+      const marker=global.FRBCommentComponent.render({text});wrap.append(marker);
+      const controls=global.FRBMarkdownCore.componentControls();wrap.append(controls);
+      const label=marker.querySelector('.frb-comment-marker-text');
+      if(label)this._inlineTextTarget(label,{value:text,label:'コメント',identity:'comment:'+text,canEdit,overlay:true,sourceExpansion:true,sourceExpansionControls:controls,autoGrow:true,multiline:true,validate:v=>!v.includes('-->'),render:()=>{label.textContent=text||'コメント';},apply:next=>applyText(global.FRBCommentComponent.serialize(next)),after:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});
+      const edit=document.createElement('button');global.FRBMarkdownCore.sourceButton(edit,'コメントの原文を編集');edit.disabled=!this._enabled;controls.append(edit);
+      this._bindBlockSource(wrap,edit,{original,label:'コメントの原文',canEdit,readOnly:this._readonly,validate:next=>{const ls=next.split('\n');const parsed=global.FRBCommentComponent.parse(ls.map(l=>l.replace(/^[ \t]*/,'')));return !!parsed&&parsed.end===ls.length-1;},controls,apply:applySource});
+    }
+    /* A comment entry on a document surface (Body group or frame
+     * segment): hidden comments stay entries with an empty wrap,
+     * so the caret, selection and deletion still see the object
+     * while nothing paints, exactly like the Body widget. */
+    _bindCommentObject(entry){
+      const wrap=entry.wrap;
+      entry.commentVisible=this._commentsVisible!==false;
+      wrap.setAttribute('cm-ignore-events','true');
+      if(!entry.commentVisible){wrap.className='frb-comment-hidden';return;}
+      this._renderCommentInto(wrap,{text:entry.text,original:entry.raw,
+        canEdit:()=>entry.canEdit()&&!entry.readOnly,
+        applyText:next=>entry.replace(next),
+        applySource:next=>entry.replace(next)});
+    }
     _commentPreview(block,lines){
       const cm=this.cm,from=pos(block.start,0),to=pos(block.end,lines[block.end].length),original=lines.slice(block.start,block.end+1).join('\n');
       if(!this._commentsVisible){const wrap=document.createElement('span');wrap.className='frb-comment-hidden';this._markWidget(block,lines,wrap);return;}
-      const wrap=document.createElement('span');wrap.className='frb-comment-preview frb-source-object';
-      const marker=global.FRBCommentComponent.render(block);wrap.append(marker);
-      const controls=global.FRBMarkdownCore.componentControls();wrap.append(controls);
-      // Preview-state text editing, like Details titles: click the band and
-      // edit only the comment body; the <!-- --> form is re-applied on commit.
-      const label=marker.querySelector('.frb-comment-marker-text');
-      const canEdit=()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original;
-      if(label)this._inlineTextTarget(label,{value:block.text,label:'コメント',identity:'comment:'+block.text,canEdit,overlay:true,sourceExpansion:true,sourceExpansionControls:controls,autoGrow:true,multiline:true,validate:v=>!v.includes('-->'),render:()=>{label.textContent=block.text||'コメント';},apply:next=>cm.replaceRange(indentBlock(global.FRBCommentComponent.serialize(next),block.sourceIndent||0),from,to,'frb-comment-inline'),after:()=>wrap.dispatchEvent(new Event('frb-diagram-resize'))});
-      const edit=document.createElement('button');global.FRBMarkdownCore.sourceButton(edit,'コメントの原文を編集');edit.disabled=!this._enabled;controls.append(edit);
-      this._bindBlockSource(wrap,edit,{original,label:'コメントの原文',canEdit:()=>this._enabled&&cm.getRange(from,to)===original,readOnly:this._readonly,validate:next=>{const ls=next.split('\n');const parsed=global.FRBCommentComponent.parse(ls.map(l=>l.replace(/^[ \t]*/,'')));return !!parsed&&parsed.end===ls.length-1;},controls,apply:next=>cm.replaceRange(next,from,to,'frb-comment-source')});
+      const wrap=document.createElement('span');
+      this._renderCommentInto(wrap,{text:block.text,original,
+        canEdit:()=>!this._readonly&&this._enabled&&cm.getRange(from,to)===original,
+        applyText:next=>cm.replaceRange(indentBlock(next,block.sourceIndent||0),from,to,'frb-comment-inline'),
+        applySource:next=>cm.replaceRange(next,from,to,'frb-comment-source')});
       this._markWidget(block,lines,wrap);
     }
     _htmlPreview(block,lines){
@@ -3339,10 +3687,10 @@
       const paintStarted=startupMetrics?global.performance.now():0;
       const dirty=this._dirtyPaint;this._painting=true;this._lastKey=key;this._dirtyPaint=false;
       try{cm.operation(()=>{
-        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this.root.classList.remove('frb-caret-widget-line');this._clearImagePaint();this._clearFieldComponents();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(new Set(structure.comments.values()).size);for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
+        this.root.classList.toggle('frb-document-view',this._mode==='live-preview');this._clearPaint();this._codeFences.clear();this._inlineTargetSeq=0;if(this._mode==='source'){this.root.classList.remove('frb-caret-widget-line');this._clearImagePaint();this._clearFieldComponents();const sourceLines=cm.getValue('\n').split('\n'),structure=documentStructure(sourceLines,{properties:this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null}),logosLines=this._syncLogosWidgets(sourceLines,this.options.logosHost&&!this.depth?structure.fences:new Map());this._syncCommentCount(countComments(sourceLines,structure));for(let i=0;i<cm.lineCount();i++)if(!logosLines.has(i))for(const m of cm.getLine(i).matchAll(/　/g))this._mark(i,m.index,m.index+1,{className:'frb-fullwidth-space'});return;}
         const parseStarted=startupMetrics?global.performance.now():0;
         const lines=cm.getValue('\n').split('\n'),properties=this.depth===0?global.FRBDocumentProperties?.parse(cm.getValue()):null;
-        const structure=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),{lists,fences,tables,notes,html,layouts,comments,prefixAt}=structure,blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,structure))logosLines.add(i);this._syncCommentCount(new Set(comments.values()).size);this.root.classList.toggle('frb-caret-widget-line',this._caretOnWidgetLine(structure,logosLines,properties));
+        const structure=documentStructure(lines,{allowTables:this.options.allowTables!==false&&this.depth<MAX_TABLE_DEPTH,properties}),{lists,fences,tables,notes,html,layouts,comments,prefixAt}=structure,blocks=new Set();const logosLines=this._syncLogosWidgets(lines,fences);for(const i of this._syncFieldComponents(lines,structure))logosLines.add(i);this._syncCommentCount(countComments(lines,structure));this.root.classList.toggle('frb-caret-widget-line',this._caretOnWidgetLine(structure,logosLines,properties));
         if(startupMetrics)startupMetrics.markdown_parse_ms=(startupMetrics.markdown_parse_ms||0)+global.performance.now()-parseStarted;
         // Existing image marks survive caret changes and unrelated text edits.
         // On a real document change revalidate their mapped ranges, block kind,

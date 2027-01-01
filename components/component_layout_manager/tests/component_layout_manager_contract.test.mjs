@@ -581,3 +581,24 @@ test('document caret beside a frame ignores anchors of items inside it', () => {
   L.positionDocumentCaret(host,control,'after');
   assert.equal(host.style.top,'39px');
 });
+
+test('controls cluster never covers the value row right corner; item width is border-box', () => {
+  // Measured 2026-12-31 (headless Chromium, real CSS, 13px document,
+  // Fieldset: number S + prose 'bbeee' XS + combo M): the hover
+  // cluster is 23px tall at top:0/right:0 with an opaque background,
+  // while the caption row is 18.2px + 2px margin, so the cluster
+  // bottom (23px) covered the input's top border and right corner
+  // arc by 2.8px -- the right end looked cut beside the prose.
+  // In Form (12px caption: 16.8px + 2px) the overlap was 4.2px.
+  // The common layout rule lifts the cluster 5px so its bottom
+  // (18px) clears the value row in both hosts, inside the 6px
+  // row gap. Bounded-source / above-frame clusters keep their
+  // own placement.
+  assert.match(css,/\.frb-layout-flow>\.frb-layout-item\.frb-component-hover-host:not\(\.frb-bounded-source-open\):not\(\.frb-bounded-source-short\)>\.frb-component-controls:not\(\.frb-controls-above\)\{top:-5px\}/);
+  // The size class is the item's outer width: without border-box a
+  // padded/bordered wrap (or a host without the global * rule)
+  // renders wider than its class and eats the 12px column gap
+  // toward the neighbouring object.
+  assert.match(css,/\.frb-layout-item\{[^}]*box-sizing:border-box/);
+  assert.match(css,/\.frb-layout-flow\{[^}]*column-gap:12px/);
+});

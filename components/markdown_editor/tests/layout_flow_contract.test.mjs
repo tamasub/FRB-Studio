@@ -1059,7 +1059,8 @@ test('comment-marker identification: space is a comment, name is a component, ol
   assert.deepEqual([...new Set(structure.components.values())].map(b=>b.name),['number-box','frb-markdown-flow']);
   // Old fence forms are ordinary code blocks, not objects.
   const {editor,sync}=makeEditor(lines);sync();
-  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.flow?'flow':e.spec.field),['age','flow']);
+  // The real comment is a document object too (2026-12-31).
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.comment?'comment':e.flow?'flow':e.spec.field),['comment','age','flow']);
   assert.equal(Flow.scan(lines,globalThis.FRBMarkdownCore.fenceInfo(lines)).length,1);
 });
 test('flow text containing --> round-trips through source, scan and export',()=>{
@@ -1082,7 +1083,9 @@ test('component markers inside code fences and real comments are not objects',()
   const lines=raw.split('\n');
   assert.deepEqual(Flow.scan(lines,globalThis.FRBMarkdownCore.fenceInfo(lines)),[]);
   const {editor,sync}=makeEditor(lines);sync();
-  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.spec?.field),['amount']);
+  // The quoting comment itself is one comment object; the marker
+  // inside it is not a component.
+  assert.deepEqual(editor._fieldComponentMarks.map(e=>e.comment?'comment':e.spec?.field),['comment','amount']);
 });
 
 /* Box as a parent (2026-12-30, Box-only challenge): pasting a
@@ -1318,6 +1321,179 @@ test('box caret: Shift+Arrow selects objects; copy, delete and paste stay inside
   } finally {
     if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
     else delete globalThis.navigator;
+  }
+});
+
+test('Shift+Up/Down and drag from the document caret select whole object rows', () => {
+  /* Regression (2026-12-31, real Trial document): the empty document
+   * caret stood below a control and above the prose object
+   * '1111111111111111111111' (a blank prose row between them), and
+   * neither dragging down from the caret nor Shift+Down selected
+   * the prose row, so it could not be deleted as an object.
+   * Shift+Left/Right object selection existed; the vertical row
+   * direction and the pointer drag did not. A blank row is one row:
+   * the first Shift+Down selects it, the second reaches the prose
+   * row below, exactly as Shift+Down crosses a blank text line. */
+  const ones = '1111111111111111111111';
+  const raw = [fence(age), Flow.source('', true, { mode: 'single_line' }),
+    Flow.source(ones, true, { mode: 'single_line' }),
+    Flow.source('', true, { mode: 'single_line' }), fence(amount)].join('\n\n');
+  const tops = [0, 78, 108, 138, 168];
+  const place = entries => entries.forEach((entry, i) => {
+    entry.wrap.getBoundingClientRect = () => ({
+      top: tops[i], bottom: tops[i] + (i === 0 || i === 4 ? 72 : 24),
+      left: 60, right: i === 0 || i === 4 ? 280 : 400,
+      width: 220, height: i === 0 || i === 4 ? 72 : 24 });
+  });
+  const pointer = (editor, type, event) => {
+    const e = { button: 0, buttons: type === 'mouseup' ? 0 : 1,
+      preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...event };
+    for (const l of [...(editor.root.listeners[type] || [])]) if (l.capture) l.fn(e);
+    return e;
+  };
+  {
+    // Shift+Down from below the control: blank row, then the prose
+    // row; Shift+Up shrinks back; Delete removes the selected rows.
+    const { cm, editor, sync } = makeEditor(raw.split('\n')); sync();
+    place(editor._fieldComponentMarks);
+    const [control, blank, prose] = editor._fieldComponentMarks;
+    assert.equal(prose.text, ones);
+    editor._openFlowMarkdown(control, null, 'after-break');
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 2 },
+      'first Shift+Down selects the blank row under the caret');
+    assert.equal(blank.wrap.classList.contains('frb-document-object-selected'), true);
+    assert.equal(prose.wrap.classList.contains('frb-document-object-selected'), false);
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 },
+      'second Shift+Down reaches the prose row');
+    assert.equal(prose.wrap.classList.contains('frb-document-object-selected'), true);
+    send(editor._inlineEdit.host, 'ArrowUp', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 2 },
+      'Shift+Up shrinks the row selection');
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    send(editor._inlineEdit.host, 'Delete');
+    assert.doesNotMatch(cm.getValue(), /1111111111111111111111/,
+      'Delete removes the selected prose object');
+    assert.deepEqual(editor._fieldComponentMarks.map(e => e.spec?.field || e.text),
+      ['age', '', 'amount'], 'control, following blank row and next control stay');
+    assert.equal(editor._inlineEdit.flowEntry.spec.field, 'age');
+    assert.equal(editor._inlineEdit.flowSide, 'after-break');
+    editor.commitPendingEdits();
+  }
+  {
+    // Shift+Up from below the prose row, and the same keys from the
+    // blank row's own empty prose session.
+    const { cm, editor, sync } = makeEditor(raw.split('\n')); sync();
+    place(editor._fieldComponentMarks);
+    const initial = cm.getValue();
+    editor._openFlowMarkdown(editor._fieldComponentMarks[4], null, 'before');
+    send(editor._inlineEdit.host, 'ArrowUp', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 3, to: 4 });
+    send(editor._inlineEdit.host, 'ArrowUp', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 2, to: 4 },
+      'Shift+Up extends over the prose row');
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 3, to: 4 },
+      'Shift+Down shrinks an upward selection');
+    send(editor._inlineEdit.host, 'Escape');
+    assert.equal(editor._inlineEdit.documentObjectSelection, null);
+    editor.commitPendingEdits();
+    const blank = editor._fieldComponentMarks[1];
+    editor._openFlowMarkdown(blank, null, 'text-start');
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 2 },
+      'Shift+Down in the empty blank row selects that row first');
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 });
+    send(editor._inlineEdit.host, 'Escape');
+    editor.commitPendingEdits();
+    assert.equal(cm.getValue(), initial, 'selection alone persists nothing');
+  }
+  {
+    // Drag down from the caret: mousedown in the caret's row margin,
+    // drag over the prose row, release, Delete. The click that
+    // follows the drag must not reopen the prose and lose it.
+    const { cm, editor, sync } = makeEditor(raw.split('\n')); sync();
+    place(editor._fieldComponentMarks);
+    const [control, , prose] = editor._fieldComponentMarks;
+    const container = control.wrap.parentNode;
+    editor._openFlowMarkdown(control, null, 'after-break');
+    mousedown(container, { target: container, clientX: 55, clientY: 90 });
+    assert.equal(editor._inlineEdit.flowSide, 'before',
+      'mousedown at the caret reopens the same boundary');
+    pointer(editor, 'mousemove', { target: container, clientX: 55, clientY: 120 });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 },
+      'dragging down over the prose row selects blank + prose rows');
+    assert.equal(prose.wrap.classList.contains('frb-document-object-selected'), true);
+    pointer(editor, 'mouseup', { target: prose.wrap, clientX: 55, clientY: 120 });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 },
+      'selection survives mouseup');
+    assert.equal(document.activeElement, editor._inlineEdit.editor.cm.getInputField(),
+      'focus returns to the document caret for Delete');
+    pointer(editor, 'click', { target: prose.wrap, clientX: 55, clientY: 120 });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 },
+      'the post-drag click does not reopen the prose');
+    send(editor._inlineEdit.host, 'Delete');
+    assert.doesNotMatch(cm.getValue(), /1111111111111111111111/);
+    editor.commitPendingEdits();
+  }
+  {
+    // Drag starting on the blank row itself (no caret open yet), a
+    // plain click there still opens the blank row, and dragging up
+    // from below selects the rows above.
+    const { cm, editor, sync } = makeEditor(raw.split('\n')); sync();
+    place(editor._fieldComponentMarks);
+    const blank = editor._fieldComponentMarks[1];
+    const container = blank.wrap.parentNode;
+    mousedown(container, { target: blank.wrap, clientX: 100, clientY: 90 });
+    for (const l of [...(blank.wrap.listeners.mousedown || [])])
+      l.fn({ button: 0, target: blank.wrap, clientX: 100, clientY: 90,
+        preventDefault() {}, stopPropagation() {} });
+    pointer(editor, 'mousemove', { target: container, clientX: 100, clientY: 120 });
+    assert.deepEqual(editor._inlineEdit?.documentObjectSelection, { from: 1, to: 3 },
+      'drag from the blank row selects down over the prose row');
+    pointer(editor, 'mouseup', { target: container, clientX: 100, clientY: 120 });
+    pointer(editor, 'click', { target: blank.wrap, clientX: 100, clientY: 120 });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 });
+    send(editor._inlineEdit.host, 'Escape');
+    editor.commitPendingEdits();
+    assert.match(cm.getValue(), /1111111111111111111111/, 'Escape kept the prose');
+    // Plain click (no drag) in the row margin: caret only, no selection.
+    mousedown(container, { target: container, clientX: 55, clientY: 90 });
+    pointer(editor, 'mouseup', { target: container, clientX: 55, clientY: 90 });
+    assert.equal(editor._inlineEdit.documentObjectSelection ?? null, null,
+      'a click without drag selects nothing');
+    editor.commitPendingEdits();
+    // Drag up from the margin below the prose row.
+    mousedown(container, { target: container, clientX: 55, clientY: 180 });
+    assert.equal(editor._inlineEdit.flowEntry.spec.field, 'amount');
+    pointer(editor, 'mousemove', { target: container, clientX: 55, clientY: 120 });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 2, to: 4 },
+      'dragging up over the prose row selects it and the blank below');
+    pointer(editor, 'mouseup', { target: container, clientX: 55, clientY: 120 });
+    send(editor._inlineEdit.host, 'Delete');
+    assert.doesNotMatch(cm.getValue(), /1111111111111111111111/);
+    assert.match(cm.getValue(), /"field": "amount"/);
+    editor.commitPendingEdits();
+  }
+  {
+    // The same row selection inside a Box surface.
+    const lines = ['<box>', ...fence(boxAge).split('\n'), '',
+      ...Flow.source('', true, { mode: 'single_line' }).split('\n'), '',
+      ...Flow.source(ones, true, { mode: 'single_line' }).split('\n'), '',
+      ...fence(boxAmount).split('\n'), '</box>'];
+    const { cm, editor, entries } = makeBoxEditor(lines);
+    place(entries());
+    editor._openFlowMarkdown(entries()[0], null, 'after-break');
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    send(editor._inlineEdit.host, 'ArrowDown', { shiftKey: true });
+    assert.deepEqual(editor._inlineEdit.documentObjectSelection, { from: 1, to: 3 },
+      'Shift+Down row selection works inside a box');
+    send(editor._inlineEdit.host, 'Delete');
+    assert.doesNotMatch(cm.getValue(), /1111111111111111111111/);
+    assert.match(cm.getValue(), /"field": "box_amount"/);
+    editor.commitPendingEdits();
   }
 });
 
@@ -2840,4 +3016,113 @@ test('document find selects the hit characters and F3 steps from anywhere (2026-
     delete globalThis.CSS; delete globalThis.Highlight;
     delete globalThis.getSelection;
   }
+});
+
+/* Comment as a document object on every surface (2026-12-31):
+ * tamasub inserted '<!-- コメント -->' inside a Box and it stayed
+ * literal text in the preview -- the frame segment items were
+ * field/prose/frame only, so the comment fell into a prose chunk
+ * (or, alone in the box, the static preview) and renderCell showed
+ * the marker itself. A real comment is an ordinary document
+ * object like a control, a prose run and a box: same entry, same
+ * caret/selection/deletion, on the Body and inside any frame. */
+test('comment is a document object on the body and inside frames', () => {
+  globalThis.FRBLayoutCore = RealLayoutCore;
+  // Body, between controls with no blank lines around it.
+  const lines = [...fence(age).split('\n'), '<!-- Bodyのコメント -->',
+    ...fence(amount).split('\n')];
+  const { cm, editor, sync } = makeEditor(lines); sync();
+  assert.deepEqual(editor._fieldComponentMarks.map(
+    e => e.comment ? 'comment:' + e.text : e.spec?.field),
+    ['age', 'comment:Bodyのコメント', 'amount']);
+  const bodyComment = editor._fieldComponentMarks[1];
+  assert.equal(bodyComment.wrap.classList.contains('frb-comment-preview'), true);
+  assert.equal(bodyComment.wrap.querySelector('.frb-comment-marker-text')
+    .textContent, 'Bodyのコメント');
+  // Editing the comment source round-trips through the entry.
+  bodyComment.replace('<!-- 書き換えた -->');
+  assert.match(cm.getValue(), /<!-- 書き換えた -->/);
+  assert.deepEqual(editor._fieldComponentMarks.map(
+    e => e.comment ? e.text : e.spec?.field),
+    ['age', '書き換えた', 'amount']);
+  // Hidden comments stay entries (caret/selection still see the
+  // object) with an empty wrap; showing them rebuilds the band.
+  editor._commentsVisible = false; sync();
+  assert.equal(editor._fieldComponentMarks[1].comment, true);
+  assert.equal(editor._fieldComponentMarks[1].wrap.classList
+    .contains('frb-comment-hidden'), true);
+  editor._commentsVisible = true; sync();
+  assert.equal(editor._fieldComponentMarks[1].wrap.classList
+    .contains('frb-comment-preview'), true);
+  // Alone in a box (the reported screenshot), beside a control and
+  // prose, in a fieldset, and in a nested box: never literal text.
+  for (const [label, frameLines] of [
+    ['box only', ['<box>', '<!-- コメント -->', '</box>']],
+    ['box with control', ['<box>', 'まえの文章', '',
+      ...fence(boxAge).split('\n'), '', '<!-- 箱のコメント -->', '',
+      'あとの文章', '</box>']],
+    ['fieldset', ['<fieldset>', '<legend>題</legend>',
+      '<!-- 枠のコメント -->', '</fieldset>']],
+    ['nested box', ['<box>', '<box>', '<!-- 内側のコメント -->',
+      '</box>', '</box>']],
+    ['multiline in box', ['<box>', '<!-- ', '一行目', '二行目', '-->',
+      '</box>']],
+  ]) {
+    const made = makeEditor(frameLines);
+    made.editor._marks = []; made.editor._classes = [];
+    made.editor._grids = []; made.editor._boxFieldEntries = [];
+    made.editor._boxSurfaces = [];
+    const structure = globalThis.FRBMarkdownDocumentStructure(
+      made.cm.lines, {});
+    made.editor._layoutPreview(
+      [...new Set(structure.layouts.values())][0], made.cm.lines);
+    const all = (made.editor._boxSurfaces || [])
+      .flatMap(s => s?.currentEntries || []);
+    const comment = all.find(e => e.comment);
+    assert.ok(comment, label + ': comment entry exists');
+    assert.equal(comment.wrap.classList.contains('frb-comment-preview'),
+      true, label + ': comment preview, not literal text');
+    assert.ok(comment.wrap.querySelector('.frb-comment-marker-text')
+      .textContent.length, label + ': marker text shown');
+    const proseText = [];
+    const walk = el => { if (el.classList?.contains('frb-box-prose'))
+      proseText.push(el.children[0]?.textContent || '');
+      for (const c of el.children || []) walk(c); };
+    walk(comment.wrap.parentNode);
+    assert.ok(!proseText.join('\n').includes('<!--'),
+      label + ': no literal comment marker in prose chunks');
+    // Source edit splices back into the frame, tags preserved.
+    comment.replace('<!-- 編集後 -->');
+    assert.match(made.cm.getValue(), /<!-- 編集後 -->/,
+      label + ': edit round-trips');
+    assert.match(made.cm.getValue(), /<\/(?:box|fieldset)>/,
+      label + ': frame tags preserved');
+  }
+});
+
+test('comment insertion and paste at a frame caret land inside the frame', () => {
+  loadSnippets();
+  const { cm, editor, entries } = makeBoxEditor(boxLines());
+  editor._openFlowMarkdown(entries()[0], null, 'after');
+  assert.equal(editor._insertSnippetAtDocumentCaret('comment'), true);
+  const value = cm.getValue();
+  assert.ok(value.indexOf('<!-- コメント -->') >
+    value.indexOf('"field": "box_age"'), 'inserted after the caret object');
+  assert.ok(value.indexOf('<!-- コメント -->') <
+    value.indexOf('"field": "box_amount"'), 'inside the box, not the body');
+  assert.ok(entries().some(e => e.comment && e.text === 'コメント'),
+    'inserted comment is an object in the box');
+  // Pasting a copied comment at the caret inserts it as an object,
+  // not as literal marker text inside a prose draft.
+  editor._openFlowMarkdown(entries()[0], null, 'after');
+  const host = editor._inlineEdit.host;
+  let prevented = false;
+  const event = { clipboardData: { getData: () => '<!-- 貼ったコメント -->' },
+    preventDefault() { prevented = true; }, stopPropagation() {},
+    stopImmediatePropagation() {} };
+  for (const l of host.listeners.paste || []) l.fn(event);
+  assert.equal(prevented, true, 'comment paste is an object paste');
+  assert.ok(cm.getValue().includes('<!-- 貼ったコメント -->'));
+  assert.ok(entries().some(e => e.comment && e.text === '貼ったコメント'),
+    'pasted comment is an object in the box');
 });

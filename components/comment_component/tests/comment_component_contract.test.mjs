@@ -92,7 +92,7 @@ test('serialize round-trips edited comment text', () => {
 });
 
 test('preview band offers inline editing of the comment body only', () => {
-  assert.match(editorJs, /identity:'comment:'\+block\.text/);
+  assert.match(editorJs, /identity:'comment:'\+text/);
   assert.match(editorJs, /FRBCommentComponent\.serialize\(next\)/);
   assert.match(editorJs, /validate:v=>!v\.includes\('-->'\)/);
 });

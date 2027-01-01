@@ -4,7 +4,7 @@
 /* flex-shrink:0 is load-bearing. The size class is the rendered width;
    an item that does not fit wraps instead of being compressed below its
    class (which clipped labels and stranded the resize handle). */
-.frb-layout-item{position:relative;flex-shrink:0;min-width:min(80px,100%);max-width:100%}
+.frb-layout-item{position:relative;box-sizing:border-box;flex-shrink:0;min-width:min(80px,100%);max-width:100%}
 .frb-layout-item>label{overflow-wrap:anywhere}
 /* Caption vs hover cluster (2026-12-31): field captions reserve a
    fixed 76px on the right for the controls cluster, which at size
@@ -14,6 +14,22 @@
    overlays transiently at small sizes. One rule here covers every
    field component in a layout flow, Form and Markdown alike. */
 .frb-layout-flow>.frb-layout-item>label{padding-right:min(76px,max(0px,calc(100% - 112px)))}
+/* Cluster vs value row (2026-12-31): the hover controls cluster is
+   23px tall at top:0/right:0 with an opaque background, but the
+   caption row above the value is only 18.2px + 2px margin at the
+   13px document size (16.8px + 2px in Form at 12px), so the
+   cluster bottom covered the input's top border and right corner
+   arc by 2.8px (Form 4.2px) -- beside a prose object the right
+   end of the textbox looked cut. Lifting the cluster 5px puts its
+   bottom at 18px, clear of the value row in both hosts and inside
+   the 6px row gap above. One rule here covers every field
+   component in a layout flow, Form and Markdown alike; the
+   bounded-source panel cluster and above-frame clusters keep
+   their own placement. box-sizing on the item above is the other
+   half: the size class is the outer width, so a padded wrap or a
+   host without the global border-box rule cannot eat the 12px
+   column gap toward the neighbouring object. */
+.frb-layout-flow>.frb-layout-item.frb-component-hover-host:not(.frb-bounded-source-open):not(.frb-bounded-source-short)>.frb-component-controls:not(.frb-controls-above){top:-5px}
 /* Break-after is a relation between components, realised by a
    full-width zero-height spacer element after the item (inserted by
    apply()). margin-right:auto does NOT break the line: measured in a
